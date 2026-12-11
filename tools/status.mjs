@@ -12,13 +12,14 @@ const REPO = process.env.GITHUB_REPOSITORY || 'Yoph-Kill/yophuim';
 const SITE = process.env.YOPHUIM_SITE || 'https://yoph-kill.github.io/yophuim/';
 const HISTORY = 96;
 
-async function probe(id, label, run) {
+async function probe(id, label, run, { informational = false } = {}) {
   const started = Date.now();
+  const base = { id, label, informational };
   try {
     const note = await run();
-    return { id, label, ok: true, ms: Date.now() - started, note: note || 'Answering' };
+    return { ...base, ok: true, ms: Date.now() - started, note: note || 'Answering' };
   } catch (error) {
-    return { id, label, ok: false, ms: Date.now() - started, note: String(error && error.message || 'No answer') };
+    return { ...base, ok: false, ms: Date.now() - started, note: String(error && error.message || 'No answer') };
   }
 }
 
@@ -60,7 +61,7 @@ checks.push(await probe('release', 'Latest release', async () => {
     assets: (latest.assets || []).length,
   };
   return release.version ? 'Version ' + release.version : 'Published';
-}));
+}, { informational: true }));
 
 const previous = (() => {
   try {
@@ -71,8 +72,9 @@ const previous = (() => {
 })();
 
 const at = new Date().toISOString();
-const down = checks.filter(check => !check.ok).length;
-const state = down === 0 ? 'up' : down === checks.length ? 'down' : 'partial';
+const counted = checks.filter(check => !check.informational);
+const down = counted.filter(check => !check.ok).length;
+const state = down === 0 ? 'up' : down === counted.length ? 'down' : 'partial';
 
 const history = Array.isArray(previous && previous.history) ? previous.history.slice(0, HISTORY - 1) : [];
 history.unshift({ at, state });

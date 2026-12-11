@@ -28,3 +28,13 @@ test('the slowest good check is the number the page shows', () => {
   assert.equal(slowest([{ ok: true, ms: 120 }, { ok: true, ms: 340 }, { ok: false, ms: 9000 }]), 340);
   assert.equal(slowest([]), 0);
 });
+
+test('an informational row never makes the page say something is down', () => {
+  const checks = [
+    { label: 'Yoph API', ok: true },
+    { label: 'Latest release', ok: false, informational: true },
+  ];
+  assert.equal(stateOf(checks), 'up');
+  assert.equal(summarise(checks), 'All systems up');
+  assert.equal(stateOf([{ label: 'Yoph API', ok: false }]), 'down');
+});

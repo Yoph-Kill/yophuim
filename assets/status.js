@@ -10,7 +10,7 @@ function row(check) {
   const item = document.createElement('li');
   item.className = 'row';
   const dot = document.createElement('span');
-  dot.className = 'state ' + (check.ok ? 'up' : 'down');
+  dot.className = 'state ' + (check.ok ? 'up' : check.informational ? 'unknown' : 'down');
   const label = document.createElement('div');
   label.className = 'label';
   const name = document.createElement('b');

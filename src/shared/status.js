@@ -1,7 +1,9 @@
 /* The status page's model, shared by the page and its tests. */
 
+/* A row marked informational (the newest release, say) is reported but never
+   makes the page say something is down: no release is a fact, not an outage. */
 export function stateOf(checks) {
-  const rows = Array.isArray(checks) ? checks : [];
+  const rows = (Array.isArray(checks) ? checks : []).filter(row => !row.informational);
   if (rows.length === 0) return 'unknown';
   const down = rows.filter(row => !row.ok).length;
   if (down === 0) return 'up';
