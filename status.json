@@ -1,31 +1,35 @@
 {
-  "generatedAt": "2026-12-11T14:52:39.754Z",
+  "generatedAt": "2026-12-11T14:54:43.678Z",
   "state": "partial",
   "checks": [
     {
       "id": "site",
       "label": "Download page",
       "ok": false,
-      "ms": 131,
+      "ms": 269,
       "note": "Answered 404"
     },
     {
       "id": "api",
       "label": "Yoph API",
       "ok": true,
-      "ms": 260,
+      "ms": 261,
       "note": "Answering"
     },
     {
       "id": "release",
       "label": "Latest release",
       "ok": false,
-      "ms": 352,
+      "ms": 368,
       "note": "No release published"
     }
   ],
   "release": null,
   "history": [
+    {
+      "at": "2026-12-11T14:54:43.678Z",
+      "state": "partial"
+    },
     {
       "at": "2026-12-11T14:52:39.754Z",
       "state": "partial"
