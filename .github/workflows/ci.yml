@@ -40,7 +40,6 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: sudo apt-get update && sudo apt-get install -y xvfb
       - name: Open a window, load the chrome, close
         timeout-minutes: 5
-        run: timeout 120 xvfb-run -a npm run smoke -- --no-sandbox --disable-gpu
+        run: timeout 120 npm run smoke -- --no-sandbox --headless --disable-gpu --disable-dev-shm-usage
