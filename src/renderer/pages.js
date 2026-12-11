@@ -357,6 +357,13 @@ function bookmarks(root) {
   });
 }
 
+/* Every page follows the person's own theme, not only the desktop's. */
+if (window.yophTheme) {
+  invoke('page.data').then(data => {
+    if (data && data.settings) window.yophTheme.apply(data.settings.theme);
+  });
+}
+
 const page = document.body.dataset.page;
 const root = document.getElementById('main');
 if (page === 'newtab') newtab(root);
