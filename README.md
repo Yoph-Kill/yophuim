@@ -1,0 +1,77 @@
+# Yophuim
+
+A browser for Windows and macOS. Chromium under the glass, Chrome's shape on
+top, and your Yoph account behind it: bookmarks, history and settings live in
+the account rather than in one machine's profile folder.
+
+```
+npm install
+npm start          # open the window
+npm test           # 88 tests: the shared rules, the sync engine, a full boot
+npm run bench      # boot budget
+npm run dist       # installers (needs Windows or macOS)
+```
+
+Status page: <https://yoph-kill.github.io/yophuim/status.html>
+Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
+
+## What it does
+
+- One Chromium window, one `WebContentsView` per tab, a chrome drawn in our own
+  HTML: tab strip, address bar, bookmarks bar, sidebar.
+- Sign in with a Yoph account. Bookmarks, history and settings are written to
+  `/data/yophuim/*.json` in the account — the folder the website already hides
+  from the Files app — and merged with a copy on disk, so it works signed out.
+- A sidebar that asks Yoph AI about the tabs you have open. The assistant is
+  given each tab's title and address; it is told, in the prompt, that it cannot
+  see inside the pages, and it says so rather than guessing.
+- An updater that reads `desktop/latest.json` the same way the Yoph desktop app
+  does, and offers the newer build in the account menu.
+
+## Shortcuts
+
+| Keys | Does |
+|---|---|
+| `Ctrl/Cmd+T`, `Ctrl/Cmd+N` | New tab |
+| `Ctrl/Cmd+W` | Close tab |
+| `Ctrl/Cmd+L` | Focus the address bar |
+| `Ctrl/Cmd+R`, `F5` | Reload; `Shift` for a hard reload |
+| `Ctrl/Cmd+D` | Bookmark this page |
+| `Ctrl/Cmd+H` | History |
+| `Ctrl/Cmd+1…8`, `Ctrl/Cmd+9` | Tab by number, `9` is the last |
+| `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next and previous tab |
+| `Ctrl/Cmd+Shift+A` | Yoph AI sidebar |
+| `Esc` | Close the sidebar |
+
+## Where things are
+
+```
+src/main/       the Electron process: window, tabs, account, sync, AI, updates
+src/preload/    the two bridges (chrome and internal pages), CommonJS
+src/renderer/   the chrome (index.html), the four internal pages, their CSS
+src/shared/     everything with no Electron in it: urls, tabs, bookmarks,
+                history, merging, the AI prompt, versions, the status model
+test/           node --test; fakes for Electron and for the Yoph API
+tools/          status.mjs (the probe), boot-bench.mjs
+desktop/        latest.json, the update manifest the app reads
+docs/           architecture, security, updates, releasing
+```
+
+## Data, and what leaves the machine
+
+- Account data: `POST https://yoph.yoph-tools.workers.dev/` with the session
+  token, the same contract the website uses.
+- Local copy: `<userData>/cache/data/*.json`; session token sealed with the OS
+  keyring, or a per-install key where there is none. `docs/security.md` is
+  precise about the difference.
+- Nothing else is sent anywhere. No analytics, no crash reporting, no accounts
+  beyond your Yoph one.
+
+## Limits, said plainly
+
+- No extensions, no profiles, no bookmarks manager window — the four internal
+  pages are the whole surface.
+- History is capped at 5,000 rows per account; bookmarks keep tombstones for 90
+  days so a delete can travel between machines.
+- Installers are unsigned. Windows shows SmartScreen and macOS needs the
+  right-click-Open dance until certificates exist.

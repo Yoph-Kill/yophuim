@@ -1,0 +1,252 @@
+/* One WebContentsView per tab, and the small state machine around them.
+   The chrome (our own HTML) is a separate view underneath; the page views are
+   laid on top of it, below the toolbar and left of the sidebar. */
+
+import { PAGES, fileUrl } from './paths.js';
+import { internalName, isInternal, siteName } from '../shared/url.js';
+import * as model from '../shared/tabs.js';
+
+export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput }) {
+  const views = new Map();
+  let tabs = [];
+  let activeId = null;
+  let bounds = { x: 0, y: 0, width: 0, height: 0 };
+  let host = null;
+
+  const emit = () => {
+    if (onState) {
+      onState({
+        tabs: tabs.map(tab => ({
+          ...tab,
+          site: siteName(tab.url),
+          secure: String(tab.url).startsWith('https://'),
+        })),
+        activeId,
+      });
+    }
+  };
+
+  const tabFor = id => model.find(tabs, id);
+
+  function resolve(url) {
+    if (isInternal(url)) {
+      const name = internalName(url) || 'newtab';
+      return { url: 'yoph://' + name, file: PAGES[name] || PAGES.newtab, internal: name };
+    }
+    return { url, file: '', internal: '' };
+  }
+
+  function attach(view, tab) {
+    const contents = view.webContents;
+
+    contents.setWindowOpenHandler(({ url, disposition }) => {
+      if (url.startsWith('yoph://')) {
+        open(url, { background: disposition === 'background-tab' });
+        return { action: 'deny' };
+      }
+      if (/^https?:/i.test(url)) {
+        open(url, { background: disposition === 'background-tab' });
+        return { action: 'deny' };
+      }
+      if (onOpenExternal) onOpenExternal(url);
+      return { action: 'deny' };
+    });
+
+    if (onInput) contents.on('before-input-event', (event, input) => onInput(event, input));
+
+    contents.on('will-navigate', (event, url) => {
+      if (tab.internal && !url.startsWith('file://')) event.preventDefault();
+    });
+
+    /* A tab that shows one of our own pages keeps its yoph:// address: the
+       file it is really loading is an implementation detail. */
+    const shown = raw => {
+      const current = tabFor(tab.id);
+      return current && current.internal ? current.url : raw;
+    };
+
+    const patch = changes => {
+      tabs = model.update(tabs, tab.id, changes);
+      emit();
+    };
+
+    contents.on('page-title-updated', (_event, title) => patch({ title: String(title || '').slice(0, 300) }));
+    contents.on('did-start-loading', () => patch({ loading: true }));
+    contents.on('did-stop-loading', () => {
+      patch({
+        loading: false,
+        canGoBack: contents.navigationHistory ? contents.navigationHistory.canGoBack() : contents.canGoBack(),
+        canGoForward: contents.navigationHistory ? contents.navigationHistory.canGoForward() : contents.canGoForward(),
+        url: shown(contents.getURL() || tab.url),
+      });
+    });
+    contents.on('did-navigate', (_event, url) => {
+      patch({
+        url: shown(url),
+        canGoBack: contents.navigationHistory ? contents.navigationHistory.canGoBack() : contents.canGoBack(),
+        canGoForward: contents.navigationHistory ? contents.navigationHistory.canGoForward() : contents.canGoForward(),
+      });
+    });
+    contents.on('did-navigate-in-page', (_event, url) => patch({ url }));
+    contents.on('page-favicon-updated', (_event, icons) => {
+      if (Array.isArray(icons) && icons.length) patch({ favicon: icons[icons.length - 1] });
+    });
+    contents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
+      if (!isMainFrame || code === -3) return;
+      patch({ loading: false, failed: { code, description, url } });
+    });
+    contents.on('render-process-gone', () => patch({ loading: false, crashed: true }));
+    contents.on('context-menu', (_event, params) => {
+      if (electron.Menu && electron.Menu.buildFromTemplate) {
+        const items = [];
+        if (params.linkURL) {
+          items.push({ label: 'Open link in new tab', click: () => open(params.linkURL, { background: true }) });
+          items.push({ label: 'Copy link address', click: () => electron.clipboard.writeText(params.linkURL) });
+          items.push({ type: 'separator' });
+        }
+        if (params.isEditable) {
+          items.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { type: 'separator' }, { role: 'selectAll' });
+        } else if (params.selectionText) {
+          items.push({ role: 'copy' }, { type: 'separator' });
+          items.push({ label: 'Ask Yoph about this', click: () => contents.send('yoph:selection', params.selectionText) });
+        }
+        items.push(
+          { label: 'Back', enabled: contents.canGoBack(), click: () => contents.navigationHistory.goBack() },
+          { label: 'Forward', enabled: contents.canGoForward(), click: () => contents.navigationHistory.goForward() },
+          { label: 'Reload', click: () => contents.reload() },
+        );
+        electron.Menu.buildFromTemplate(items).popup({ window: host });
+      }
+    });
+  }
+
+  function place(view) {
+    view.setBounds(bounds);
+    view.setVisible(true);
+  }
+
+  function open(url, { index = null, background = false } = {}) {
+    const target = resolve(url);
+    const tab = { ...model.makeTab({ url: target.url }), internal: target.internal };
+    tabs = model.insert(tabs, tab, { index });
+    const view = new electron.WebContentsView({
+      webPreferences: {
+        preload: preloadPage,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        spellcheck: true,
+        webviewTag: false,
+      },
+    });
+    views.set(tab.id, view);
+    attach(view, tab);
+    if (host) host.contentView.addChildView(view);
+    place(view);
+    if (target.file) view.webContents.loadFile(target.file);
+    else view.webContents.loadURL(target.url).catch(() => {});
+    if (!background) activate(tab.id);
+    else {
+      view.setVisible(false);
+      emit();
+    }
+    return tab.id;
+  }
+
+  function activate(id) {
+    if (!views.has(id)) return;
+    activeId = id;
+    for (const [otherId, view] of views) {
+      if (otherId === id) place(view);
+      else view.setVisible(false);
+    }
+    const view = views.get(id);
+    view.webContents.focus();
+    emit();
+  }
+
+  function close(id) {
+    const view = views.get(id);
+    if (!view) return null;
+    views.delete(id);
+    if (host) host.contentView.removeChildView(view);
+    const result = model.remove(tabs, id, activeId);
+    tabs = result.tabs;
+    try { view.webContents.close(); } catch { /* already gone */ }
+    if (result.nextActiveId && result.nextActiveId !== activeId) activate(result.nextActiveId);
+    else if (!result.nextActiveId) activeId = null;
+    emit();
+    return result.nextActiveId;
+  }
+
+  function navigate(id, url) {
+    const view = views.get(id);
+    if (!view) return;
+    const target = resolve(url);
+    const tab = tabFor(id);
+    if (tab) tab.internal = target.internal;
+    if (target.file) view.webContents.loadFile(target.file);
+    else view.webContents.loadURL(target.url).catch(() => {});
+  }
+
+  function act(id, action) {
+    const view = views.get(id || activeId);
+    if (!view) return;
+    const contents = view.webContents;
+    const history = contents.navigationHistory;
+    if (action === 'back' && history && history.canGoBack()) history.goBack();
+    else if (action === 'forward' && history && history.canGoForward()) history.goForward();
+    else if (action === 'reload') contents.reload();
+    else if (action === 'hard') contents.reloadIgnoringCache();
+    else if (action === 'stop') contents.stop();
+  }
+
+  function setBounds(rect) {
+    bounds = rect;
+    for (const [id, view] of views) {
+      view.setBounds(rect);
+      if (id !== activeId) view.setVisible(false);
+    }
+  }
+
+  function attachTo(win) {
+    host = win;
+    for (const view of views.values()) win.contentView.addChildView(view);
+  }
+
+  return {
+    open,
+    close,
+    activate,
+    navigate,
+    act,
+    setBounds,
+    attachTo,
+    state: () => ({ tabs, activeId }),
+    list: () => tabs,
+    view: id => views.get(id),
+    activeView: () => views.get(activeId),
+    step: direction => {
+      const id = model.step(tabs, activeId, direction);
+      if (id) activate(id);
+      return id;
+    },
+    byNumber: number => {
+      const id = model.byNumber(tabs, number);
+      if (id) activate(id);
+      return id;
+    },
+    move: (id, index) => {
+      tabs = model.move(tabs, id, index);
+      emit();
+    },
+    patch: (id, changes) => {
+      tabs = model.update(tabs, id, changes);
+      emit();
+    },
+    find: id => views.get(id) || null,
+    describe: () => model.describe(tabs, activeId),
+    /** The chrome tells us the strip width so a dropped tab lands where it looks. */
+    fileUrlFor: name => fileUrl(PAGES[name] || PAGES.newtab),
+  };
+}

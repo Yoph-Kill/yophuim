@@ -1,0 +1,148 @@
+/* A small in-memory Yoph API: the actions Yophuim uses, with the same
+   shapes, revisions and error objects as the real one. */
+
+export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName: 'Ada' }, manifest = null } = {}) {
+  const files = [];
+  const calls = [];
+  let seq = 0;
+
+  const nextId = prefix => prefix + (++seq);
+  const pathOf = file => file.path;
+  const parentPath = path => path.slice(0, path.lastIndexOf('/')) || '/';
+  const join = (dir, name) => (dir === '/' ? '/' + name : dir + '/' + name);
+
+  const reply = (json, status = 200) => ({
+    ok: status < 400,
+    status,
+    json: async () => json,
+  });
+
+  const fail = (code, message) => reply({ error: { code, message } }, code);
+
+  function meta(file) {
+    return {
+      id: file.id, name: file.name, path: file.path, type: file.type,
+      rev: file.rev, size: file.content.length, app: file.app || '',
+    };
+  }
+
+  async function handle(action, body) {
+    switch (action) {
+      case 'auth.login':
+        if (body.password !== 'password') return fail(403, 'That username and password do not match.');
+        return reply({ token: 'token-1', user, admin: false });
+      case 'auth.session':
+        return reply({ user, admin: false, serverTime: new Date().toISOString() });
+      case 'auth.logout':
+        return reply({ ok: true });
+      case 'files.list':
+        return reply({ files: files.map(meta), serverTime: new Date().toISOString() });
+      case 'files.mkdir': {
+        const parent = body.parentId ? files.find(file => file.id === body.parentId) : null;
+        const path = join(parent ? parent.path : '/', body.name);
+        const twin = files.find(file => file.path === path);
+        if (twin) return reply({ file: meta(twin) });
+        const file = {
+          id: nextId('f'), parentId: parent ? parent.id : null, name: body.name,
+          path, type: 'folder', content: '', rev: 1, app: '',
+        };
+        files.push(file);
+        return reply({ file: meta(file) });
+      }
+      case 'files.get':
+        return reply({
+          files: (body.ids || []).map(id => {
+            const file = files.find(item => item.id === id);
+            return file ? { id: file.id, content: file.content } : { id, error: 'gone' };
+          }),
+        });
+      case 'files.put': {
+        const out = [];
+        for (const item of body.files || []) {
+          if (item.id) {
+            const file = files.find(entry => entry.id === item.id);
+            if (!file) {
+              out.push({ id: item.id, error: 'That file is gone.' });
+              continue;
+            }
+            if (item.baseRev != null && Number(item.baseRev) !== Number(file.rev)) {
+              out.push({ id: file.id, conflict: { rev: file.rev } });
+              continue;
+            }
+            file.content = item.content;
+            file.rev += 1;
+            out.push({ id: file.id, rev: file.rev, path: file.path });
+            continue;
+          }
+          const parent = item.parentId ? files.find(file => file.id === item.parentId) : null;
+          const path = join(parent ? parent.path : '/', item.name);
+          const twin = files.find(file => file.path === path);
+          if (twin) {
+            twin.content = item.content;
+            twin.rev += 1;
+            out.push({ id: twin.id, rev: twin.rev, path: twin.path });
+            continue;
+          }
+          const file = {
+            id: nextId('f'), parentId: parent ? parent.id : null, name: item.name,
+            path, type: 'file', content: item.content, rev: 1, app: item.app || '',
+          };
+          files.push(file);
+          out.push({ id: file.id, rev: file.rev, path: file.path });
+        }
+        return reply({ files: out });
+      }
+      case 'ai.generate':
+        return reply({
+          candidates: [{
+            content: {
+              parts: [{ text: 'You have ' + (body.body.systemInstruction.parts[0].text.match(/^\d+\./gm) || []).length + ' tabs.' }],
+            },
+          }],
+        });
+      default:
+        return fail(404, 'Unknown action: ' + action);
+    }
+  }
+
+  const urls = [];
+
+  return {
+    files,
+    calls,
+    urls,
+    fetch: async (url, init) => {
+      urls.push(String(url));
+      if (manifest && String(url).includes('latest.json')) {
+        return { ok: true, status: 200, json: async () => manifest };
+      }
+      const body = JSON.parse(init.body || '{}');
+      calls.push(body);
+      return handle(body.action, body);
+    },
+    /** A second device writing straight into the account. */
+    writeRemote(name, content) {
+      const folder = files.find(file => file.path === '/data/yophuim');
+      const path = '/data/yophuim/' + name;
+      const existing = files.find(file => file.path === path);
+      if (existing) {
+        existing.content = content;
+        existing.rev += 1;
+        return existing;
+      }
+      const file = {
+        id: nextId('f'), parentId: folder ? folder.id : null, name,
+        path, type: 'file', content, rev: 1, app: 'yophuim',
+      };
+      files.push(file);
+      return file;
+    },
+    readRemote(name) {
+      const file = files.find(item => item.path === '/data/yophuim/' + name);
+      return file ? file.content : null;
+    },
+    actions: () => calls.map(call => call.action),
+    pathOf,
+    parentPath,
+  };
+}

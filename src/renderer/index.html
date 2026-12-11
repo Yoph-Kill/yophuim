@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
+<title>Yophuim</title>
+<link rel="stylesheet" href="chrome.css">
+</head>
+<body>
+
+<header class="strip" id="strip">
+  <div class="tabs" id="tabs" role="tablist" aria-label="Tabs"></div>
+  <button class="icon plus" id="newtab" title="New tab (Ctrl+T)" aria-label="New tab"></button>
+  <div class="grip"></div>
+  <div class="win-controls" id="win-controls" hidden>
+    <button class="win-btn" id="win-min" title="Minimise" aria-label="Minimise"><svg viewBox="0 0 10 10"><path d="M0 5h10"/></svg></button>
+    <button class="win-btn" id="win-max" title="Maximise" aria-label="Maximise"><svg viewBox="0 0 10 10"><rect x="0.5" y="0.5" width="9" height="9"/></svg></button>
+    <button class="win-btn close" id="win-close" title="Close" aria-label="Close"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
+  </div>
+</header>
+
+<div class="toolbar" id="toolbar">
+  <button class="icon nav" id="back" title="Back (Alt+Left)" aria-label="Back" disabled></button>
+  <button class="icon nav" id="forward" title="Forward (Alt+Right)" aria-label="Forward" disabled></button>
+  <button class="icon nav" id="reload" title="Reload (Ctrl+R)" aria-label="Reload"></button>
+  <button class="icon nav home" id="home" title="Home" aria-label="Home"></button>
+
+  <form class="omnibox" id="omnibox-form" autocomplete="off">
+    <span class="omni-icon" id="omni-icon"></span>
+    <input id="omnibox" type="text" spellcheck="false" placeholder="Search or type a web address" aria-label="Address and search bar">
+    <button class="icon star" id="star" type="button" title="Bookmark this page (Ctrl+D)" aria-label="Bookmark this page"></button>
+  </form>
+
+  <button class="icon ai" id="ai-btn" title="Yoph AI (Ctrl+Shift+A)" aria-label="Yoph AI"></button>
+  <button class="avatar" id="avatar" title="Your account" aria-label="Your account">Y</button>
+
+  <div class="suggest" id="suggest" hidden></div>
+</div>
+
+<div class="bookmarks" id="bookmarks" hidden></div>
+
+<aside class="sidebar" id="sidebar" hidden aria-label="Yoph AI">
+  <header class="side-head">
+    <span class="side-mark"></span>
+    <span class="side-title">Yoph AI</span>
+    <span class="chip" id="side-chip">No tabs open</span>
+    <button class="icon" id="side-close" title="Close (Esc)" aria-label="Close"></button>
+  </header>
+  <div class="side-body" id="side-body">
+    <div class="side-empty" id="side-empty">
+      <p>Ask about what you have open. Yoph AI sees the title and address of each tab, not what is on the page.</p>
+      <div class="quick" id="quick">
+        <button type="button" data-q="Which of these tabs should I read first, and why?">What should I read first?</button>
+        <button type="button" data-q="Group these tabs by topic and name each group.">Group my tabs</button>
+        <button type="button" data-q="What is this page about, judging by its address?">What is this page?</button>
+      </div>
+    </div>
+  </div>
+  <form class="side-form" id="side-form">
+    <textarea id="side-input" rows="1" placeholder="Ask about these tabs…" aria-label="Ask Yoph AI"></textarea>
+    <button class="send" id="side-send" type="submit" title="Send (Enter)" aria-label="Send"></button>
+  </form>
+</aside>
+
+<div class="menu" id="menu" hidden></div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="chrome.js"></script>
+</body>
+</html>

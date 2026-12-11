@@ -1,0 +1,225 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createFakeElectron } from './fakes/electron.mjs';
+import { createFakeApi } from './fakes/api.mjs';
+import { start } from '../src/main/app.js';
+import { createSecretStore } from '../src/main/store.js';
+
+const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'yophuim-boot-'));
+
+async function boot({ dir = temp(), fetch, smoke = false, platform = 'win32', arch = 'x64' } = {}) {
+  const fake = createFakeElectron({ userData: dir });
+  const result = await start(fake.electron, {
+    userData: dir,
+    fetch,
+    smoke,
+    platform,
+    arch,
+    startedAt: performance.now(),
+    smokeDelay: 0,
+  });
+  const win = result.win;
+  return { ...fake, dir, result, win, chrome: win.contentView.children[0] };
+}
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+test('boots into a window with the chrome and one new tab', async () => {
+  const { win, chrome, result, handlers } = await boot();
+  assert.equal(win.shown, true, 'the window is shown');
+  assert.match(chrome.webContents.loaded[0].value, /src[\\/]renderer[\\/]index\.html$/);
+  assert.equal(result.tabs.list().length, 1);
+  assert.equal(result.tabs.list()[0].url, 'yoph://newtab');
+  assert.ok(result.bootMs >= 0 && result.bootMs < 2000, `boot took ${result.bootMs} ms`);
+  assert.ok(handlers.has('yoph:action'), 'the chrome can talk to the app');
+});
+
+test('a saved session comes back in order, with the right tab active', async () => {
+  const dir = temp();
+  fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({
+    tabs: ['https://example.com', 'https://yoph-kill.github.io/yoph-tools/'],
+    activeIndex: 1,
+  }));
+  const { result } = await boot({ dir });
+  const tabs = result.tabs.list();
+  assert.deepEqual(tabs.map(tab => tab.url), ['https://example.com', 'https://yoph-kill.github.io/yoph-tools/']);
+  assert.equal(result.tabs.state().activeId, tabs[1].id);
+});
+
+test('the chrome can open, navigate and close tabs through one channel', async () => {
+  const { ipcMain, result } = await boot();
+  const invoke = payload => ipcMain.invoke('yoph:action', payload);
+
+  const opened = await invoke({ type: 'tab.new', url: 'https://example.com' });
+  assert.equal(opened.ok, true);
+  assert.equal(result.tabs.list().length, 2);
+
+  const navigated = await invoke({ type: 'nav.go', text: 'example.com/docs' });
+  assert.equal(navigated.ok, true);
+  assert.equal(navigated.url, 'https://example.com/docs');
+  const active = result.tabs.list().find(tab => tab.id === result.tabs.state().activeId);
+  assert.equal(active.url, 'https://example.com/docs');
+
+  const searched = await invoke({ type: 'nav.go', text: 'how to boil an egg' });
+  assert.equal(searched.kind, 'search');
+  assert.match(searched.url, /duckduckgo\.com/);
+
+  const closed = await invoke({ type: 'tab.close', id: opened.id });
+  assert.equal(closed.ok, true);
+  assert.equal(result.tabs.list().length, 1);
+
+  const unknown = await invoke({ type: 'does.not.exist' });
+  assert.equal(unknown.ok, false);
+  assert.match(unknown.message, /Unknown action/);
+
+  const info = await invoke({ type: 'app.info' });
+  assert.equal(info.ok, true);
+  assert.equal(info.platform, process.platform);
+  assert.ok(info.version);
+});
+
+test('bookmarking twice adds one, and the state says so', async () => {
+  const { ipcMain, chrome } = await boot();
+  const invoke = payload => ipcMain.invoke('yoph:action', payload);
+  await invoke({ type: 'nav.go', text: 'https://example.com' });
+
+  const first = await invoke({ type: 'bookmark.toggle', url: 'https://example.com', title: 'Example' });
+  assert.equal(first.added, true);
+  const second = await invoke({ type: 'bookmark.toggle', url: 'https://example.com', title: 'Example' });
+  assert.equal(second.added, false);
+
+  const last = chrome.webContents.sent.filter(message => message.channel === 'yoph:state').at(-1);
+  assert.equal(last.payload.bookmarks.length, 0, 'the bookmark was toggled off again');
+});
+
+test('bookmarks survive a restart', async () => {
+  const dir = temp();
+  const first = await boot({ dir });
+  await first.ipcMain.invoke('yoph:action', { type: 'bookmark.add', url: 'https://yoph-kill.github.io/yoph-tools/', title: 'Yoph Suite' });
+  first.result.win.close();
+  await wait(10);
+
+  const second = await boot({ dir });
+  const data = await second.ipcMain.invoke('yoph:action', { type: 'page.data' });
+  assert.equal(data.bookmarks.items.length, 1);
+  assert.equal(data.bookmarks.items[0].title, 'Yoph Suite');
+});
+
+test('a signed-in boot keeps the token sealed on disk and pulls the hidden folder', async () => {
+  const dir = temp();
+  const api = createFakeApi();
+  const store = createSecretStore({ file: path.join(dir, 'account.json'), safeStorage: null });
+  store.save({ username: 'ada', token: 'token-1' });
+  const raw = fs.readFileSync(path.join(dir, 'account.json'), 'utf8');
+  assert.equal(raw.includes('token-1'), false, 'the token is never written in the clear');
+
+  const { ipcMain, result } = await boot({ dir, fetch: api.fetch });
+  assert.equal(result.win.shown, true);
+  await wait(60);
+
+  const state = await ipcMain.invoke('yoph:action', { type: 'account.state' });
+  assert.equal(state.account.signedIn, true);
+  assert.ok(api.files.some(file => file.path === '/data/yophuim'), 'the hidden folder exists in the account');
+  assert.ok(api.actions().includes('auth.session'));
+});
+
+test('the AI sidebar sends the tab list and shows the answer', async () => {
+  const dir = temp();
+  const api = createFakeApi();
+  const store = createSecretStore({ file: path.join(dir, 'account.json'), safeStorage: null });
+  store.save({ username: 'ada', token: 'token-1' });
+
+  const { ipcMain, result } = await boot({ dir, fetch: api.fetch });
+  await wait(30);
+  await ipcMain.invoke('yoph:action', { type: 'tab.new', url: 'https://example.com' });
+  const answer = await ipcMain.invoke('yoph:action', { type: 'ai.ask', text: 'What is open?' });
+
+  assert.equal(answer.ok, true);
+  assert.match(answer.text, /tabs/);
+  const call = api.calls.find(entry => entry.action === 'ai.generate');
+  assert.ok(call, 'the assistant was called through the account');
+  assert.match(call.body.systemInstruction.parts[0].text, /https:\/\/example\.com/);
+  assert.equal(result.tabs.list().length, 2);
+});
+
+test('the AI sidebar refuses politely when signed out', async () => {
+  const { ipcMain } = await boot();
+  const answer = await ipcMain.invoke('yoph:action', { type: 'ai.ask', text: 'Hello?' });
+  assert.equal(answer.ok, false);
+  assert.match(answer.message, /Sign in/);
+});
+
+test('settings set from the chrome reach the window layout', async () => {
+  const { ipcMain, chrome } = await boot();
+  await ipcMain.invoke('yoph:action', { type: 'settings.set', patch: { bookmarksBar: false } });
+  const last = chrome.webContents.sent.filter(message => message.channel === 'yoph:state').at(-1);
+  assert.equal(last.payload.settings.bookmarksBar, false);
+  assert.equal(last.payload.layout.chromeTop, 80);
+});
+
+test('the sidebar shrinks the page, and closing it gives the room back', async () => {
+  const { ipcMain, result } = await boot();
+  const page = () => result.tabs.view(result.tabs.state().activeId).bounds;
+  const before = page();
+  await ipcMain.invoke('yoph:action', { type: 'sidebar.set', open: true });
+  const after = page();
+  assert.equal(after.width, before.width - 360);
+  await ipcMain.invoke('yoph:action', { type: 'sidebar.set', open: false });
+  assert.equal(page().width, before.width);
+});
+
+test('the updater reads the published manifest and offers the newer version', async () => {
+  const dir = temp();
+  const api = createFakeApi({
+    manifest: {
+      version: '0.2.0',
+      notes: 'Faster start.',
+      api: 'https://yoph.example.test/',
+      downloads: { win32: 'https://example.test/Yophuim-Setup-0.2.0.exe' },
+    },
+  });
+  const { ipcMain, chrome, electron } = await boot({ dir, fetch: api.fetch });
+  await wait(30);
+
+  const checked = await ipcMain.invoke('yoph:action', { type: 'update.check', force: true });
+  assert.equal(checked.ok, true);
+  assert.equal(checked.available, true);
+  assert.equal(checked.version, '0.2.0');
+
+  const last = chrome.webContents.sent.filter(message => message.channel === 'yoph:state').at(-1);
+  assert.equal(last.payload.update.available, true);
+
+  const opened = await ipcMain.invoke('yoph:action', { type: 'update.open' });
+  assert.equal(opened.ok, true);
+  assert.ok(electron.shell.opened.includes('https://example.test/Yophuim-Setup-0.2.0.exe'));
+});
+
+test('the updater remembers when it last looked instead of asking on every launch', async () => {
+  const dir = temp();
+  const api = createFakeApi({ manifest: { version: '0.1.0', downloads: {} } });
+  const first = await boot({ dir, fetch: api.fetch });
+  await wait(30);
+  await first.ipcMain.invoke('yoph:action', { type: 'update.check', force: true });
+  const asked = api.urls.filter(url => url.includes('latest.json')).length;
+  assert.equal(asked, 2, 'the launch check, then the one asked for');
+
+  const second = await boot({ dir, fetch: api.fetch });
+  await wait(30);
+  const after = api.urls.filter(url => url.includes('latest.json')).length;
+  assert.equal(after, 2, 'the second launch used the copy on disk');
+  const cached = await second.ipcMain.invoke('yoph:action', { type: 'update.check' });
+  assert.equal(cached.cached, true);
+});
+
+test('an update manifest can move the API address', async () => {
+  const dir = temp();
+  const api = createFakeApi({ manifest: { version: '0.1.0', api: 'https://moved.example.test/' } });
+  const { ipcMain } = await boot({ dir, fetch: api.fetch });
+  await wait(30);
+  await ipcMain.invoke('yoph:action', { type: 'update.check', force: true });
+  const state = await ipcMain.invoke('yoph:action', { type: 'account.state' });
+  assert.equal(state.ok, true);
+});

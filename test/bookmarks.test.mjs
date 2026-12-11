@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as b from '../src/shared/bookmarks.js';
+
+test('adding the same url twice keeps one bookmark', () => {
+  let store = b.empty();
+  const first = b.add(store, { url: 'https://example.com', title: 'Example' });
+  store = first.store;
+  const second = b.add(store, { url: 'https://example.com', title: 'Example again' });
+  assert.equal(second.added, false);
+  assert.equal(second.store.items.length, 1);
+});
+
+test('a title falls back to the address', () => {
+  const { item } = b.add(b.empty(), { url: 'https://example.com/a/b', title: '' });
+  assert.equal(item.title, 'example.com/a/b');
+});
+
+test('only real addresses are kept', () => {
+  const { added, item } = b.add(b.empty(), { url: 'javascript:alert(1)' });
+  assert.equal(added, false);
+  assert.equal(item, null);
+});
+
+test('deleting a folder takes what is inside it', () => {
+  let store = b.empty();
+  const made = b.addFolder(store, { name: 'Work' });
+  store = made.store;
+  const inner = b.addFolder(store, { name: 'Deep', parent: made.folder.id });
+  store = inner.store;
+  store = b.add(store, { url: 'https://a.test', folder: inner.folder.id }).store;
+  store = b.add(store, { url: 'https://b.test' }).store;
+  assert.equal(b.search(store, '').length, 2);
+  const after = b.remove(store, made.folder.id);
+  assert.equal(b.search(after, '').length, 1);
+  assert.equal(b.search(after, '')[0].url, 'https://b.test');
+  assert.equal(b.children(after).length, 0);
+  /* The delete is a tombstone, so the other machine can learn about it. */
+  assert.equal(after.items.filter(item => item.deleted).length, 1);
+});
+
+test('the root folder cannot be deleted', () => {
+  const store = b.empty();
+  assert.deepEqual(b.remove(store, b.ROOT), store);
+});
+
+test('search looks at titles and addresses', () => {
+  let store = b.empty();
+  store = b.add(store, { url: 'https://news.test/story', title: 'A story' }).store;
+  store = b.add(store, { url: 'https://other.test', title: 'Nothing' }).store;
+  assert.equal(b.search(store, 'story').length, 1);
+  assert.equal(b.search(store, 'other.test').length, 1);
+  assert.equal(b.search(store, '').length, 2);
+});
+
+test('a broken document is repaired, not trusted', () => {
+  const store = b.sanitize({
+    folders: [{ id: 'f1', name: 'Kept', parent: 'root' }, { id: 'root', name: 'x', parent: null }, null],
+    items: [
+      { id: 'a', url: 'https://one.test', title: 'One', folder: 'f1' },
+      { id: 'b', url: 'https://one.test', title: 'Twin', folder: 'f1' },
+      { id: 'c', url: 'not a url', title: 'Bad' },
+      { id: 'd', url: 'https://two.test', folder: 'missing-folder' },
+    ],
+  });
+  assert.equal(store.folders.length, 2);
+  assert.equal(store.items.length, 2);
+  assert.equal(store.items[1].folder, b.ROOT);
+  assert.equal(b.sanitize(null).items.length, 0);
+});
+
+test('a deleted bookmark can be added back under the same id', () => {
+  const added = b.add(b.empty(), { url: 'https://a.test', title: 'A' });
+  const removed = b.remove(added.store, added.item.id);
+  const again = b.add(removed, { url: 'https://a.test', title: 'A again' });
+  assert.equal(again.added, true);
+  assert.equal(again.item.id, added.item.id);
+  assert.equal(b.search(again.store, '').length, 1);
+});
+
+test('old tombstones are dropped, new ones are kept', () => {
+  const now = Date.parse('2026-12-10T00:00:00Z');
+  const store = b.sanitize({
+    items: [
+      { id: 'old', url: 'https://old.test', folder: 'root', deleted: true, updatedAt: '2025-01-01T00:00:00Z' },
+      { id: 'new', url: 'https://new.test', folder: 'root', deleted: true, updatedAt: '2026-12-01T00:00:00Z' },
+    ],
+  }, { now });
+  assert.deepEqual(store.items.map(item => item.id), ['new']);
+});
+
+test('moving and renaming keep the tree sane', () => {
+  let store = b.empty();
+  const made = b.addFolder(store, { name: 'Reading' });
+  store = made.store;
+  const added = b.add(store, { url: 'https://a.test', title: 'A' });
+  store = b.moveTo(added.store, added.item.id, made.folder.id);
+  assert.equal(b.itemsIn(store, made.folder.id).length, 1);
+  store = b.renameFolder(store, made.folder.id, 'Later');
+  assert.equal(store.folders.find(f => f.id === made.folder.id).name, 'Later');
+  assert.equal(b.tree(store).children[0].items.length, 1);
+});

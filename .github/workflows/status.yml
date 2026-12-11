@@ -1,0 +1,43 @@
+name: Status
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/status.mjs'
+      - '.github/workflows/status.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: status
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check the site, the API and the latest release
+        run: node tools/status.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Commit status.json when it changed
+        run: |
+          git config user.name "yoph-status"
+          git config user.email "actions@users.noreply.github.com"
+          git add status.json
+          if git diff --cached --quiet; then
+            echo "status.json unchanged"
+          else
+            git commit -m "Update status.json"
+            git push
+          fi

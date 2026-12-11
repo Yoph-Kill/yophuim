@@ -1,0 +1,10 @@
+{
+  "version": "0.1.0",
+  "api": "https://yoph.yoph-tools.workers.dev/",
+  "notes": "The first release: a Chromium window with Chrome's shape, your Yoph account behind it, bookmarks and history in the account, and a sidebar that can see the tabs you have open.",
+  "downloads": {
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/latest",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/latest",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/latest"
+  }
+}

@@ -1,0 +1,146 @@
+/* Every message from the chrome or an internal page arrives on one channel,
+   as {type, ...payload}. This file is the whole surface: if an action is not
+   in the switch, the renderer cannot do it. */
+
+export const CHANNEL = 'yoph:action';
+export const STATE = 'yoph:state';
+export const EVENT = 'yoph:event';
+
+export function registerActions({ electron, ipcMain, context }) {
+  const { tabs, account, sync, ai, window: win, shell, actions } = context;
+
+  ipcMain.handle(CHANNEL, async (_event, message) => {
+    const type = String((message && message.type) || '');
+    const payload = message || {};
+    try {
+      switch (type) {
+        case 'app.info':
+          return { ok: true, ...actions.info() };
+
+        case 'tab.new': {
+          const target = payload.url || 'yoph://newtab';
+          const id = tabs.open(target, { background: Boolean(payload.background) });
+          return { ok: true, id };
+        }
+        case 'tab.close':
+          return { ok: true, nextActiveId: tabs.close(payload.id) };
+        case 'tab.activate':
+          tabs.activate(payload.id);
+          return { ok: true };
+        case 'tab.move':
+          tabs.move(payload.id, payload.index);
+          return { ok: true };
+        case 'tab.duplicate': {
+          const tab = tabs.list().find(item => item.id === payload.id);
+          if (!tab) return { ok: false, message: 'That tab is gone.' };
+          return { ok: true, id: tabs.open(tab.url) };
+        }
+
+        case 'nav.go': {
+          const decision = actions.resolve(payload.text);
+          if (!decision.url) return { ok: false, message: 'Nothing to open.' };
+          const active = tabs.state().activeId;
+          if (!active) {
+            const id = tabs.open(decision.url);
+            return { ok: true, id, kind: decision.kind };
+          }
+          tabs.navigate(active, decision.url);
+          return { ok: true, kind: decision.kind, url: decision.url };
+        }
+        case 'nav.back':
+        case 'nav.forward':
+        case 'nav.reload':
+        case 'nav.hard':
+        case 'nav.stop':
+          tabs.act(payload.id, type.slice(4));
+          return { ok: true };
+        case 'nav.home':
+          tabs.navigate(tabs.state().activeId, 'yoph://newtab');
+          return { ok: true };
+
+        case 'omnibox.suggest':
+          return { ok: true, items: actions.suggest(payload.text) };
+
+        case 'sidebar.set':
+          actions.setSidebar(Boolean(payload.open));
+          return { ok: true, open: Boolean(payload.open) };
+
+        case 'ai.ask':
+          return ai.ask(payload.text);
+        case 'ai.reset':
+          ai.reset();
+          return { ok: true };
+
+        case 'bookmark.toggle':
+          return actions.toggleBookmark(payload.url, payload.title);
+        case 'bookmark.add':
+          return actions.addBookmark(payload);
+        case 'bookmark.remove':
+          return actions.removeBookmark(payload.id);
+        case 'bookmark.list':
+          return { ok: true, bookmarks: sync.snapshot().bookmarks };
+
+        case 'history.list':
+          return { ok: true, history: actions.history(payload.query) };
+        case 'history.remove':
+          return actions.removeHistory(payload.url);
+        case 'history.clear':
+          return actions.clearHistory();
+
+        case 'account.signin':
+          return actions.signIn(payload.username, payload.password);
+        case 'account.signup':
+          return actions.signUp(payload.username, payload.password, payload.displayName);
+        case 'account.signout':
+          return actions.signOut();
+        case 'account.state':
+          return { ok: true, account: account.state() };
+
+        case 'sync.now':
+          return sync.sync();
+
+        case 'settings.get':
+          return { ok: true, settings: sync.snapshot().settings };
+        case 'settings.set':
+          return actions.setSettings(payload.patch || {});
+
+        case 'page.data':
+          return { ok: true, ...actions.pageData() };
+
+        case 'window.minimise':
+          win.minimize();
+          return { ok: true };
+        case 'window.maximise':
+          if (win.isMaximized()) win.unmaximize();
+          else win.maximize();
+          return { ok: true, maximised: win.isMaximized() };
+        case 'window.close':
+          win.close();
+          return { ok: true };
+
+        case 'shell.openExternal': {
+          const url = String(payload.url || '');
+          if (!/^https?:/i.test(url)) return { ok: false, message: 'That link cannot be opened.' };
+          await shell.openExternal(url);
+          return { ok: true };
+        }
+        case 'update.check':
+          return actions.checkForUpdate(Boolean(payload.force));
+        case 'update.open':
+          return actions.openUpdate();
+
+        case 'downloads.show':
+          return actions.showDownload(payload.id);
+
+        case 'app.quit':
+          electron.app.quit();
+          return { ok: true };
+
+        default:
+          return { ok: false, message: `Unknown action: ${type}` };
+      }
+    } catch (error) {
+      return { ok: false, message: String(error && error.message || 'That did not work.') };
+    }
+  });
+}

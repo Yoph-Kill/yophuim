@@ -1,0 +1,236 @@
+/* Bookmarks as one flat list of items plus a tree of folders. Small enough to
+   live in one JSON document in the account, strict enough to survive a bad
+   document coming back from the server.
+
+   A deleted row is a tombstone: it stays in the document with deleted: true
+   and the time it went, so the other machine learns about the delete instead
+   of quietly putting the bookmark back. Nothing that shows bookmarks ever
+   sees a tombstone. */
+
+export const ROOT = 'root';
+export const TOMBSTONE_DAYS = 90;
+
+export function empty() {
+  return {
+    folders: [{ id: ROOT, name: 'Bookmarks', parent: null }],
+    items: [],
+  };
+}
+
+let counter = 0;
+export function nextId(prefix = 'b') {
+  counter += 1;
+  return `${prefix}${Date.now().toString(36)}${counter.toString(36)}`;
+}
+
+export function resetIds() {
+  counter = 0;
+}
+
+const live = row => !row.deleted;
+
+function cleanUrl(url) {
+  const text = String(url || '').trim();
+  return /^(https?|file|yoph):/i.test(text) ? text : '';
+}
+
+export function titleFor(url, title) {
+  const text = String(title || '').trim();
+  if (text) return text.slice(0, 200);
+  try {
+    const parsed = new URL(url);
+    return (parsed.host + (parsed.pathname === '/' ? '' : parsed.pathname)).slice(0, 200);
+  } catch {
+    return String(url || '').slice(0, 200);
+  }
+}
+
+/** Adding the same URL to the same folder twice keeps one bookmark; adding
+    back something deleted revives it under its old id. */
+export function add(store, { url, title, folder = ROOT, at = new Date().toISOString() } = {}) {
+  const clean = cleanUrl(url);
+  if (!clean) return { store, item: null, added: false };
+  const parent = exists(store, folder) ? folder : ROOT;
+  const twin = store.items.find(item => item.url === clean && item.folder === parent && live(item));
+  if (twin) return { store, item: twin, added: false };
+  const revived = store.items.find(item => item.url === clean && item.folder === parent && item.deleted);
+  if (revived) {
+    const item = { ...revived, title: titleFor(clean, title || revived.title), deleted: false, updatedAt: at };
+    return {
+      store: { ...store, items: store.items.map(row => (row.id === item.id ? item : row)) },
+      item,
+      added: true,
+    };
+  }
+  const item = { id: nextId(), url: clean, title: titleFor(clean, title), folder: parent, at, updatedAt: at };
+  return { store: { ...store, items: store.items.concat(item) }, item, added: true };
+}
+
+/** Deleting a folder tombstones the folder and everything under it; deleting
+    a bookmark tombstones just that row. */
+export function remove(store, id, at = new Date().toISOString()) {
+  if (id === ROOT) return store;
+  if (!store.folders.some(folder => folder.id === id)) {
+    return {
+      ...store,
+      items: store.items.map(item => (item.id === id && live(item)
+        ? { ...item, deleted: true, updatedAt: at }
+        : item)),
+    };
+  }
+  const gone = descendants(store, id);
+  gone.add(id);
+  return {
+    folders: store.folders.map(folder => (gone.has(folder.id) && folder.id !== ROOT
+      ? { ...folder, deleted: true, updatedAt: at }
+      : folder)),
+    items: store.items.map(item => (gone.has(item.folder) && live(item)
+      ? { ...item, deleted: true, updatedAt: at }
+      : item)),
+  };
+}
+
+export function update(store, id, patch = {}, at = new Date().toISOString()) {
+  return {
+    ...store,
+    items: store.items.map(item => (item.id === id
+      ? {
+        ...item,
+        title: titleFor(item.url, patch.title ?? item.title),
+        url: cleanUrl(patch.url) || item.url,
+        updatedAt: at,
+      }
+      : item)),
+  };
+}
+
+export function exists(store, folderId) {
+  return store.folders.some(folder => folder.id === folderId && live(folder));
+}
+
+export function children(store, folderId = ROOT) {
+  return store.folders.filter(folder => folder.parent === folderId && live(folder));
+}
+
+export function itemsIn(store, folderId = ROOT) {
+  return store.items.filter(item => item.folder === folderId && live(item));
+}
+
+/** The folder and everything under it, so a delete takes the subtree. */
+export function descendants(store, folderId) {
+  const found = new Set();
+  const walk = id => {
+    for (const folder of store.folders) {
+      if (folder.parent === id && live(folder) && !found.has(folder.id)) {
+        found.add(folder.id);
+        walk(folder.id);
+      }
+    }
+  };
+  walk(folderId);
+  return found;
+}
+
+export function addFolder(store, { name, parent = ROOT } = {}) {
+  const label = String(name || '').trim().slice(0, 80) || 'New folder';
+  const folder = {
+    id: nextId('f'),
+    name: label,
+    parent: exists(store, parent) ? parent : ROOT,
+    updatedAt: new Date().toISOString(),
+  };
+  return { store: { ...store, folders: store.folders.concat(folder) }, folder };
+}
+
+export function renameFolder(store, id, name, at = new Date().toISOString()) {
+  return {
+    ...store,
+    folders: store.folders.map(folder => (folder.id === id && id !== ROOT
+      ? { ...folder, name: String(name || '').trim().slice(0, 80) || folder.name, updatedAt: at }
+      : folder)),
+  };
+}
+
+export function moveTo(store, id, folder, at = new Date().toISOString()) {
+  const target = exists(store, folder) ? folder : ROOT;
+  return {
+    ...store,
+    items: store.items.map(item => (item.id === id ? { ...item, folder: target, updatedAt: at } : item)),
+  };
+}
+
+/** Depth-first walk in folder order, for the bar and the manager. */
+export function tree(store, folderId = ROOT, depth = 0) {
+  const folders = children(store, folderId).map(folder => ({
+    folder,
+    depth,
+    items: itemsIn(store, folder.id),
+    children: tree(store, folder.id, depth + 1),
+  }));
+  return {
+    folder: store.folders.find(item => item.id === folderId && live(item)) || null,
+    items: itemsIn(store, folderId),
+    children: folders,
+  };
+}
+
+export function search(store, query) {
+  const needle = String(query || '').trim().toLowerCase();
+  const rows = store.items.filter(live);
+  if (!needle) return rows;
+  return rows.filter(item =>
+    item.title.toLowerCase().includes(needle) || item.url.toLowerCase().includes(needle));
+}
+
+/**
+ * Keep only what looks like a bookmark; a corrupt document must not crash a
+ * boot. Old tombstones are dropped, or the document would grow forever.
+ */
+export function sanitize(value, { now = Date.now() } = {}) {
+  const source = value && typeof value === 'object' ? value : {};
+  const folders = [{ id: ROOT, name: 'Bookmarks', parent: null }];
+  const seen = new Set([ROOT]);
+  const cutoff = now - TOMBSTONE_DAYS * 24 * 60 * 60 * 1000;
+  const recent = row => !row.deleted || Date.parse(String(row.updatedAt || '')) > cutoff;
+
+  for (const folder of Array.isArray(source.folders) ? source.folders : []) {
+    const id = String(folder && folder.id || '').slice(0, 40);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const parent = String(folder && folder.parent || ROOT);
+    folders.push({
+      id,
+      name: String(folder && folder.name || 'Folder').slice(0, 80),
+      parent: seen.has(parent) ? parent : ROOT,
+      ...(folder.deleted ? { deleted: true, updatedAt: String(folder.updatedAt || '') } : {}),
+    });
+  }
+
+  const items = [];
+  const keys = new Set();
+  for (const item of Array.isArray(source.items) ? source.items : []) {
+    const url = cleanUrl(item && item.url);
+    const folder = String(item && item.folder || ROOT);
+    if (!url) continue;
+    if (item.deleted && !recent(item)) continue;
+    const key = folder + '\n' + url;
+    if (keys.has(key)) continue;
+    keys.add(key);
+    items.push({
+      id: String(item && item.id || nextId()).slice(0, 40),
+      url,
+      title: titleFor(url, item && item.title),
+      folder: seen.has(folder) ? folder : ROOT,
+      at: String(item && item.at || new Date(0).toISOString()).slice(0, 40),
+      ...(item.deleted ? { deleted: true } : {}),
+      ...(item.updatedAt ? { updatedAt: String(item.updatedAt).slice(0, 40) } : {}),
+    });
+  }
+
+  /* A tombstoned folder must not orphan a live item. */
+  const liveFolders = new Set(folders.filter(live).map(folder => folder.id));
+  return {
+    folders,
+    items: items.map(item => (liveFolders.has(item.folder) ? item : { ...item, folder: ROOT })),
+  };
+}

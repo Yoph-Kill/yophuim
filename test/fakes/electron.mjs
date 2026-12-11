@@ -1,0 +1,207 @@
+/* Just enough Electron to boot the app in Node: a window, views with a
+   webContents that records what it was asked to load, an IPC registry and a
+   safeStorage that is honest about having no keyring. */
+
+import { EventEmitter } from 'node:events';
+
+class FakeWebContents extends EventEmitter {
+  constructor() {
+    super();
+    this.loaded = [];
+    this.sent = [];
+    this.url = '';
+    this.destroyed = false;
+    this.windowOpenHandler = null;
+    this.navigationHistory = {
+      canGoBack: () => false,
+      canGoForward: () => false,
+      goBack() {},
+      goForward() {},
+    };
+  }
+
+  loadFile(file) {
+    this.loaded.push({ kind: 'file', value: file });
+    this.url = 'file://' + file;
+    queueMicrotask(() => {
+      if (this.destroyed) return;
+      this.emit('did-finish-load');
+      this.emit('did-stop-loading');
+    });
+    return Promise.resolve();
+  }
+
+  loadURL(url) {
+    this.loaded.push({ kind: 'url', value: url });
+    this.url = url;
+    queueMicrotask(() => {
+      if (this.destroyed) return;
+      this.emit('did-finish-load');
+      this.emit('did-navigate', {}, url);
+      this.emit('did-stop-loading');
+    });
+    return Promise.resolve();
+  }
+
+  setWindowOpenHandler(handler) {
+    this.windowOpenHandler = handler;
+  }
+
+  send(channel, payload) {
+    this.sent.push({ channel, payload });
+  }
+
+  getURL() {
+    return this.url;
+  }
+
+  focus() {}
+
+  isDestroyed() {
+    return this.destroyed;
+  }
+
+  close() {
+    this.destroyed = true;
+  }
+
+  reload() {}
+
+  reloadIgnoringCache() {}
+
+  stop() {}
+
+  openDevTools() {}
+}
+
+class FakeView {
+  constructor(options = {}) {
+    this.options = options;
+    this.bounds = null;
+    this.visible = true;
+    this.webContents = new FakeWebContents();
+  }
+
+  setBounds(rect) {
+    this.bounds = rect;
+  }
+
+  setVisible(value) {
+    this.visible = value;
+  }
+}
+
+class FakeContentView {
+  constructor() {
+    this.children = [];
+  }
+
+  addChildView(view) {
+    this.children.push(view);
+  }
+
+  removeChildView(view) {
+    this.children = this.children.filter(child => child !== view);
+  }
+}
+
+class FakeWindow extends EventEmitter {
+  constructor(options = {}) {
+    super();
+    this.options = options;
+    this.contentView = new FakeContentView();
+    this.shown = false;
+    this.destroyed = false;
+    this.maximised = false;
+    this.bounds = { x: 0, y: 0, width: options.width || 1280, height: options.height || 840 };
+  }
+
+  getContentSize() {
+    return [this.bounds.width, this.bounds.height];
+  }
+
+  getBounds() {
+    return this.bounds;
+  }
+
+  show() {
+    this.shown = true;
+  }
+
+  isDestroyed() {
+    return this.destroyed;
+  }
+
+  isMaximized() {
+    return this.maximised;
+  }
+
+  maximize() {
+    this.maximised = true;
+  }
+
+  unmaximize() {
+    this.maximised = false;
+  }
+
+  minimize() {}
+
+  restore() {}
+
+  focus() {}
+
+  close() {
+    this.emit('close');
+    this.destroyed = true;
+    this.emit('closed');
+  }
+}
+
+export function createFakeElectron({ userData = '/tmp/yophuim-test', version = '0.1.0' } = {}) {
+  const handlers = new Map();
+  const app = new EventEmitter();
+
+  Object.assign(app, {
+    name: '',
+    packaged: false,
+    setName(name) { this.name = name; },
+    getPath() { return userData; },
+    getVersion() { return version; },
+    get isPackaged() { return this.packaged; },
+    whenReady: () => Promise.resolve(),
+    quit() { this.quitCalled = true; },
+    requestSingleInstanceLock: () => true,
+    setAppUserModelId() {},
+  });
+
+  const ipcMain = {
+    handlers,
+    handle(channel, handler) { handlers.set(channel, handler); },
+    invoke(channel, payload) {
+      const handler = handlers.get(channel);
+      if (!handler) return Promise.reject(new Error('no handler for ' + channel));
+      return handler({ sender: { id: 1 } }, payload);
+    },
+  };
+
+  const electron = {
+    app,
+    ipcMain,
+    BaseWindow: FakeWindow,
+    BrowserWindow: FakeWindow,
+    WebContentsView: FakeView,
+    safeStorage: { isEncryptionAvailable: () => false },
+    shell: {
+      opened: [],
+      openExternal(url) { this.opened.push(url); return Promise.resolve(); },
+      showItemInFolder(path) { this.shown = path; },
+    },
+    clipboard: { writeText() {} },
+    Menu: { buildFromTemplate: items => ({ items, popup() {} }), setApplicationMenu() {} },
+    session: { defaultSession: new EventEmitter() },
+    nativeTheme: { shouldUseDarkColors: false },
+  };
+  electron.session.defaultSession.setPermissionRequestHandler = () => {};
+
+  return { electron, app, ipcMain, handlers, FakeWindow, FakeView, userData };
+}
