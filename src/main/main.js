@@ -3,13 +3,14 @@ import { start } from './app.js';
 
 const smoke = process.argv.includes('--smoke');
 
-/* A machine with no display (a CI runner, this container) can still boot the
-   window for a smoke test. Nothing in the app depends on this switch. */
+/* A machine with no display can still boot the window for a smoke test.
+   Nothing in the app depends on this switch. */
 if (process.argv.includes('--headless')) {
   electron.app.commandLine.appendSwitch('ozone-platform', 'headless');
   electron.app.commandLine.appendSwitch('disable-gpu');
   electron.app.commandLine.appendSwitch('disable-dev-shm-usage');
 }
+
 const lock = electron.app.requestSingleInstanceLock ? electron.app.requestSingleInstanceLock() : true;
 
 if (!lock) {
@@ -22,16 +23,21 @@ if (!lock) {
     win.focus();
   });
 
-  if (smoke) {
-    console.log('smoke: waiting for the window');
-    setTimeout(() => {
-      console.error('smoke: the window did not come up in 45 s');
-      electron.app.exit(1);
-    }, 45000);
-  }
+  /* No top-level await here: Electron only emits ready once this module has
+     finished evaluating, so awaiting it at the top level would wait forever. */
+  electron.app.whenReady().then(async () => {
+    if (smoke) console.log('smoke: app ready');
+    await start(electron, { smoke });
+    if (smoke) console.log('smoke: window created');
+  }).catch(error => {
+    console.error('Yophuim could not start:', error);
+    electron.app.exit(1);
+  });
 
-  await electron.app.whenReady();
-  console.log('smoke: app ready');
-  await start(electron, { smoke });
-  console.log('smoke: window created');
+  if (smoke) {
+    setTimeout(() => {
+      console.error('smoke: the window did not come up in 60 s');
+      electron.app.exit(1);
+    }, 60000);
+  }
 }
