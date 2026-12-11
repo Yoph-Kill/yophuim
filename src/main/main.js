@@ -22,6 +22,16 @@ if (!lock) {
     win.focus();
   });
 
+  if (smoke) {
+    console.log('smoke: waiting for the window');
+    setTimeout(() => {
+      console.error('smoke: the window did not come up in 45 s');
+      electron.app.exit(1);
+    }, 45000);
+  }
+
   await electron.app.whenReady();
+  console.log('smoke: app ready');
   await start(electron, { smoke });
+  console.log('smoke: window created');
 }

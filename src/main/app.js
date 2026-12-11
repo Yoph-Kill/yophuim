@@ -501,7 +501,8 @@ export async function start(electron, options = {}) {
     setTimeout(() => {
       console.log(`boot ${bootMs} ms · ${tabs.list().length} tab(s) · ${account.state().signedIn ? 'signed in' : 'signed out'}`);
       closing = true;
-      app.quit();
+      /* quit() waits for windows and pending work; a smoke run wants out. */
+      app.exit(0);
     }, options.smokeDelay ?? 1200);
   }
 

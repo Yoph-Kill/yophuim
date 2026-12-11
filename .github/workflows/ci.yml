@@ -42,4 +42,5 @@ jobs:
       - run: npm ci
       - run: sudo apt-get update && sudo apt-get install -y xvfb
       - name: Open a window, load the chrome, close
-        run: xvfb-run -a npm run smoke -- --no-sandbox
+        timeout-minutes: 5
+        run: timeout 120 xvfb-run -a npm run smoke -- --no-sandbox --disable-gpu
