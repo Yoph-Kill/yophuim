@@ -30,9 +30,13 @@ jobs:
         run: npm run bench
 
   smoke:
-    name: boot the real app
-    runs-on: ubuntu-latest
+    name: boot the real app (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,4 +46,4 @@ jobs:
       - run: npm ci
       - name: Open a window, load the chrome, close
         timeout-minutes: 5
-        run: timeout 120 npm run smoke -- --no-sandbox --headless --disable-gpu --disable-dev-shm-usage
+        run: npm run smoke -- --no-sandbox
