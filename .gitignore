@@ -4,3 +4,6 @@ out/
 *.log
 .DS_Store
 Thumbs.db
+
+# Agent working notes (project memory), not part of the app
+.openhands/
