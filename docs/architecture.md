@@ -34,6 +34,18 @@ Internal pages are `yoph://newtab`, `yoph://settings`, `yoph://history` and
 but a tab keeps showing the `yoph://` address; `shown()` in `tabs.js` is what
 stops the file path leaking into the address bar.
 
+## Colour and theme
+
+`src/renderer/tokens.css` is the only place a colour or a radius is written down.
+It carries the Yoph Suite values, the dark set under `[data-theme="dark"]`, and
+`color-scheme` so form controls follow. `chrome.css`, `pages.css` and
+`assets/site.css` (the download and status pages) only read from it.
+
+The theme is applied by setting `data-theme` on `<html>`; `assets/theme.js` does
+that before the first paint on every page, and `window.yophTheme.apply()` moves
+it when the setting changes. The setting itself is `system`, `light` or `dark`,
+kept in `settings.json` with the rest.
+
 ## Talking to the app
 
 One channel in, two out:

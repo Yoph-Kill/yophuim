@@ -93,6 +93,13 @@ function newtab(root) {
 }
 
 /* ----------------------------------------------------------------- settings */
+function paintGroup(group, value) {
+  if (!group) return;
+  for (const button of group.querySelectorAll('button[data-value]')) {
+    button.setAttribute('aria-checked', String(button.dataset.value === value));
+  }
+}
+
 function settings(root) {
   root.innerHTML = `
     <div class="wrap">
@@ -102,33 +109,33 @@ function settings(root) {
       <section class="card"><h2>Search</h2>
         <div class="row">
           <div class="label"><b>Search engine</b><span>Used when what you type is not an address.</span></div>
-          <select id="engine">
-            <option value="ddg">DuckDuckGo</option>
-            <option value="google">Google</option>
-            <option value="bing">Bing</option>
-          </select>
+          <div class="segmented" role="radiogroup" aria-label="Search engine">
+            <button type="button" role="radio" aria-checked="false" data-value="ddg">DuckDuckGo</button>
+            <button type="button" role="radio" aria-checked="false" data-value="google">Google</button>
+            <button type="button" role="radio" aria-checked="false" data-value="bing">Bing</button>
+          </div>
         </div>
       </section>
       <section class="card"><h2>Appearance and behaviour</h2>
         <div class="row">
           <div class="label"><b>Theme</b><span>Follow the system, or pick one.</span></div>
-          <select id="theme">
-            <option value="system">System</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
+          <div class="segmented" role="radiogroup" aria-label="Theme">
+            <button type="button" role="radio" aria-checked="false" data-value="system">System</button>
+            <button type="button" role="radio" aria-checked="false" data-value="light">Light</button>
+            <button type="button" role="radio" aria-checked="false" data-value="dark">Dark</button>
+          </div>
         </div>
         <div class="row">
           <div class="label"><b>Show the bookmarks bar</b><span>A row of bookmarks under the address bar.</span></div>
-          <label class="switch"><input type="checkbox" id="bookmarksBar"> On</label>
+          <button type="button" class="switch" role="switch" aria-checked="false" id="bookmarksBar" aria-label="Show the bookmarks bar"></button>
         </div>
         <div class="row">
           <div class="label"><b>Reopen the tabs from last time</b><span>Start where you left off.</span></div>
-          <label class="switch"><input type="checkbox" id="restoreSession"> On</label>
+          <button type="button" class="switch" role="switch" aria-checked="false" id="restoreSession" aria-label="Reopen the tabs from last time"></button>
         </div>
         <div class="row">
           <div class="label"><b>Sidebar</b><span>Ask Yoph AI about the tabs you have open.</span></div>
-          <label class="switch"><input type="checkbox" id="sidebar"> Open by default</label>
+          <button type="button" class="switch" role="switch" aria-checked="false" id="sidebar" aria-label="Open the sidebar by default"></button>
         </div>
       </section>
       <section class="card"><h2>Data</h2>
@@ -153,11 +160,24 @@ function settings(root) {
 
   const set = patch => invoke('settings.set', { patch });
 
-  root.querySelector('#engine').addEventListener('change', event => set({ engine: event.target.value }));
-  root.querySelector('#theme').addEventListener('change', event => set({ theme: event.target.value }));
-  root.querySelector('#bookmarksBar').addEventListener('change', event => set({ bookmarksBar: event.target.checked }));
-  root.querySelector('#restoreSession').addEventListener('change', event => set({ restoreSession: event.target.checked }));
-  root.querySelector('#sidebar').addEventListener('change', event => set({ sidebar: event.target.checked }));
+  for (const group of root.querySelectorAll('.segmented')) {
+    group.addEventListener('click', event => {
+      const choice = event.target.closest('button[data-value]');
+      if (!choice) return;
+      const key = group.getAttribute('aria-label') === 'Theme' ? 'theme' : 'engine';
+      set({ [key]: choice.dataset.value });
+      if (key === 'theme' && window.yophTheme) window.yophTheme.apply(choice.dataset.value);
+      paintGroup(group, choice.dataset.value);
+    });
+  }
+
+  for (const id of ['bookmarksBar', 'restoreSession', 'sidebar']) {
+    root.querySelector('#' + id).addEventListener('click', event => {
+      const on = event.currentTarget.getAttribute('aria-checked') !== 'true';
+      event.currentTarget.setAttribute('aria-checked', String(on));
+      set({ [id]: on });
+    });
+  }
 
   root.querySelector('#sync').addEventListener('click', async event => {
     const button = event.currentTarget;
@@ -206,12 +226,13 @@ function settings(root) {
   });
 
   Promise.all([invoke('page.data'), invoke('app.info')]).then(([data, info]) => {
+    if (window.yophTheme) window.yophTheme.apply(data.settings && data.settings.theme);
     if (data && data.ok) {
-      root.querySelector('#engine').value = data.settings.engine;
-      root.querySelector('#theme').value = data.settings.theme;
-      root.querySelector('#bookmarksBar').checked = Boolean(data.settings.bookmarksBar);
-      root.querySelector('#restoreSession').checked = Boolean(data.settings.restoreSession);
-      root.querySelector('#sidebar').checked = Boolean(data.settings.sidebar);
+      paintGroup(root.querySelector('[aria-label="Search engine"]'), data.settings.engine);
+      paintGroup(root.querySelector('[aria-label="Theme"]'), data.settings.theme);
+      root.querySelector('#bookmarksBar').setAttribute('aria-checked', String(Boolean(data.settings.bookmarksBar)));
+      root.querySelector('#restoreSession').setAttribute('aria-checked', String(Boolean(data.settings.restoreSession)));
+      root.querySelector('#sidebar').setAttribute('aria-checked', String(Boolean(data.settings.sidebar)));
       root.querySelector('#history-note').textContent = `${(data.recent || []).length} of your recent pages are listed in History.`;
       paintUpdate({ ...(data.update || {}), ok: true, version: (data.update && data.update.version) || data.version });
 

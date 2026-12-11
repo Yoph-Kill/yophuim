@@ -39,10 +39,7 @@ function render() {
   if (!state) return;
   const { layout, settings, account, sync, bookmarks, bookmarked } = state;
 
-  const theme = settings.theme === 'system'
-    ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-    : settings.theme;
-  document.documentElement.dataset.theme = theme;
+  if (window.yophTheme) window.yophTheme.apply(settings.theme);
   document.documentElement.dataset.platform = window.yoph.platform;
 
   $('win-controls').hidden = window.yoph.platform === 'darwin';

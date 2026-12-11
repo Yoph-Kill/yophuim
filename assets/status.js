@@ -33,8 +33,9 @@ function paint(payload) {
   head.textContent = state === 'up' ? 'All systems up'
     : state === 'down' ? 'Down'
     : state === 'partial' ? 'Partly up' : 'No checks yet';
+  /* The heading already says how things stand; the line under it says when. */
   $('note').textContent = payload.generatedAt
-    ? `Checked ${ago(payload.generatedAt)}. ${summarise(checks)}.`
+    ? `Checked ${ago(payload.generatedAt)}.`
     : summarise(checks);
 
   const list = $('checks');

@@ -1,0 +1,44 @@
+/* Yoph Suite design tokens. Rules live in yoph-tools/STYLE.md.
+   One accent, generous radii, quiet surfaces; every page in the suite uses
+   these names, so a change here is a change everywhere. */
+
+:root {
+  color-scheme: light;
+  --accent: #dd7e6b;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(221, 126, 107, 0.12);
+
+  --bg: #f7f8f9;
+  --surface: #ffffff;
+  --surface-2: #f1f3f4;
+  --text: #1f1f1f;
+  --text-2: #444746;
+  --dim: #747775;
+  --line: #e6e8eb;
+
+  --shadow: 0 2px 6px rgba(60, 64, 67, 0.12), 0 8px 24px rgba(60, 64, 67, 0.10);
+
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 24px;
+  --r-pill: 999px;
+
+  --font: "Inter", "Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --accent-soft: rgba(221, 126, 107, 0.16);
+
+  --bg: #131314;
+  --surface: #1e1f20;
+  --surface-2: #282a2c;
+  --text: #e6e6e6;
+  --text-2: #c4c7c5;
+  --dim: #9aa0a6;
+  --line: #2b2d2f;
+
+  /* A dark surface already separates itself from the page. */
+  --shadow: none;
+}

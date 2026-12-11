@@ -1,37 +1,16 @@
 /* The browser's own furniture: tab strip, toolbar, bookmarks bar, sidebar.
    Metrics follow Chrome (40px strip, 40px toolbar, 30px bookmarks) so muscle
-   memory and muscle *position* both hold. */
-
+   memory and muscle position both hold. Colours come from tokens.css. */
 :root {
-  --strip: #dee1e6;
-  --bar: #f1f3f4;
-  --surface: #ffffff;
-  --surface-2: #f1f3f4;
-  --hover: rgba(0, 0, 0, .06);
-  --text: #202124;
-  --dim: #5f6368;
-  --line: #d6d9dd;
-  --accent: #dd7e6b;
-  --accent-ink: #ffffff;
-  --shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 4px 14px rgba(0, 0, 0, .10);
+  /* One calm surface behind the tabs and the toolbar; the active tab and the
+     address pill sit on it in --surface, which is the only contrast needed. */
+  --strip: var(--bg);
+  --bar: var(--bg);
+  --hover: color-mix(in srgb, var(--text) 7%, transparent);
   --strip-h: 40px;
   --bar-h: 40px;
   --bookmarks-h: 30px;
   --side-w: 360px;
-  color-scheme: light;
-}
-
-html[data-theme="dark"] {
-  --strip: #202124;
-  --bar: #292a2d;
-  --surface: #35363a;
-  --surface-2: #292a2d;
-  --hover: rgba(255, 255, 255, .08);
-  --text: #e8eaed;
-  --dim: #9aa0a6;
-  --line: #3c4043;
-  --shadow: 0 1px 3px rgba(0, 0, 0, .5), 0 8px 24px rgba(0, 0, 0, .4);
-  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -42,7 +21,7 @@ html, body {
   overflow: hidden;
   background: var(--bar);
   color: var(--text);
-  font: 13px/1.35 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  font: 13px/1.35 var(--font);
   user-select: none;
   -webkit-font-smoothing: antialiased;
 }
@@ -90,14 +69,14 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
   height: 34px;
   padding: 0 8px 0 10px;
   margin-right: -1px;
-  border-radius: 8px 8px 0 0;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
   color: var(--dim);
   flex: 0 1 220px;
   transition: background .12s ease, color .12s ease;
 }
 
 .tab:hover { background: var(--hover); color: var(--text); }
-.tab.active { background: var(--bar); color: var(--text); }
+.tab.active { background: var(--surface); color: var(--text); }
 .tab.dragging { opacity: .55; }
 
 .tab .favicon {
@@ -286,7 +265,7 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
   max-height: 320px;
   overflow: auto;
   padding: 6px;
-  border-radius: 12px;
+  border-radius: var(--r-md);
   background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
@@ -298,7 +277,7 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
   gap: 10px;
   width: 100%;
   padding: 7px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   text-align: left;
 }
 
@@ -333,7 +312,7 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
 }
 
 .bookmarks button:hover { background: var(--hover); }
-.bookmarks .dot { width: 12px; height: 12px; border-radius: 3px; background: var(--accent); flex: none; }
+.bookmarks .dot { width: 12px; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--text) 32%, transparent); flex: none; }
 .bookmarks span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bookmarks .empty { color: var(--dim); font-size: 12px; padding: 0 6px; }
 
@@ -363,10 +342,10 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
 .side-title { font-weight: 600; font-size: 13.5px; }
 .chip {
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--surface-2);
   color: var(--dim);
-  font-size: 11px;
+  font-size: 11.5px;
   white-space: nowrap;
 }
 .side-head .chip { margin-left: auto; }
@@ -375,10 +354,10 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
 
 .side-body { flex: 1 1 auto; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
 .side-empty { color: var(--dim); font-size: 12.5px; line-height: 1.6; }
-.side-empty p { margin: 0 0 12px; }
-.quick { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.side-empty p { margin: 0 0 10px; }
+.quick { display: flex; flex-wrap: wrap; gap: 6px; }
 .quick button {
-  padding: 6px 10px;
+  padding: 5px 10px;
   border: 1px solid var(--line);
   border-radius: 999px;
   font-size: 12px;
@@ -450,7 +429,7 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
   right: 10px;
   width: 268px;
   padding: 8px;
-  border-radius: 14px;
+  border-radius: var(--r-lg);
   background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
@@ -469,7 +448,7 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
   gap: 10px;
   width: 100%;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   text-align: left;
   font-size: 13px;
 }
@@ -479,10 +458,10 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
 
 .menu form { display: flex; flex-direction: column; gap: 8px; padding: 4px 6px 6px; }
 .menu input {
-  height: 32px;
-  padding: 0 10px;
+  height: 36px;
+  padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r-md);
   background: var(--surface-2);
   color: var(--text);
   font: inherit;
@@ -492,8 +471,8 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
 }
 .menu input:focus { border-color: var(--accent); background: var(--surface); }
 .menu .primary {
-  height: 32px;
-  border-radius: 8px;
+  height: 36px;
+  border-radius: var(--r-pill);
   background: var(--accent);
   color: var(--accent-ink);
   font-weight: 600;
@@ -504,18 +483,19 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
 .menu .note.bad { color: var(--accent); }
 
 /* ------------------------------------------------------------------- toast */
+/* A dark pill, bottom centre, gone in a few seconds: the guide's toast. */
 .toast {
   position: fixed;
   z-index: 40;
-  left: 16px;
-  bottom: 16px;
-  max-width: 380px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow);
+  left: 50%;
+  bottom: 18px;
+  max-width: min(420px, calc(100% - 32px));
+  padding: 9px 16px;
+  border-radius: var(--r-pill);
+  background: var(--text);
+  color: var(--bg);
   font-size: 12.5px;
+  transform: translateX(-50%);
 }
 
 [hidden] { display: none !important; }
