@@ -111,7 +111,7 @@ a { color: inherit; }
   background: var(--line);
   height: 100%;
 }
-.bars i.up { background: color-mix(in srgb, var(--text) 18%, transparent); }
+.bars i.up { background: color-mix(in srgb, var(--text) 30%, transparent); }
 .bars i.partial, .bars i.down { background: var(--accent); }
 .bars i.unknown { background: var(--line); }
 
