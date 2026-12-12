@@ -17,7 +17,7 @@ export const DOCS = {
 };
 
 const DEFAULT_SETTINGS = {
-  engine: 'ddg',
+  engine: 'yoph',
   bookmarksBar: true,
   sidebar: false,
   restoreSession: true,

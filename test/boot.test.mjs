@@ -65,7 +65,7 @@ test('the chrome can open, navigate and close tabs through one channel', async (
 
   const searched = await invoke({ type: 'nav.go', text: 'how to boil an egg' });
   assert.equal(searched.kind, 'search');
-  assert.match(searched.url, /duckduckgo\.com/);
+  assert.equal(searched.url, 'https://yoph-kill.github.io/yoph-search/?q=how%20to%20boil%20an%20egg');
 
   const closed = await invoke({ type: 'tab.close', id: opened.id });
   assert.equal(closed.ok, true);

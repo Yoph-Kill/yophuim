@@ -12,11 +12,15 @@ test('localhost and bare IPs stay on http', () => {
   assert.equal(toUrl('192.168.1.4/admin').url, 'http://192.168.1.4/admin');
 });
 
-test('words become a search', () => {
+test('words become a search on Yoph Search', () => {
   const decision = toUrl('best coffee near me');
   assert.equal(decision.kind, 'search');
   assert.equal(decision.url, searchUrl('best coffee near me'));
-  assert.ok(decision.url.startsWith('https://duckduckgo.com/?q='));
+  assert.ok(decision.url.startsWith('https://yoph-kill.github.io/yoph-search/?q='));
+});
+
+test('the default engine is Yoph Search', () => {
+  assert.equal(toUrl('coral reefs').url, 'https://yoph-kill.github.io/yoph-search/?q=coral%20reefs');
 });
 
 test('the engine can be changed, and is encoded', () => {

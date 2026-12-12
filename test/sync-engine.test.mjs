@@ -20,7 +20,7 @@ async function signedIn(api, dir) {
 test('the first sync creates the hidden folder and three documents', async () => {
   const api = createFakeApi();
   const { sync, data } = await signedIn(api, temp());
-  assert.equal(data.settings.engine, 'ddg');
+  assert.equal(data.settings.engine, 'yoph');
 
   const result = await sync.sync();
   assert.equal(result.ok, true);

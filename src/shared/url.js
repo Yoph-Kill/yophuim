@@ -2,12 +2,13 @@
    Pure: no DOM, no Electron, so the tests can pin every rule. */
 
 export const SEARCH_ENGINES = {
+  yoph: { name: 'Yoph Search', url: 'https://yoph-kill.github.io/yoph-search/?q=' },
   ddg: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' },
   google: { name: 'Google', url: 'https://www.google.com/search?q=' },
   bing: { name: 'Bing', url: 'https://www.bing.com/search?q=' },
 };
 
-export const DEFAULT_ENGINE = 'ddg';
+export const DEFAULT_ENGINE = 'yoph';
 
 /** Accounts are made on the site, not inside the browser: the sign-in menu
     sends people there instead of growing a second copy of the form. */

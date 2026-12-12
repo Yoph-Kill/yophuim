@@ -173,6 +173,7 @@ function settings(root) {
         <div class="row">
           <div class="label"><b>Search engine</b><span>Used when what you type is not an address.</span></div>
           <div class="segmented" role="radiogroup" aria-label="Search engine">
+            <button type="button" role="radio" aria-checked="false" data-value="yoph">Yoph Search</button>
             <button type="button" role="radio" aria-checked="false" data-value="ddg">DuckDuckGo</button>
             <button type="button" role="radio" aria-checked="false" data-value="google">Google</button>
             <button type="button" role="radio" aria-checked="false" data-value="bing">Bing</button>
