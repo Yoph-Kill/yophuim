@@ -1,10 +1,10 @@
 {
-  "version": "0.2.0",
+  "version": "0.2.1",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.2.0 gives the window real menus that hang over the page, bookmarks you can rename or remove, and a sidebar that talks to the same chats you see on the website. It also carries the Yophuim mark.",
+  "notes": "0.2.1 draws every icon in the window from one set, keeps the assistant's own sparkle, and quiets the tab strip: no more coloured box behind a favicon, and the toolbar now wears the colour of the tab you are on. Links on a page work again, the window closes when the last tab does, and the account menu gains a cookies page where you can see what a site stored, remove one, or clear them all.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.0/Yophuim-Setup-0.2.0.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.0/Yophuim-0.2.0-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.0/Yophuim-0.2.0-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.1/Yophuim-Setup-0.2.1.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.1/Yophuim-0.2.1-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.1/Yophuim-0.2.1-arm64.dmg"
   }
 }
