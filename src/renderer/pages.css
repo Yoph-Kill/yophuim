@@ -250,6 +250,8 @@ select:focus, input[type="text"]:focus { border-color: var(--accent); background
 .list .drop:hover { background: var(--surface-2); color: var(--text); }
 
 .searchline { display: flex; gap: 8px; margin-bottom: 14px; }
+.note { margin: 0 0 12px; color: var(--dim); font-size: 12px; }
+.list .when { max-width: 220px; overflow: hidden; text-overflow: ellipsis; user-select: text; }
 .searchline input { flex: 1 1 auto; height: 36px; }
 
 .empty { padding: 28px 16px; text-align: center; color: var(--dim); font-size: 13px; }

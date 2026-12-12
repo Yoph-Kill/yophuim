@@ -14,6 +14,7 @@ export const PAGES = {
   settings: 'yoph://settings',
   history: 'yoph://history',
   bookmarks: 'yoph://bookmarks',
+  cookies: 'yoph://cookies',
 };
 
 const PAGE_NAMES = new Set(Object.values(PAGES).map(url => url.slice('yoph://'.length)));
