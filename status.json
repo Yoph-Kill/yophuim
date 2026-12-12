@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11T15:03:40.256Z",
+  "generatedAt": "2026-12-12T01:28:23.092Z",
   "state": "up",
   "checks": [
     {
@@ -7,7 +7,7 @@
       "label": "Download page",
       "informational": false,
       "ok": true,
-      "ms": 268,
+      "ms": 241,
       "note": "Serving pages"
     },
     {
@@ -15,20 +15,30 @@
       "label": "Yoph API",
       "informational": false,
       "ok": true,
-      "ms": 165,
+      "ms": 290,
       "note": "Answering"
     },
     {
       "id": "release",
       "label": "Latest release",
       "informational": true,
-      "ok": false,
-      "ms": 305,
-      "note": "No release published"
+      "ok": true,
+      "ms": 314,
+      "note": "Version 0.2.0"
     }
   ],
-  "release": null,
+  "release": {
+    "version": "0.2.0",
+    "name": "v0.2.0",
+    "at": "2026-12-12T01:25:53Z",
+    "url": "https://github.com/Yoph-Kill/yophuim/releases/tag/v0.2.0",
+    "assets": 3
+  },
   "history": [
+    {
+      "at": "2026-12-12T01:28:23.092Z",
+      "state": "up"
+    },
     {
       "at": "2026-12-11T15:03:40.256Z",
       "state": "up"
