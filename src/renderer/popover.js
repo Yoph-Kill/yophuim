@@ -120,38 +120,23 @@ function signin(root) {
   password.type = 'password';
   password.placeholder = 'Password';
   password.autocomplete = 'current-password';
-  const displayName = el('input');
-  displayName.name = 'displayName';
-  displayName.placeholder = 'Your name (optional)';
-  displayName.hidden = true;
   const submit = el('button', 'primary', 'Sign in');
   submit.type = 'submit';
-  const toggle = el('button', 'row', 'Create an account');
-  toggle.type = 'button';
-  toggle.dataset.id = 'toggle';
+  const create = el('button', 'row', 'Create an account');
+  create.type = 'button';
+  create.dataset.id = 'create';
   const error = el('p', 'note bad');
   error.hidden = true;
-  form.append(username, password, displayName, submit, toggle, error);
+  form.append(username, password, submit, create, error);
   root.append(form);
-
-  let mode = 'signin';
-  toggle.addEventListener('click', () => {
-    mode = mode === 'signin' ? 'signup' : 'signin';
-    displayName.hidden = mode === 'signin';
-    submit.textContent = mode === 'signin' ? 'Sign in' : 'Create account';
-    toggle.textContent = mode === 'signin' ? 'Create an account' : 'I already have an account';
-    measure();
-  });
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
     submit.disabled = true;
     error.hidden = true;
-    const result = mode === 'signin'
-      ? await invoke('account.signin', { username: username.value.trim(), password: password.value })
-      : await invoke('account.signup', {
-        username: username.value.trim(), password: password.value, displayName: displayName.value.trim(),
-      });
+    const result = await invoke('account.signin', {
+      username: username.value.trim(), password: password.value,
+    });
     submit.disabled = false;
     if (result && result.ok) {
       close();
@@ -172,6 +157,11 @@ function signin(root) {
     const button = event.target.closest('button[data-id]');
     if (!button) return;
     const id = button.dataset.id;
+    if (id === 'create') {
+      await invoke('tab.new', { url: data.signup || 'https://yoph-kill.github.io/yoph-tools/signup.html' });
+      close();
+      return;
+    }
     if (id === 'settings') { await invoke('tab.new', { url: 'yoph://settings' }); close(); }
     if (id === 'cookies') { await invoke('tab.new', { url: 'yoph://cookies' }); close(); }
   });
@@ -274,9 +264,12 @@ function bookmark(root) {
 
 /* ------------------------------------------------------------------ paint */
 function paint() {
-  const root = $('pop');
-  root.textContent = '';
-  root.onclick = null;
+  /* A fresh root every time: the painters below attach their click handler to
+     it, and a listener left on the old node would fire once more for every
+     repaint — eight opens of the account menu, eight settings tabs. */
+  const previous = $('pop');
+  const root = previous.cloneNode(false);
+  previous.replaceWith(root);
   if (window.yophTheme) window.yophTheme.apply(data.theme);
   const kind = data.kind;
   if (kind === 'account') account(root);

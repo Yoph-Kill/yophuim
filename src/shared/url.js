@@ -9,6 +9,10 @@ export const SEARCH_ENGINES = {
 
 export const DEFAULT_ENGINE = 'ddg';
 
+/** Accounts are made on the site, not inside the browser: the sign-in menu
+    sends people there instead of growing a second copy of the form. */
+export const SIGNUP_URL = 'https://yoph-kill.github.io/yoph-tools/signup.html';
+
 export const PAGES = {
   newtab: 'yoph://newtab',
   settings: 'yoph://settings',

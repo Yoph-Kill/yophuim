@@ -178,10 +178,6 @@ function settings(root) {
           <div class="label"><b>Reopen the tabs from last time</b><span>Start where you left off.</span></div>
           <button type="button" class="switch" role="switch" aria-checked="false" id="restoreSession" aria-label="Reopen the tabs from last time"></button>
         </div>
-        <div class="row">
-          <div class="label"><b>Sidebar</b><span>Ask Yoph AI about the tabs you have open.</span></div>
-          <button type="button" class="switch" role="switch" aria-checked="false" id="sidebar" aria-label="Open the sidebar by default"></button>
-        </div>
       </section>
       <section class="card"><h2>Data</h2>
         <div class="row">
@@ -190,7 +186,10 @@ function settings(root) {
         </div>
         <div class="row">
           <div class="label"><b>History</b><span id="history-note"></span></div>
-          <button class="btn" id="clear">Clear history</button>
+          <div class="buttons">
+            <button class="btn" id="open-history">Open history</button>
+            <button class="btn" id="clear">Clear history</button>
+          </div>
         </div>
         <div class="row">
           <div class="label"><b>Cookies</b><span id="cookie-note">What sites have stored on this computer.</span></div>
@@ -219,7 +218,7 @@ function settings(root) {
     });
   }
 
-  for (const id of ['bookmarksBar', 'restoreSession', 'sidebar']) {
+  for (const id of ['bookmarksBar', 'restoreSession']) {
     root.querySelector('#' + id).addEventListener('click', event => {
       const on = event.currentTarget.getAttribute('aria-checked') !== 'true';
       event.currentTarget.setAttribute('aria-checked', String(on));
@@ -236,6 +235,8 @@ function settings(root) {
     button.textContent = 'Sync now';
     root.querySelector('#sync-note').textContent = result.ok ? 'Saved just now.' : (result.message || 'Could not save.');
   });
+
+  root.querySelector('#open-history').addEventListener('click', () => invoke('tab.new', { url: 'yoph://history' }));
 
   root.querySelector('#clear').addEventListener('click', async () => {
     await invoke('history.clear');
@@ -282,7 +283,6 @@ function settings(root) {
       paintGroup(root.querySelector('[aria-label="Theme"]'), data.settings.theme);
       root.querySelector('#bookmarksBar').setAttribute('aria-checked', String(Boolean(data.settings.bookmarksBar)));
       root.querySelector('#restoreSession').setAttribute('aria-checked', String(Boolean(data.settings.restoreSession)));
-      root.querySelector('#sidebar').setAttribute('aria-checked', String(Boolean(data.settings.sidebar)));
       root.querySelector('#history-note').textContent = `${(data.recent || []).length} pages.`;
       paintUpdate({ ...(data.update || {}), ok: true, version: (data.update && data.update.version) || data.version });
 
@@ -362,6 +362,7 @@ function history(root) {
     clearTimeout(timer);
     timer = setTimeout(load, 120);
   });
+
   root.querySelector('#clear').addEventListener('click', async () => {
     await invoke('history.clear');
     paint([]);
@@ -566,6 +567,7 @@ function cookies(root) {
     reveal.textContent = showValues ? 'Hide values' : 'Show values';
     paint();
   });
+
 
   root.querySelector('#clear').addEventListener('click', async () => {
     const result = await invoke('cookie.clear');

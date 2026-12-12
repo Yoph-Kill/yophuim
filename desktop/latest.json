@@ -1,10 +1,10 @@
 {
-  "version": "0.2.1",
+  "version": "0.2.2",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.2.1 draws every icon in the window from one set, keeps the assistant's own sparkle, and quiets the tab strip: no more coloured box behind a favicon, and the toolbar now wears the colour of the tab you are on. Links on a page work again, the window closes when the last tab does, and the account menu gains a cookies page where you can see what a site stored, remove one, or clear them all.",
+  "notes": "0.2.2 tidies what the last build showed. A loading tab spins on its own ring, with no favicon turning inside it, and the new tab's magnifier is Yoph red instead of a hairline that vanished on white. Menus stay put while you use them: the account menu no longer hides behind the page it opened over, typing or pasting into a password field no longer shuts it, and one click on Settings opens one settings page rather than one per visit to the menu. Editing a bookmark works again, for the same reason. Create an account now opens the Yoph suite's sign-up page in a new tab, and Settings offers a way into history and no longer shows a sidebar switch that did nothing.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.1/Yophuim-Setup-0.2.1.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.1/Yophuim-0.2.1-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.1/Yophuim-0.2.1-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.2/Yophuim-Setup-0.2.2.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.2/Yophuim-0.2.2-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.2/Yophuim-0.2.2-arm64.dmg"
   }
 }

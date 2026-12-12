@@ -58,3 +58,52 @@ test('a menu is told what to draw on the channel the preload forwards', async ()
   assert.equal(closing.channel, 'yoph:event');
   assert.deepEqual(closing.payload, { type: 'popover', payload: { kind: 'none' } });
 });
+
+test('a page that opened later does not cover the menu', async () => {
+  const { createFakeElectron } = await import('./fakes/electron.mjs');
+  const { createPopover } = await import('../src/main/popover.js');
+  const fake = createFakeElectron();
+  const win = new fake.FakeWindow({ width: 1280, height: 800 });
+  const popover = createPopover({ electron: fake.electron, win, onInput: () => {} });
+
+  await popover.show({ kind: 'account' }, { x: 100, y: 40, width: 268, height: 28 });
+  const view = win.contentView.children.at(-1);
+
+  const page = new fake.FakeView();
+  win.contentView.addChildView(page);
+  assert.equal(win.contentView.children.at(-1), page, 'a new page sits on top');
+
+  await popover.show({ kind: 'account' }, { x: 100, y: 40, width: 268, height: 28 });
+  assert.equal(win.contentView.children.at(-1), view, 'the menu comes back to the front');
+  assert.equal(win.contentView.children.length, 2, 'and it is the same view, not a second one');
+  popover.close();
+});
+
+test('keys pressed in the menu reach the fields, and only Escape closes it', async () => {
+  const { createFakeElectron } = await import('./fakes/electron.mjs');
+  const { createPopover } = await import('../src/main/popover.js');
+  const fake = createFakeElectron();
+  const win = new fake.FakeWindow({ width: 1280, height: 800 });
+  const seen = [];
+  const popover = createPopover({ electron: fake.electron, win, onInput: (event, input) => seen.push(input.key) });
+
+  await popover.show({ kind: 'signin', focus: true }, { x: 100, y: 40, width: 268, height: 0 });
+  const view = win.contentView.children.at(-1);
+  const press = key => {
+    const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    view.webContents.emit('before-input-event', event, { type: 'keyDown', key });
+    return event;
+  };
+
+  press('Control');
+  assert.equal(popover.isOpen(), true, 'Ctrl to paste leaves the menu where it is');
+  press('v');
+  assert.equal(popover.isOpen(), true);
+  assert.deepEqual(seen, ['Control', 'v'], 'the chrome still sees the keys');
+
+  const escape = press('Escape');
+  assert.equal(escape.defaultPrevented, true);
+  assert.equal(popover.isOpen(), false);
+  assert.deepEqual(seen, ['Control', 'v'], 'Escape is the menu\'s own key');
+  popover.close();
+});

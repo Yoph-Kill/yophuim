@@ -290,3 +290,65 @@ test('closing one of two tabs keeps the window open', async () => {
   assert.equal(result.tabs.list().length, 1);
   assert.equal(win.destroyed, false);
 });
+
+test('the sign-in menu points new accounts at the site', async () => {
+  const { ipcMain } = await boot();
+  const opened = await ipcMain.invoke('yoph:action', {
+    type: 'popover.open', kind: 'signin', x: 900, y: 60, width: 268,
+  });
+  assert.equal(opened.ok, true);
+  const state = await ipcMain.invoke('yoph:action', { type: 'popover.state' });
+  assert.equal(state.kind, 'signin');
+  assert.equal(state.signup, 'https://yoph-kill.github.io/yoph-tools/signup.html');
+});
+
+test('a bookmark can be edited from its menu, and typing does not shut it', async () => {
+  const { ipcMain, win } = await boot();
+  const added = await ipcMain.invoke('yoph:action', {
+    type: 'bookmark.add', url: 'https://example.com/', title: 'Example',
+  });
+  const id = added.item.id;
+
+  const opened = await ipcMain.invoke('yoph:action', {
+    type: 'popover.open', kind: 'bookmark', id, x: 100, y: 40, width: 320,
+  });
+  assert.equal(opened.ok, true);
+  const state = await ipcMain.invoke('yoph:action', { type: 'popover.state' });
+  assert.equal(state.item.id, id, 'the form is given the bookmark it is editing');
+
+  const view = win.contentView.children.at(-1);
+  view.webContents.emit('before-input-event', { preventDefault() {} }, { type: 'keyDown', key: 'N' });
+  const still = await ipcMain.invoke('yoph:action', { type: 'popover.state' });
+  assert.equal(still && still.kind, 'bookmark', 'the first letter of a new name keeps the form open');
+
+  const saved = await ipcMain.invoke('yoph:action', {
+    type: 'bookmark.update', id, title: 'Renamed', url: 'https://example.com/',
+  });
+  assert.equal(saved.ok, true);
+  const list = await ipcMain.invoke('yoph:action', { type: 'bookmark.list' });
+  assert.equal(list.bookmarks.items.find(item => item.id === id).title, 'Renamed');
+});
+
+test('the edit choice on a page bookmark comes back to that page', async () => {
+  const { ipcMain, electron } = await boot();
+  const added = await ipcMain.invoke('yoph:action', {
+    type: 'bookmark.add', url: 'https://example.org/', title: 'Org',
+  });
+  const id = added.item.id;
+
+  let template = null;
+  electron.Menu.buildFromTemplate = items => {
+    template = items;
+    return { items, popup() {} };
+  };
+  const page = { sent: [], send(channel, payload) { this.sent.push({ channel, payload }); } };
+
+  const opened = await ipcMain.invoke('yoph:action', { type: 'bookmark.menu', id, from: 'page' }, page);
+  assert.equal(opened.ok, true);
+  template.find(entry => entry.label === 'Edit…').click();
+
+  assert.deepEqual(page.sent.at(-1), {
+    channel: 'yoph:event',
+    payload: { type: 'edit-bookmark', id },
+  }, 'the page that asked for the menu is the one that gets the edit form');
+});
