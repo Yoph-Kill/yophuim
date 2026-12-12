@@ -3,7 +3,7 @@
 ## Commands
 
 ```
-npm test                  # node --test test/*.test.mjs — 111 tests
+npm test                  # node --test test/*.test.mjs — 193 tests
 npm run bench             # boot budget; fails above 150 ms median
 npm start                 # needs a display
 npm run smoke -- --no-sandbox   # opens, prints boot time, quits (CI uses xvfb)
