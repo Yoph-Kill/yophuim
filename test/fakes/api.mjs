@@ -7,6 +7,9 @@ export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName:
   const chats = new Map();
   let seq = 0;
   let messageSeq = 0;
+  /* Timestamps march forward so a listing has a stable order to sort by. */
+  let clock = Date.UTC(2026, 0, 1);
+  const stamp = () => new Date((clock += 60000)).toISOString();
 
   const nextId = prefix => prefix + (++seq);
   const pathOf = file => file.path;
@@ -42,6 +45,7 @@ export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName:
     return {
       id: file.id, name: file.name, path: file.path, type: file.type,
       rev: file.rev, size: file.content.length, app: file.app || '',
+      updatedAt: file.updatedAt || '', createdAt: file.createdAt || '',
     };
   }
 
@@ -67,6 +71,7 @@ export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName:
         const file = {
           id: nextId('f'), parentId: parent ? parent.id : null, name: body.name,
           path, type: 'folder', content: '', rev: 1, app: '',
+          createdAt: stamp(), updatedAt: stamp(),
         };
         files.push(file);
         return reply({ file: meta(file) });
@@ -93,6 +98,7 @@ export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName:
             }
             file.content = item.content;
             file.rev += 1;
+            file.updatedAt = stamp();
             out.push({ id: file.id, rev: file.rev, path: file.path });
             continue;
           }
@@ -108,6 +114,7 @@ export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName:
           const file = {
             id: nextId('f'), parentId: parent ? parent.id : null, name: item.name,
             path, type: 'file', content: item.content, rev: 1, app: item.app || '',
+            createdAt: stamp(), updatedAt: stamp(),
           };
           files.push(file);
           out.push({ id: file.id, rev: file.rev, path: file.path });
@@ -158,14 +165,43 @@ export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName:
         chats.set(file.id, list);
         return reply({ message: { ...row } });
       }
-      case 'ai.generate':
+      case 'ai.generate': {
+        const sent = body.body || {};
+        const contents = sent.contents || [];
+        const asked = contents.filter(turn => turn.role === 'user')
+          .map(turn => turn.parts.map(part => part.text || '').join(' ')).join(' ');
+        const toolResult = contents
+          .flatMap(turn => turn.parts || [])
+          .find(part => part.functionResponse);
+        if (toolResult) {
+          const said = String(toolResult.functionResponse.response.result || '');
+          return reply({
+            candidates: [{
+              content: {
+                role: 'model',
+                parts: [{ text: 'That page says: ' + said.split('\n').pop() }],
+              },
+            }],
+          });
+        }
+        if (/what does .* (say|contain)|read the page|summar/i.test(asked)) {
+          return reply({
+            candidates: [{
+              content: {
+                role: 'model',
+                parts: [{ functionCall: { name: 'read_tab', args: { tab: '1' } } }],
+              },
+            }],
+          });
+        }
         return reply({
           candidates: [{
             content: {
-              parts: [{ text: 'You have ' + (body.body.systemInstruction.parts[0].text.match(/^\d+\./gm) || []).length + ' tabs.' }],
+              parts: [{ text: 'You have ' + (sent.systemInstruction.parts[0].text.match(/^\d+\./gm) || []).length + ' tabs.' }],
             },
           }],
         });
+      }
       default:
         return fail(404, 'Unknown action: ' + action);
     }

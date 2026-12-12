@@ -152,6 +152,26 @@ test('the AI sidebar refuses politely when signed out', async () => {
   assert.match(answer.message, /Sign in/);
 });
 
+test('AI mode asks in the sidebar rather than opening a page that drops the question', async () => {
+  const { ipcMain, chrome, result } = await boot();
+  const tabsBefore = result.tabs.list().length;
+
+  const opened = await ipcMain.invoke('yoph:action', { type: 'ai.open', text: 'What is on this page?' });
+  assert.equal(opened.ok, true);
+  assert.equal(result.tabs.list().length, tabsBefore, 'no tab is opened for the question');
+
+  const event = chrome.webContents.sent.filter(message => message.channel === 'yoph:event').at(-1);
+  assert.equal(event.payload.type, 'focus-ai');
+  assert.equal(event.payload.text, 'What is on this page?');
+  assert.equal(event.payload.submit, true, 'the question is sent, not just placed in the box');
+
+  const state = chrome.webContents.sent.filter(message => message.channel === 'yoph:state').at(-1);
+  assert.equal(state.payload.layout.sidebar, true, 'the sidebar is open to show the answer');
+
+  const empty = await ipcMain.invoke('yoph:action', { type: 'ai.open', text: '   ' });
+  assert.equal(empty.ok, false);
+});
+
 test('settings set from the chrome reach the window layout', async () => {
   const { ipcMain, chrome } = await boot();
   await ipcMain.invoke('yoph:action', { type: 'settings.set', patch: { bookmarksBar: false } });
@@ -224,7 +244,7 @@ test('an update manifest can move the API address', async () => {
   assert.equal(state.ok, true);
 });
 
-test('the sidebar keeps a conversation as a chat in the account', async () => {
+test('the sidebar keeps a conversation as a .yophchat file the website reads', async () => {
   const dir = temp();
   const api = createFakeApi();
   const store = createSecretStore({ file: path.join(dir, 'account.json'), safeStorage: null });
@@ -240,7 +260,11 @@ test('the sidebar keeps a conversation as a chat in the account', async () => {
   const listed = await ipcMain.invoke('yoph:action', { type: 'chats.list' });
   assert.equal(listed.messages.map(message => message.who).join(','), 'me,ai');
   const first = listed.current;
-  assert.ok(api.files.some(file => file.path === '/data/chats' && file.type === 'folder'));
+  assert.ok(api.files.some(file => file.path === '/chats' && file.type === 'folder'),
+    'the website\'s own chats folder');
+  const saved = api.files.find(file => file.path.startsWith('/chats/') && file.type === 'file');
+  assert.match(saved.path, /\.yophchat$/);
+  assert.equal(JSON.parse(saved.content).messages.length, 2);
 
   await ipcMain.invoke('yoph:action', { type: 'chats.new' });
   assert.equal((await ipcMain.invoke('yoph:action', { type: 'chats.list' })).current, '');

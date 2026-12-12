@@ -90,8 +90,22 @@ match the account writes nothing at all.
 `src/main/ai.js` keeps the last eight turns and rebuilds the request each time
 with the current tab list (`src/shared/aicontext.js`). The request is a Gemini
 `generateContent` body posted as the `ai.generate` action; the Worker holds the
-key. The prompt says, in as many words, that the assistant cannot see inside
-the pages, and the sidebar's empty state says the same thing to the person.
+key.
+
+The model has one tool, `read_tab`. The prompt lists the tabs by number and says
+that a page's text is read only when the assistant asks for it. When an answer
+comes back as a `functionCall`, `src/main/tabs.js` reads that tab with
+`executeJavaScript` (`document.body.innerText`, which leaves out markup and
+scripts, capped at 16k characters), and the result is sent back as a
+`functionResponse` for the model to answer from. The loop stops after four
+steps, so a model that only ever asks for pages cannot run away. Pages the
+browser draws itself are never read.
+
+A chat is a `.yophchat` file in `/chats` (`src/main/chats.js`,
+`src/shared/aichat.js`) with the shape the website's AI page writes: `title`,
+`messages` (`user`, `model`, `tool`, `error`), and `contents` (the Gemini turns,
+so the conversation can be sent back as it was). The website can open a chat
+started here and the other way round.
 
 ## Updates
 

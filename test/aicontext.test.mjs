@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRequest, tabDigest, readAnswer, readError, systemPrompt, label, MODEL } from '../src/shared/aicontext.js';
+import {
+  buildRequest, tabDigest, readAnswer, readError, readCalls, resolveTab, systemPrompt, toolTurns,
+  cleanText, label, MODEL, TAB_TOOL,
+} from '../src/shared/aicontext.js';
 
 const tabs = [
   { title: 'Yoph Suite', url: 'https://yoph-kill.github.io/yoph-tools/', active: false },
@@ -23,11 +26,56 @@ test('long titles are trimmed and whitespace is flattened', () => {
   assert.ok(text.split('\n')[0].length < 120);
 });
 
-test('the prompt says plainly that pages are not readable', () => {
+test('the prompt says plainly that a page is read on request', () => {
   const text = systemPrompt(tabs, { userName: 'Ada', now: '2026-12-10T09:00:00Z' });
-  assert.match(text, /cannot see what is inside/);
+  assert.match(text, /read_tab/);
+  assert.match(text, /markup and scripts removed/);
   assert.match(text, /Ada/);
   assert.match(text, /2026-12-10/);
+  assert.doesNotMatch(text, /cannot see what is inside/);
+});
+
+test('the tool is offered to the model, with one argument', () => {
+  const request = buildRequest({ question: 'What is on this page?', tabs });
+  assert.deepEqual(request.body.tools[0].functionDeclarations[0].name, 'read_tab');
+  assert.deepEqual(TAB_TOOL.parameters.required, ['tab']);
+  assert.equal(request.body.toolConfig.functionCallingConfig.mode, 'AUTO');
+});
+
+test('a function call is read out of an answer, and echoed back with its result', () => {
+  const answer = {
+    candidates: [{
+      content: {
+        role: 'model',
+        parts: [{ functionCall: { name: 'read_tab', args: { tab: '2' } } }],
+      },
+    }],
+  };
+  assert.deepEqual(readCalls(answer), [{ name: 'read_tab', args: { tab: '2' } }]);
+  assert.equal(readAnswer(answer), '');
+  const turns = toolTurns(answer, [{ name: 'read_tab', result: 'Page: Docs' }]);
+  assert.equal(turns[0].role, 'model');
+  assert.deepEqual(turns[0].parts[0].functionCall, { name: 'read_tab', args: { tab: '2' } });
+  assert.equal(turns[1].role, 'user');
+  assert.deepEqual(turns[1].parts[0].functionResponse, {
+    name: 'read_tab', response: { result: 'Page: Docs' },
+  });
+});
+
+test('a tab is found by number, by title or by address', () => {
+  assert.equal(resolveTab(tabs, '2').url, 'https://example.com/docs');
+  assert.equal(resolveTab(tabs, 'docs').url, 'https://example.com/docs');
+  assert.equal(resolveTab(tabs, 'yoph-tools').title, 'Yoph Suite');
+  assert.equal(resolveTab(tabs, '9'), null);
+  assert.equal(resolveTab(tabs, 'nowhere'), null);
+  assert.equal(resolveTab([], '1'), null);
+});
+
+test('page text is tidied and capped', () => {
+  assert.equal(cleanText('a  \r\n\r\n\r\n\r\nb'), 'a\n\nb');
+  const long = cleanText('word '.repeat(6000), 100);
+  assert.ok(long.length <= 101);
+  assert.ok(long.endsWith('…'));
 });
 
 test('a request is a Gemini body with the tabs in the system instruction', () => {

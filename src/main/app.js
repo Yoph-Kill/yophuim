@@ -12,6 +12,7 @@ import { createAI } from './ai.js';
 import { createChats } from './chats.js';
 import { createPopover } from './popover.js';
 import { createUpdater } from './update.js';
+import { createDefaultBrowser } from './defaultbrowser.js';
 import { registerActions, STATE, EVENT } from './ipc.js';
 import * as bookmarkModel from '../shared/bookmarks.js';
 import * as historyModel from '../shared/history.js';
@@ -48,6 +49,8 @@ export async function start(electron, options = {}) {
     now: options.now,
     debounceMs: options.debounceMs ?? 1500,
   });
+
+  const defaultBrowser = createDefaultBrowser({ app, shell, platform: process.platform });
 
   const updater = createUpdater({
     dir: userData,
@@ -165,12 +168,12 @@ export async function start(electron, options = {}) {
     onOpenExternal: url => {
       if (/^https?:/i.test(url)) tabs.open(url);
     },
-    /* "Ask Yoph about this" from the page menu: open the sidebar with the
-       selection in the box, so the question is still the person's to ask. */
+    /* "Ask Yoph about this" from the page menu: open the sidebar and send the
+       selection as the question, without waiting for Enter. */
     onAsk: text => {
       if (!text) return;
       setSidebar(true);
-      send(EVENT, { type: 'focus-ai', text });
+      send(EVENT, { type: 'focus-ai', text, submit: true });
     },
   });
 
@@ -353,11 +356,16 @@ export async function start(electron, options = {}) {
 
   const ai = createAI({
     account,
-    tabs: { describe: () => tabs.describe() },
+    tabs: { describe: () => tabs.describe(), readText: id => tabs.readText(id) },
     userName: currentUserName,
   });
 
-  const chats = createChats({ account, ai, userName: currentUserName });
+  const chats = createChats({
+    account,
+    ai,
+    userName: currentUserName,
+    onEvent: () => broadcast(),
+  });
 
   async function signIn(username, password) {
     const result = await account.signIn(username, password);
@@ -427,7 +435,11 @@ export async function start(electron, options = {}) {
         kind,
         theme: settings.theme,
         focus: true,
-        user: { name: currentUserName() || account.state().username || 'Yoph' },
+        user: {
+          name: currentUserName() || account.state().username || 'Yoph',
+          avatarImage: account.state().user ? account.state().user.avatarImage : '',
+          avatarEmoji: account.state().user ? account.state().user.avatarEmoji : '',
+        },
         sync: syncLine(),
         update: updater.state(),
         version: app.getVersion(),
@@ -454,6 +466,18 @@ export async function start(electron, options = {}) {
         focus: true,
         current: state.current,
         chats: state.chats.map(chat => ({ fileId: chat.fileId, name: chat.name, sub: ago(chat.at) })),
+      }, anchor);
+    }
+    if (kind === 'bookmarks') {
+      return popover.show({
+        kind,
+        theme: settings.theme,
+        focus: false,
+        items: (Array.isArray(payload.items) ? payload.items : []).slice(0, 60).map(item => ({
+          id: String(item.id || ''),
+          title: String(item.title || item.url || ''),
+          url: String(item.url || ''),
+        })),
       }, anchor);
     }
     if (kind === 'bookmark') {
@@ -540,6 +564,15 @@ export async function start(electron, options = {}) {
       secretMode: secret.mode(),
     }),
     resolve: text => toUrl(text, { engine: settings.engine }),
+    /* AI mode on the new tab page: the question goes to the sidebar, where the
+       assistant can also read the tabs, and the person stays on the page. */
+    openAi: question => {
+      const text = String(question || '').trim();
+      if (!text) return { ok: false, message: 'Ask something first.' };
+      setSidebar(true);
+      send(EVENT, { type: 'focus-ai', text, submit: true });
+      return { ok: true };
+    },
     suggest: text => historyModel.suggest(historyList, bookmarksStore.items, text),
     setSidebar,
     toggleBookmark,
@@ -590,6 +623,8 @@ export async function start(electron, options = {}) {
     listCookies,
     removeCookie,
     clearCookies,
+    defaultBrowser: () => ({ ok: true, isDefault: defaultBrowser.isDefault() }),
+    setDefaultBrowser: () => defaultBrowser.request(),
     checkForUpdate: force => updater.check({ force }),
     openUpdate: () => updater.open(),
   };

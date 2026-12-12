@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { usernameProblem, passwordProblem, userFrom, describe, codeOf, isExpired, initial } from '../src/shared/account.js';
+import {
+  usernameProblem, passwordProblem, userFrom, describe, codeOf, isExpired, initial, avatarLetter,
+} from '../src/shared/account.js';
 
 test('usernames are checked before a round trip', () => {
   assert.match(usernameProblem('ab'), /at least 3/);
@@ -16,9 +18,21 @@ test('passwords have a floor', () => {
 
 test('a user is read from either spelling', () => {
   assert.deepEqual(userFrom({ user: { id: 7, username: 'ada', display_name: 'Ada' } }), {
-    id: '7', username: 'ada', displayName: 'Ada', avatarEmoji: '', avatarColor: '',
+    id: '7', username: 'ada', displayName: 'Ada', avatarEmoji: '', avatarColor: '', avatarImage: '',
   });
   assert.equal(userFrom({}), null);
+});
+
+test('the picture the account already has reaches the chip', () => {
+  const user = userFrom({
+    user: {
+      id: 'u1', username: 'ada', displayName: 'Ada',
+      avatar: { color: '#dd7e6b', emoji: '🦊', image: 'data:image/webp;base64,AAA' },
+    },
+  });
+  assert.equal(user.avatarEmoji, '🦊');
+  assert.equal(user.avatarColor, '#dd7e6b');
+  assert.equal(user.avatarImage, 'data:image/webp;base64,AAA');
 });
 
 test('failures become one sentence', () => {
@@ -30,8 +44,11 @@ test('failures become one sentence', () => {
   assert.equal(isExpired({ error: { code: 500 } }), false);
 });
 
-test('the avatar letter', () => {
+test('the avatar letter, and a question mark when signed out', () => {
   assert.equal(initial({ displayName: 'ada' }), 'A');
   assert.equal(initial({ username: 'grace' }), 'G');
-  assert.equal(initial(null), 'Y');
+  assert.equal(initial(null), '?', 'the chip asks rather than claiming a Y');
+  assert.equal(avatarLetter({ displayName: 'ada', avatarEmoji: '🦊' }), '🦊');
+  assert.equal(avatarLetter({ displayName: 'ada', avatarEmoji: '?' }), 'A', 'the API\'s default ? is not an emoji');
+  assert.equal(avatarLetter({ displayName: 'ada' }), 'A');
 });

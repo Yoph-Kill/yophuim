@@ -1,13 +1,35 @@
-/* The sidebar. One short conversation, rebuilt with the tab list on every
-   turn, so the answer always knows what is open right now. */
+/* The assistant itself: one question in, an answer out, with one tool the
+   model may call in between - read_tab, which asks the browser for the text of
+   a page. The request shape is Gemini's, unchanged. */
 
-import { MODEL, buildRequest, readAnswer, readError } from '../shared/aicontext.js';
+import {
+  MODEL, buildRequest, readAnswer, readCalls, readError, resolveTab, toolTurns,
+} from '../shared/aicontext.js';
 
-export function createAI({ account, tabs, userName = () => '' }) {
-  const history = [];
+const MAX_STEPS = 4;
+
+export function createAI({ account, tabs, userName = () => '', steps = MAX_STEPS }) {
   let busy = false;
 
-  async function ask(question) {
+  async function runTool(call) {
+    if (call.name !== 'read_tab') {
+      return { ok: false, text: `Unknown tool: ${call.name}. The only tool is read_tab.` };
+    }
+    const list = tabs.describe();
+    const tab = resolveTab(list, call.args.tab);
+    if (!tab) {
+      return { ok: false, text: `No open tab matches ${JSON.stringify(String(call.args.tab || ''))}.` };
+    }
+    const read = await tabs.readText(tab.id);
+    if (!read.ok) return { ok: false, text: read.message };
+    return { ok: true, text: `Page: ${read.title || tab.title}\nAddress: ${read.url}\n\n${read.text}` };
+  }
+
+  /**
+   * @param {string} question
+   * @param {{contents?: object[], onTool?: (event: object) => void}} options
+   */
+  async function ask(question, { contents = [], onTool = null } = {}) {
     const text = String(question || '').trim();
     if (!text) return { ok: false, message: 'Ask something first.' };
     if (busy) return { ok: false, message: 'One question at a time.' };
@@ -19,20 +41,33 @@ export function createAI({ account, tabs, userName = () => '' }) {
       const request = buildRequest({
         question: text,
         tabs: tabs.describe(),
-        history,
+        contents,
         userName: userName(),
         model: MODEL,
       });
-      const result = await account.call('ai.generate', { model: request.model, body: request.body });
-      if (!result.ok) {
-        return { ok: false, message: readError(result.json) || 'The assistant did not answer.' };
+      let body = request.body;
+      for (let step = 0; step < steps; step += 1) {
+        const result = await account.call('ai.generate', { model: request.model, body });
+        if (!result.ok) {
+          return { ok: false, message: readError(result.json) || 'The assistant did not answer.' };
+        }
+        const calls = readCalls(result.json);
+        if (calls.length === 0) {
+          const answer = readAnswer(result.json);
+          if (!answer) return { ok: false, message: 'The assistant gave an empty answer.' };
+          return { ok: true, text: answer };
+        }
+        const results = [];
+        for (const call of calls) {
+          const outcome = await runTool(call);
+          results.push({ name: call.name, result: outcome.text });
+          if (onTool) {
+            onTool({ name: call.name, args: call.args, result: outcome.text, ok: outcome.ok });
+          }
+        }
+        body = { ...body, contents: [...body.contents, ...toolTurns(result.json, results)] };
       }
-      const answer = readAnswer(result.json);
-      if (!answer) return { ok: false, message: 'The assistant gave an empty answer.' };
-      history.push({ role: 'user', text });
-      history.push({ role: 'model', text: answer });
-      while (history.length > 8) history.shift();
-      return { ok: true, text: answer };
+      return { ok: false, message: 'The assistant kept asking for pages. Ask about one tab at a time.' };
     } finally {
       busy = false;
     }
@@ -40,12 +75,9 @@ export function createAI({ account, tabs, userName = () => '' }) {
 
   return {
     ask,
-    reset() {
-      history.length = 0;
-    },
+    reset() { /* the conversation lives in the chat file now */ },
     get busy() {
       return busy;
     },
-    history: () => history.slice(),
   };
 }

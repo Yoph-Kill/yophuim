@@ -7,9 +7,13 @@ const $ = id => document.getElementById(id);
 const invoke = (type, payload = {}) => window.yoph.invoke(type, payload);
 
 /* Every glyph comes from icons.js (Material Symbols); the assistant keeps its
-   own sparkle. setIcon() fills a button once, so a re-render is cheap. */
+   own sparkle. A button remembers which glyph it holds, so a re-render that
+   asks for the same one costs nothing and a change of mind still lands: the
+   reload button has to become a stop sign while a page loads. */
 const setIcon = (node, name) => {
-  if (node && !node.querySelector('svg')) node.innerHTML = iconSvg(name);
+  if (!node || node.dataset.icon === name) return;
+  node.dataset.icon = name;
+  node.innerHTML = iconSvg(name);
 };
 
 let state = null;
@@ -131,7 +135,12 @@ const faviconFor = url => {
   }
 };
 
+/* A frame's worth of renders can overlap - the state arrives, then the bar is
+   measured - so each render carries a token and only the newest may trim. */
+let barToken = 0;
+
 function renderBookmarks(items) {
+  const token = ++barToken;
   const host = $('bookmarks');
   host.textContent = '';
   if (!items || items.length === 0) {
@@ -141,7 +150,8 @@ function renderBookmarks(items) {
     host.append(empty);
     return;
   }
-  for (const item of items.slice(0, 24)) {
+  const shown = items.slice(0, 40);
+  for (const item of shown) {
     const button = document.createElement('button');
     button.dataset.id = item.id;
     button.title = item.url;
@@ -170,6 +180,49 @@ function renderBookmarks(items) {
     });
     host.append(button);
   }
+
+  /* More bookmarks than the bar is wide: the ones that do not fit move behind
+     one button on the right, which lists them. The widths are measured once
+     the buttons are in the document, because a label's width is its text, and
+     after the frame is laid out, because the sidebar changes the bar's width. */
+  const buttons = [...host.querySelectorAll('button')];
+  requestAnimationFrame(() => {
+    if (token !== barToken || !host.isConnected) return;
+    const widths = buttons.map(button => button.getBoundingClientRect().width);
+    const fit = fitBookmarks(widths, host.clientWidth - 16);
+    if (!fit.overflow) return;
+
+    const extra = shown.slice(fit.count);
+    for (const button of buttons.slice(fit.count)) button.remove();
+    const more = document.createElement('button');
+    more.className = 'more';
+    more.title = `${fit.overflow} more bookmark${fit.overflow === 1 ? '' : 's'}`;
+    more.setAttribute('aria-label', more.title);
+    more.innerHTML = iconSvg('expand', 14);
+    more.addEventListener('click', () => {
+      const box = more.getBoundingClientRect();
+      invoke('popover.open', {
+        kind: 'bookmarks',
+        x: Math.round(Math.max(8, box.right - 280)),
+        y: Math.round(box.bottom + 6),
+        width: 280,
+        items: extra.map(item => ({ id: item.id, title: item.title, url: item.url, favicon: item.favicon })),
+      });
+    });
+    host.append(more);
+  });
+}
+
+/* The bar is as wide as the window minus the sidebar, so a window resize or a
+   sidebar that opens can hide bookmarks that fitted a moment ago. */
+let barWidth = 0;
+if (typeof ResizeObserver === 'function') {
+  new ResizeObserver(entries => {
+    const width = Math.round(entries[0].contentRect.width);
+    if (!state || width === barWidth) return;
+    barWidth = width;
+    renderBookmarks(state.bookmarks);
+  }).observe($('bookmarks'));
 }
 
 function renderSidebar(open) {
@@ -177,29 +230,50 @@ function renderSidebar(open) {
   renderThread();
 }
 
+/* The thread draws like the website's AI page: a bubble for you, a bubble for
+   the answer with Markdown in it, and a thin line for each tool the assistant
+   used, so a long answer that read three pages says so. */
+const TOOL_WORDS = {
+  read_tab: 'Reading a tab',
+};
+
+function toolLine(row) {
+  const words = TOOL_WORDS[row.name] || String(row.name || 'Working').replace(/_/g, ' ');
+  const target = String((row.args && row.args.tab) || '').trim();
+  return target ? `${words} · ${target}` : words;
+}
+
 function renderThread() {
   const body = $('side-body');
   const empty = $('side-empty');
   const chat = (state && state.chats) || {};
   const messages = Array.isArray(chat.messages) ? chat.messages : [];
-  body.querySelectorAll('.msg').forEach(node => node.remove());
+  body.querySelectorAll('.msg, .tool-line').forEach(node => node.remove());
   empty.hidden = messages.length > 0 || thinking;
   for (const message of messages) {
+    if (message.who === 'tool') {
+      const line = document.createElement('div');
+      line.className = 'tool-line' + (message.ok === false ? ' bad' : '');
+      line.innerHTML = iconSvg(message.ok === false ? 'warning' : 'check', 13);
+      const label = document.createElement('span');
+      label.textContent = toolLine(message);
+      line.append(label);
+      body.append(line);
+      continue;
+    }
     const row = document.createElement('div');
-    row.className = 'msg' + (message.who === 'ai' ? '' : message.who === 'system' ? ' bad' : ' me');
-    const who = document.createElement('div');
-    who.className = 'who';
-    who.textContent = message.who === 'ai' ? 'Yoph AI' : message.who === 'system' ? 'Yoph' : 'You';
-    const text = document.createElement('div');
-    text.className = 'text';
-    text.textContent = message.text;
-    row.append(who, text);
+    row.className = 'msg ' + (message.who === 'ai' ? 'ai' : message.who === 'system' ? 'system' : 'me');
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    if (message.who === 'ai' && window.Markdown) bubble.innerHTML = window.Markdown.render(message.text);
+    else bubble.textContent = message.text;
+    row.append(bubble);
     body.append(row);
   }
   if (thinking) {
     const row = document.createElement('div');
-    row.className = 'msg thinking';
-    row.innerHTML = '<div class="who">Yoph AI</div><div class="text">Thinking…</div>';
+    row.className = 'msg ai thinking';
+    row.innerHTML = '<div class="bubble"><span class="dots"><i></i><i></i><i></i></span></div>';
     body.append(row);
   }
   body.scrollTop = body.scrollHeight;
@@ -213,13 +287,42 @@ function renderUpdateDot() {
     : state.account.signedIn ? 'Your account' : 'Sign in to Yoph';
 }
 
+/* The chip in the corner is the person, not a letter Y: their picture if the
+   account has one, else their emoji, else their initial. Signed out, it asks. */
 function renderAvatar(account) {
   const node = $('avatar');
-  node.classList.toggle('off', !account.signedIn);
   const user = account.user || {};
   const name = user.displayName || account.username || '';
-  node.textContent = name ? name.slice(0, 1).toUpperCase() : 'Y';
+  node.classList.toggle('off', !account.signedIn);
   node.title = account.signedIn ? `${name} · signed in` : 'Sign in to Yoph';
+
+  const picture = account.signedIn && /^https:|^data:image\//.test(String(user.avatarImage || ''))
+    ? String(user.avatarImage)
+    : '';
+  if (picture) {
+    if (node.dataset.picture !== picture) {
+      node.dataset.picture = picture;
+      node.dataset.label = '';
+      const img = document.createElement('img');
+      img.src = picture;
+      img.alt = '';
+      node.textContent = '';
+      node.append(img);
+    }
+    return;
+  }
+  /* No picture: the account's emoji, or its initial, or a question mark when
+     nobody is signed in. (The API sends '?' as its own default; that is not an
+     emoji, so it falls through to the initial.) */
+  const emoji = String(user.avatarEmoji || '').trim();
+  const label = !account.signedIn ? '?'
+    : emoji && emoji !== '?' ? emoji
+      : name ? name[0].toUpperCase() : '?';
+  if (node.dataset.label !== label || node.dataset.picture) {
+    node.dataset.label = label;
+    node.dataset.picture = '';
+    node.textContent = label;
+  }
 }
 
 /* ----------------------------------------------------------------- popovers */
@@ -290,6 +393,9 @@ async function ask(question) {
   const result = await invoke('chats.ask', { text });
   thinking = false;
   if (result && !result.ok) showToast(result.message || 'The assistant did not answer.');
+  /* An answer can arrive and still not be kept: say so instead of letting the
+     chat look saved. */
+  else if (result && result.message) showToast(result.message);
   renderThread();
 }
 
@@ -400,7 +506,14 @@ $('omnibox-form').addEventListener('submit', event => {
 $('side-form').addEventListener('submit', event => {
   event.preventDefault();
   const input = $('side-input');
-  const text = input.value;
+  const text = input.value.trim();
+  if (!text) return;
+  /* An answer in flight keeps the question in the box rather than swallowing
+     it: the person can send it again in a second. */
+  if (thinking) {
+    showToast('One question at a time.');
+    return;
+  }
   input.value = '';
   input.style.height = '';
   ask(text);
@@ -419,39 +532,117 @@ $('side-input').addEventListener('input', event => {
   node.style.height = Math.min(120, node.scrollHeight) + 'px';
 });
 
+$('side-body').addEventListener('click', event => {
+  const link = event.target.closest('a[href]');
+  if (!link) return;
+  event.preventDefault();
+  const href = link.getAttribute('href');
+  if (/^https?:\/\//i.test(href)) invoke('tab.new', { url: href });
+});
+
 $('quick').addEventListener('click', event => {
   const button = event.target.closest('button[data-q]');
   if (button) ask(button.dataset.q);
 });
 
-/* Drag a tab to reorder it. */
+/* Drag a tab to reorder it. The strip reorders under the pointer as the drag
+   moves, so the tab never jumps at the end; the others slide out of the way
+   with a FLIP animation (measure, invert, play). The main process is told
+   once, on drop, so a drag that is cancelled costs nothing. */
 let dragId = null;
+let dragNode = null;
+
+function flip(nodes) {
+  const before = new Map(nodes.map(node => [node, node.getBoundingClientRect()]));
+  return () => {
+    for (const node of nodes) {
+      const was = before.get(node);
+      const now = node.getBoundingClientRect();
+      const dx = was.left - now.left;
+      if (!dx) continue;
+      node.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], {
+        duration: 160, easing: 'cubic-bezier(.2,.7,.3,1)',
+      });
+    }
+  };
+}
+
+function tabNodes() {
+  return [...$('tabs').querySelectorAll('.tab')];
+}
+
+function placeDraggedTab(clientX) {
+  if (!dragNode) return false;
+  const others = tabNodes().filter(node => node !== dragNode);
+  const before = others.find(node => {
+    const box = node.getBoundingClientRect();
+    return clientX < box.left + box.width / 2;
+  });
+  const target = before || null;
+  if (dragNode.nextElementSibling === target && target !== null) return false;
+  if (target === null && dragNode.nextElementSibling === null) return false;
+  const play = flip(tabNodes());
+  $('tabs').insertBefore(dragNode, target);
+  play();
+  return true;
+}
+
 $('tabs').addEventListener('dragstart', event => {
   const tab = event.target.closest('.tab');
   if (!tab) return;
   dragId = tab.dataset.id;
+  dragNode = tab;
   tab.classList.add('dragging');
   event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('application/x-yoph-tab', tab.dataset.id);
 });
-$('tabs').addEventListener('dragend', event => {
-  const tab = event.target.closest('.tab');
-  if (tab) tab.classList.remove('dragging');
+$('tabs').addEventListener('dragend', () => {
+  if (dragNode) dragNode.classList.remove('dragging');
+  dragNode = null;
   dragId = null;
 });
 $('tabs').addEventListener('dragover', event => {
-  if (dragId) event.preventDefault();
+  if (!dragId) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+  placeDraggedTab(event.clientX);
 });
 $('tabs').addEventListener('drop', event => {
   if (!dragId) return;
   event.preventDefault();
-  const nodes = [...$('tabs').querySelectorAll('.tab')];
-  const index = nodes.findIndex(node => {
-    const box = node.getBoundingClientRect();
-    return event.clientX < box.left + box.width / 2;
-  });
-  const target = index === -1 ? nodes.length - 1 : index;
-  invoke('tab.move', { id: dragId, index: target });
+  const index = tabNodes().indexOf(dragNode);
+  if (index >= 0) invoke('tab.move', { id: dragId, index });
   dragId = null;
+});
+
+/* A link dragged from a page onto the strip opens in a new tab, the way every
+   other browser treats it. The strip is not a window-drag region for this
+   reason; the grip beside the tabs still is. */
+const linkFrom = transfer => {
+  if (!transfer) return '';
+  const list = transfer.getData('text/uri-list') || '';
+  const plain = transfer.getData('text/plain') || '';
+  const candidate = (list.split('\n').find(line => line && !line.startsWith('#')) || plain).trim();
+  return /^https?:\/\//i.test(candidate) ? candidate : '';
+};
+
+$('strip').addEventListener('dragover', event => {
+  if (dragId) return;
+  if (!event.dataTransfer || ![...event.dataTransfer.types].some(type => /text\/(uri-list|plain)/.test(type))) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+  $('strip').classList.add('drop-link');
+});
+$('strip').addEventListener('dragleave', event => {
+  if (event.target === $('strip')) $('strip').classList.remove('drop-link');
+});
+$('strip').addEventListener('drop', event => {
+  $('strip').classList.remove('drop-link');
+  if (dragId) return;
+  const url = linkFrom(event.dataTransfer);
+  if (!url) return;
+  event.preventDefault();
+  invoke('tab.new', { url });
 });
 
 /* State in, events in. */
@@ -469,6 +660,18 @@ window.yoph.onEvent(event => {
   if (event.type === 'focus-ai') {
     const box = $('side-input');
     if (event.text) box.value = String(event.text);
+    if (event.submit) {
+      const text = String(event.text || '').trim();
+      if (!text) return;
+      if (thinking) {
+        showToast('One question at a time.');
+        return;
+      }
+      box.value = '';
+      box.style.height = '';
+      ask(text);
+      return;
+    }
     box.focus();
     box.setSelectionRange(box.value.length, box.value.length);
   }

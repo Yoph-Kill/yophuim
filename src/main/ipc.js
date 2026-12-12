@@ -47,6 +47,9 @@ export function registerActions({ electron, ipcMain, context }) {
           tabs.navigate(active, decision.url);
           return { ok: true, kind: decision.kind, url: decision.url };
         }
+        case 'ai.open':
+          return actions.openAi(payload.text);
+
         case 'nav.back':
         case 'nav.forward':
         case 'nav.reload':
@@ -168,6 +171,11 @@ export function registerActions({ electron, ipcMain, context }) {
           return actions.checkForUpdate(Boolean(payload.force));
         case 'update.open':
           return actions.openUpdate();
+
+        case 'default.state':
+          return actions.defaultBrowser();
+        case 'default.set':
+          return actions.setDefaultBrowser();
 
         case 'downloads.show':
           return actions.showDownload(payload.id);
