@@ -81,6 +81,9 @@ export async function start(electron, options = {}) {
   const BG = { light: '#f7f8f9', dark: '#131314' };
   const darkNow = () => (settings.theme === 'dark'
     || (settings.theme !== 'light' && Boolean(nativeTheme && nativeTheme.shouldUseDarkColors)));
+  /* Pages are painted this colour until they draw, so a new tab does not
+     flash white in a dark window. */
+  const pageBackground = () => (darkNow() ? BG.dark : BG.light);
   /* The window's own icon. A missing picture is not an error: the shell falls
      back to its default. */
   const logo = path.join(ROOT, 'Yophuim.png');
@@ -106,10 +109,15 @@ export async function start(electron, options = {}) {
      take their light or dark mode from the one setting. */
   function applyTheme() {
     if (nativeTheme) {
-      try { nativeTheme.themeSource = settings.theme === 'light' || settings.theme === 'dark' ? settings.theme : 'system'; } catch { /* older shells */ }
+      const want = settings.theme === 'light' || settings.theme === 'dark' ? settings.theme : 'system';
+      /* Only when it differs: assigning the same source can emit 'updated'
+         again, and this function is one of that event's listeners. */
+      try { if (nativeTheme.themeSource !== want) nativeTheme.themeSource = want; } catch { /* older shells */ }
     }
     const colour = darkNow() ? BG.dark : BG.light;
     try { if (!win.isDestroyed()) win.setBackgroundColor(colour); } catch { /* older shells */ }
+    tabs.setBackground(colour);
+    try { if (chromeView && !chromeView.webContents.isDestroyed()) chromeView.setBackgroundColor(colour); } catch { /* older shells */ }
   }
 
   const chromeHeight = () => CHROME_TOP + (settings.bookmarksBar ? BOOKMARKS_BAR : 0);
@@ -159,6 +167,7 @@ export async function start(electron, options = {}) {
   const tabs = createTabs({
     electron,
     preloadPage: PRELOAD_PAGE,
+    background: pageBackground,
     onState: next => {
       tabsState = next;
       recordHistory(next);
@@ -656,6 +665,8 @@ export async function start(electron, options = {}) {
     },
   });
   win.contentView.addChildView(chromeView);
+  /* The chrome is our own page, but it is still white until it draws. */
+  try { chromeView.setBackgroundColor(pageBackground()); } catch { /* older shells */ }
   chromeView.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   chromeView.webContents.on('before-input-event', shortcut);
   chromeView.webContents.loadFile(path.join(RENDERER, 'index.html'));
@@ -689,6 +700,10 @@ export async function start(electron, options = {}) {
   urls.forEach((url, index) => tabs.open(url, { index, background: index !== activeIndex }));
 
   applyTheme();
+  /* With the setting on system, the desktop itself can change under us. */
+  if (nativeTheme && typeof nativeTheme.on === 'function') {
+    nativeTheme.on('updated', () => applyTheme());
+  }
   layout();
   win.on('resize', layout);
   win.on('maximize', layout);

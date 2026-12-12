@@ -16,6 +16,16 @@ const el = (tag, className, text) => {
 
 const close = () => invoke('popover.close');
 
+/** A row only draws a hint when it starts with one; a row that gains a hint
+    later (the update check) needs one made for it. */
+function hintOf(button) {
+  const found = button.querySelector('.hint');
+  if (found) return found;
+  const made = el('span', 'hint');
+  button.append(made);
+  return made;
+}
+
 /* The view is hidden while it is measured, and a hidden page draws no
    animation frames, so the height is reported from a timer instead. */
 function measure() {
@@ -115,10 +125,31 @@ function account(root) {
         close();
         return;
       }
-      button.querySelector('.label').textContent = 'Checking for updates…';
+      /* The menu stays open while the check runs. It used to close the moment
+         the answer arrived, so the answer - which is the only reason to press
+         it - was never seen. */
+      const label = button.querySelector('.label');
+      const hint = hintOf(button);
+      label.textContent = 'Checking for updates…';
+      hint.textContent = '';
+      button.disabled = true;
       const result = await invoke('update.check', { force: true });
-      close();
-      return result;
+      button.disabled = false;
+      if (!result || result.ok === false) {
+        label.textContent = 'Check for updates';
+        hint.textContent = (result && result.message) || 'Could not check';
+        return;
+      }
+      data.update = { ...update, ...result };
+      if (result.available) {
+        label.textContent = `Update to ${result.version}`;
+        hint.textContent = 'Download';
+        button.className = 'row accent';
+      } else {
+        label.textContent = 'Up to date';
+        hint.textContent = 'Checked just now';
+      }
+      return;
     }
   });
 }

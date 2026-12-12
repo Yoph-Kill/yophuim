@@ -9,13 +9,13 @@ const source = fs.readFileSync(new URL('../src/renderer/popover.js', import.meta
 
 /** The menu renderer, running against the fake document, with every call it
     makes to the main process recorded. */
-function mount() {
+function mount({ answer = () => ({ ok: true }) } = {}) {
   const { document, root, body } = createDocument();
   const calls = [];
   let onEvent = () => {};
   const window = {
     yoph: {
-      invoke: async (type, payload = {}) => { calls.push({ type, payload }); return { ok: true }; },
+      invoke: async (type, payload = {}) => { calls.push({ type, payload }); return answer(type, payload); },
       onEvent: handler => { onEvent = handler; },
     },
   };
@@ -88,4 +88,82 @@ test('the sign-in menu is a sign-in form, not a second sign-up form', async () =
   };
   walk(menu.body);
   assert.deepEqual(fields, ['username', 'password']);
+});
+
+/* --------------------------------------------------------- update check */
+function textIn(node, className) {
+  for (const child of node.children) {
+    if (child.className === className) return child.textContent;
+    const found = textIn(child, className);
+    if (found != null) return found;
+  }
+  return null;
+}
+
+const accountMenu = () => ({ kind: 'account', user: { name: 'Ada' }, version: '0.3.0', update: {} });
+
+test('a check for updates stays in the menu and says it is up to date', async () => {
+  const menu = mount({
+    answer: type => (type === 'update.check'
+      ? { ok: true, checking: false, available: false, version: '', lastCheckedAt: '2026-12-12T09:00:00.000Z' }
+      : { ok: true }),
+  });
+  menu.draw(accountMenu());
+  await menu.settle();
+
+  const update = findById(menu.body, 'update');
+  update.click();
+  await menu.settle();
+
+  assert.equal(menu.calls.filter(call => call.type === 'popover.close').length, 0, 'the menu stays open');
+  assert.equal(textIn(update, 'label'), 'Up to date');
+  assert.equal(textIn(update, 'hint'), 'Checked just now');
+  assert.ok(menu.calls.some(call => call.type === 'update.check' && call.payload.force), 'it asks the shell for a real check');
+});
+
+test('a found update turns the row into the download, still inside the menu', async () => {
+  const menu = mount({
+    answer: type => (type === 'update.check'
+      ? { ok: true, checking: false, available: true, version: '0.3.1' }
+      : { ok: true }),
+  });
+  menu.draw(accountMenu());
+  await menu.settle();
+
+  const update = findById(menu.body, 'update');
+  update.click();
+  await menu.settle();
+
+  assert.equal(menu.calls.filter(call => call.type === 'popover.close').length, 0);
+  assert.equal(textIn(update, 'label'), 'Update to 0.3.1');
+  assert.equal(textIn(update, 'hint'), 'Download');
+  assert.match(update.className, /accent/, 'and it is the row that wants pressing');
+
+  update.click();
+  await menu.settle();
+  assert.deepEqual(
+    menu.calls.filter(call => call.type === 'update.open').map(call => call.type),
+    ['update.open'],
+    'the second press opens the download, not another check',
+  );
+  assert.ok(menu.calls.some(call => call.type === 'popover.close'), 'and then the menu may go');
+});
+
+test('a failed check says why, and the row can be pressed again', async () => {
+  const menu = mount({
+    answer: type => (type === 'update.check'
+      ? { ok: false, message: 'Could not reach the server.' }
+      : { ok: true }),
+  });
+  menu.draw(accountMenu());
+  await menu.settle();
+
+  const update = findById(menu.body, 'update');
+  update.click();
+  await menu.settle();
+
+  assert.equal(textIn(update, 'label'), 'Check for updates');
+  assert.equal(textIn(update, 'hint'), 'Could not reach the server.');
+  assert.equal(update.disabled, false, 'the row is pressable again');
+  assert.equal(menu.calls.filter(call => call.type === 'popover.close').length, 0);
 });

@@ -8,8 +8,17 @@ import { cleanText } from '../shared/aicontext.js';
 import * as model from '../shared/tabs.js';
 import { stepZoom } from '../shared/zoom.js';
 
-export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty }) {
+export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty, background }) {
   const views = new Map();
+  /* A page view is white until its page paints, which flashes a light
+     rectangle over a dark window every time a tab opens. Painting the view in
+     the shell's colour first makes the wait invisible. */
+  let pageColour = typeof background === 'function' ? background : () => '';
+  const paint = view => {
+    const colour = pageColour();
+    if (!colour) return;
+    try { view.setBackgroundColor(colour); } catch { /* older shells */ }
+  };
   let tabs = [];
   let activeId = null;
   let bounds = { x: 0, y: 0, width: 0, height: 0 };
@@ -167,6 +176,7 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
       },
     });
     views.set(tab.id, view);
+    paint(view);
     attach(view, tab);
     if (host) host.contentView.addChildView(view);
     place(view);
@@ -300,6 +310,11 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     navigate,
     act,
     setZoom,
+    /** The shell's theme changed: every page, open or not, follows it. */
+    setBackground: colour => {
+      pageColour = () => String(colour || '');
+      for (const view of views.values()) paint(view);
+    },
     setBounds,
     attachTo,
     state: () => ({ tabs, activeId }),
