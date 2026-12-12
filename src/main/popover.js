@@ -65,7 +65,10 @@ export function createPopover({ electron, win, onInput }) {
         close();
         return;
       }
-      close();
+      /* Every other key belongs to whatever is in the menu: Ctrl+V pastes
+         into a password field, Tab moves between them. The shortcuts the
+         chrome owns (Ctrl+T, Ctrl+W, …) still work, because the same handler
+         sees them here. */
       if (onInput) onInput(event, input);
     });
     loading = view.webContents.loadFile(path.join(RENDERER, 'popover.html'));
@@ -97,6 +100,9 @@ export function createPopover({ electron, win, onInput }) {
     open = true;
     const token = ++sequence;
     node.setVisible(false);
+    /* A page that opened after this menu was built sits above it: adding the
+       view again moves it back to the front, where a menu belongs. */
+    try { win.contentView.addChildView(node); } catch { /* the window is going */ }
     node.setBounds(clamp({ ...anchor, height: Math.max(1, anchor.height || 0) }));
     tell(current);
     setTimeout(() => { if (open && token === sequence) measureHere(); }, 150);

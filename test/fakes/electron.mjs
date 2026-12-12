@@ -89,6 +89,10 @@ class FakeView {
   setVisible(value) {
     this.visible = value;
   }
+
+  isVisible() {
+    return this.visible;
+  }
 }
 
 class FakeContentView {
@@ -96,7 +100,10 @@ class FakeContentView {
     this.children = [];
   }
 
+  /* Electron moves a child that is already there to the top; the fake has to
+     do the same or the order tests would pass for the wrong reason. */
   addChildView(view) {
+    this.children = this.children.filter(child => child !== view);
     this.children.push(view);
   }
 
@@ -213,10 +220,10 @@ export function createFakeElectron({ userData = '/tmp/yophuim-test', version = '
     emit(channel, ...args) {
       for (const listener of sent.get(channel) || []) listener({}, ...args);
     },
-    invoke(channel, payload) {
+    invoke(channel, payload, sender = { id: 1 }) {
       const handler = handlers.get(channel);
       if (!handler) return Promise.reject(new Error('no handler for ' + channel));
-      return handler({ sender: { id: 1 } }, payload);
+      return handler({ sender }, payload);
     },
   };
 

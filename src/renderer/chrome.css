@@ -103,6 +103,8 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
 .tab .favicon img { width: 16px; height: 16px; }
 .tab .favicon:empty { background: none; }
 
+/* While a page loads the tab shows the ring and nothing else: a favicon
+   turning inside it reads as a broken picture, not as progress. */
 .tab.loading .favicon {
   background: none;
   border: 2px solid var(--line);
@@ -110,6 +112,8 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
   border-radius: 50%;
   animation: spin .8s linear infinite;
 }
+
+.tab.loading .favicon img { display: none; }
 
 @keyframes spin { to { transform: rotate(360deg); } }
 

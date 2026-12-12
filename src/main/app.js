@@ -15,7 +15,7 @@ import { createUpdater } from './update.js';
 import { registerActions, STATE, EVENT } from './ipc.js';
 import * as bookmarkModel from '../shared/bookmarks.js';
 import * as historyModel from '../shared/history.js';
-import { toUrl, PAGES as URL_PAGES } from '../shared/url.js';
+import { toUrl, SIGNUP_URL, PAGES as URL_PAGES } from '../shared/url.js';
 
 export const CHROME_TOP = 80;
 export const BOOKMARKS_BAR = 30;
@@ -433,7 +433,9 @@ export async function start(electron, options = {}) {
         version: app.getVersion(),
       }, anchor);
     }
-    if (kind === 'signin') return popover.show({ kind, theme: settings.theme, focus: true }, anchor);
+    if (kind === 'signin') {
+      return popover.show({ kind, theme: settings.theme, focus: true, signup: SIGNUP_URL }, anchor);
+    }
     if (kind === 'suggest') {
       return popover.show({
         kind,
