@@ -22,8 +22,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* --------------------------------------------------------------- new tab */
 body[data-page="newtab"] .wrap { padding-top: 12vh; text-align: center; }
 
-.mark { width: 56px; height: 56px; margin: 0 auto 22px; display: grid; place-items: center; }
-.mark img { width: 56px; height: 56px; object-fit: contain; }
+.mark { width: 64px; height: 64px; margin: 0 auto 22px; display: grid; place-items: center; }
+.mark img { width: 64px; height: 64px; object-fit: contain; }
 .mark .wordmark { font-size: 21px; font-weight: 600; letter-spacing: -.02em; color: var(--accent); }
 
 .search {

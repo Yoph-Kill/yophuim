@@ -77,9 +77,9 @@ export async function start(electron, options = {}) {
   const BG = { light: '#f7f8f9', dark: '#131314' };
   const darkNow = () => (settings.theme === 'dark'
     || (settings.theme !== 'light' && Boolean(nativeTheme && nativeTheme.shouldUseDarkColors)));
-  /* The window's own icon, when a build ships one. A missing picture is not an
-     error: the shell falls back to its default. */
-  const logo = path.join(ROOT, 'assets', 'logo.png');
+  /* The window's own icon. A missing picture is not an error: the shell falls
+     back to its default. */
+  const logo = path.join(ROOT, 'Yophuim.png');
   const icon = fs.existsSync(logo) ? logo : undefined;
 
   const win = new Window({

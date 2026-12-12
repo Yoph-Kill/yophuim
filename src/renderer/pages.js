@@ -91,7 +91,7 @@ const firstLetter = url => {
 function paintLogo(node) {
   const img = el('img');
   img.alt = 'Yophuim';
-  img.src = '../../../assets/logo.png';
+  img.src = '../../../Yophuim.png';
   img.addEventListener('error', () => {
     img.remove();
     node.append(el('span', 'wordmark', 'Yophuim'));

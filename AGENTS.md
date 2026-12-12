@@ -41,11 +41,12 @@ Ctrl+Shift+A opens it, Ctrl+Shift+N starts a new chat.
 
 ## The logo
 
-The new tab page shows `assets/logo.png`; until that file exists it shows the
-name in the accent colour, so no page invents a mark. The window icon uses the
-same file when it is there. For installers, drop a 512×512 `assets/logo.png` and
-add `"icon": "assets/logo.png"` to `build` in `package.json` — do not add the
-setting before the picture, because electron-builder fails on a missing icon.
+The logo is `Yophuim.png` at the repository root: 1000×1000, transparent, drawn
+once and used everywhere. The new tab page shows it at 64px; if it is ever
+missing the page shows the name in the accent colour instead, so no page invents
+a mark. The window icon uses the same file, and `win.icon`/`mac.icon` in
+`package.json` point at it, so installers carry it too. Keep it in `files` — the
+renderer loads it from `../../../Yophuim.png`.
 
 ## Style
 
