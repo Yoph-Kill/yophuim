@@ -1,10 +1,10 @@
 {
-  "version": "0.4.1",
+  "version": "0.4.2",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.4.1 uses the profile picture already on your Yoph account in the toolbar and the account menu, gives that menu a little more room so it no longer shows a needless scrollbar, and opens AI mode questions on the full Yoph AI page in a new chat instead of the sidebar. This build also includes 0.4.0's zoom controls, dark new-tab fix and release-based updates.",
+  "notes": "0.4.2 keeps AI mode in the tab you are already using, gives its exit button the same quiet style as the AI mode label, and adds a shimmer to the question bar. This build also includes 0.4.1's profile pictures, roomier account menu, and full-page AI chat.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.1/Yophuim-Setup-0.4.1.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.1/Yophuim-0.4.1-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.1/Yophuim-0.4.1-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.2/Yophuim-Setup-0.4.2.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.2/Yophuim-0.4.2-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.2/Yophuim-0.4.2-arm64.dmg"
   }
 }

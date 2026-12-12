@@ -27,6 +27,7 @@ body[data-page="newtab"] .wrap { padding-top: 12vh; text-align: center; }
 .mark .wordmark { font-size: 21px; font-weight: 600; letter-spacing: -.02em; color: var(--accent); }
 
 .search {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -67,8 +68,9 @@ body[data-page="newtab"] .wrap { padding-top: 12vh; text-align: center; }
 }
 .search-icon:hover { background: var(--surface-2); }
 
-/* The mode switch on the right of the bar. In AI mode it is only an exit: an
-   x, in the assistant's colour. */
+/* The mode switch on the right of the bar. In AI mode it becomes an x, but
+   keeps the same quiet pill as the "AI mode" label: the search bar carries the
+   accent, not the way out. */
 .search .mode {
   flex: none;
   display: grid;
@@ -82,9 +84,38 @@ body[data-page="newtab"] .wrap { padding-top: 12vh; text-align: center; }
   white-space: nowrap;
 }
 .search .mode:hover { background: var(--surface-2); color: var(--text); }
-.search .mode.on { width: 30px; padding: 0; border-color: var(--accent); color: var(--accent); }
+.search .mode.on { padding: 0 12px; border-color: var(--line); color: var(--dim); }
 .search .mode svg { width: 14px; height: 14px; fill: currentColor; }
-body.ai-mode .search { border-color: var(--accent); }
+
+/* A slow highlight travels around the bar in AI mode, so the question box
+   feels different without turning the whole border solid red. */
+body.ai-mode .search,
+body.ai-mode .search:focus-within {
+  border-color: transparent;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, .08), 0 0 16px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+body.ai-mode .search::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(110deg,
+    color-mix(in srgb, var(--accent) 42%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 100%, transparent) 16%,
+    color-mix(in srgb, var(--accent) 34%, transparent) 32%,
+    color-mix(in srgb, var(--accent) 42%, transparent) 50%);
+  background-size: 220% 100%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: search-shimmer 3.6s linear infinite;
+  pointer-events: none;
+}
+@keyframes search-shimmer { to { background-position: -220% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  body.ai-mode .search::before { animation: none; }
+}
 
 .newtab-foot {
   display: flex;

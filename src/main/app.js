@@ -589,13 +589,15 @@ export async function start(electron, options = {}) {
       secretMode: secret.mode(),
     }),
     resolve: text => toUrl(text, { engine: settings.engine }),
-    /* AI mode on the new tab page: the question opens the website's full AI
-       page in a new tab, not the sidebar, so the conversation gets the page. */
+    /* AI mode on the new tab page: the question replaces the new tab with the
+       website's full AI page, so the conversation gets the whole window. */
     openAi: question => {
       const text = String(question || '').trim();
       if (!text) return { ok: false, message: 'Ask something first.' };
+      const id = tabs.state().activeId;
+      if (!id) return { ok: false, message: 'There is no tab to use.' };
       setSidebar(false);
-      const id = tabs.open('https://yoph-kill.github.io/yoph-tools/ai.html?ask=' + encodeURIComponent(text));
+      tabs.navigate(id, 'https://yoph-kill.github.io/yoph-tools/ai.html?ask=' + encodeURIComponent(text));
       return { ok: true, id };
     },
     suggest: text => historyModel.suggest(historyList, bookmarksStore.items, text),

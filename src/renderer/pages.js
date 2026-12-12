@@ -102,8 +102,8 @@ function paintLogo(node) {
 /* ------------------------------------------------------------------ new tab */
 /* AI mode turns the search bar into a question box for the website's AI page:
    the left glyph becomes the assistant's sparkle, the right button becomes the
-   way out, and Enter opens Yoph AI with the question already sent. The mode is
-   remembered, so a new tab keeps the one you were in. */
+   way out, and Enter opens Yoph AI in this tab with the question already sent.
+   The mode is remembered, so a new tab keeps the one you were in. */
 const AI_MODE_KEY = 'yophuim.aimode';
 
 function newtab(root) {

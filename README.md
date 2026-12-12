@@ -28,7 +28,7 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
   works. Chats are saved as `.yophchat` files in `/chats`, the folder the
   website's AI page uses, so a conversation started in one opens in the other.
 - A new tab page with a question box: AI mode turns the address bar into a
-  question for Yoph AI, which opens the full AI page in a new tab.
+  question for Yoph AI, which opens the full AI page in the current tab.
 - An updater that treats a published release as the update: the tag is the
   version, the attached installers are the downloads, the release body is the
   notes. `desktop/latest.json` still supplies the API address and answers when

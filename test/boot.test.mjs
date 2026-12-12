@@ -152,14 +152,19 @@ test('the AI sidebar refuses politely when signed out', async () => {
   assert.match(answer.message, /Sign in/);
 });
 
-test('AI mode opens the full AI page in a new tab', async () => {
+test('AI mode opens the full AI page in the current tab', async () => {
   const { ipcMain, chrome, result } = await boot();
   const tabsBefore = result.tabs.list().length;
+  const activeId = result.tabs.state().activeId;
 
   const opened = await ipcMain.invoke('yoph:action', { type: 'ai.open', text: 'What is on this page?' });
   assert.equal(opened.ok, true);
-  assert.equal(result.tabs.list().length, tabsBefore + 1, 'the question gets its own tab');
-  const active = result.tabs.list().find(tab => tab.id === result.tabs.state().activeId);
+  assert.equal(opened.id, activeId, 'the current tab becomes the AI page');
+  assert.equal(result.tabs.list().length, tabsBefore, 'no extra tab is opened');
+  assert.equal(result.tabs.state().activeId, activeId);
+
+  await wait(0);
+  const active = result.tabs.list().find(tab => tab.id === activeId);
   assert.equal(
     active.url,
     'https://yoph-kill.github.io/yoph-tools/ai.html?ask=What%20is%20on%20this%20page%3F',
