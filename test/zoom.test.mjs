@@ -80,8 +80,10 @@ test('a page that loads later keeps the zoom it was given', async () => {
 test('ctrl and the plus, minus and zero keys zoom without the wheel', async () => {
   const { result, page } = await boot();
   const view = page();
+  /* Both modifiers, because the app picks the one its real platform uses:
+     Ctrl on Windows and Linux, Cmd on macOS. */
   const press = key => view.emit('before-input-event', { preventDefault() {} }, {
-    type: 'keyDown', key, control: true, shift: key === '+',
+    type: 'keyDown', key, control: true, meta: true, shift: key === '+',
   });
 
   press('=');
