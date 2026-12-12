@@ -29,8 +29,10 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
   website's AI page uses, so a conversation started in one opens in the other.
 - A new tab page with a question box: AI mode turns the address bar into a
   question for Yoph AI, which opens in the sidebar.
-- An updater that reads `desktop/latest.json` the same way the Yoph desktop app
-  does, and offers the newer build in the account menu.
+- An updater that treats a published release as the update: the tag is the
+  version, the attached installers are the downloads, the release body is the
+  notes. `desktop/latest.json` still supplies the API address and answers when
+  the release list cannot be read.
 - A cookies page that lists what the session holds by site, can show the values,
   remove one, or clear them all — reachable from the account menu whether or not
   you are signed in.
@@ -65,7 +67,7 @@ src/shared/     everything with no Electron in it: urls, tabs, bookmarks,
                 history, merging, the AI prompt, versions, the status model
 test/           node --test; fakes for Electron and for the Yoph API
 tools/          status.mjs (the probe), boot-bench.mjs, build_icons.py (icons.js)
-desktop/        latest.json, the update manifest the app reads
+desktop/        latest.json, the fallback manifest and the API address
 docs/           architecture, security, updates, releasing
 ```
 

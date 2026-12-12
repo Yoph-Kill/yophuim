@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compare, parseVersion, platformKey, downloadFor, decision, dueForCheck } from '../src/shared/update.js';
+import {
+  assetFor, compare, decision, decisionFromRelease, downloadFor, dueForCheck,
+  newestRelease, parseVersion, platformKey,
+} from '../src/shared/update.js';
 
 const manifest = {
   version: '0.2.0',
@@ -60,4 +63,60 @@ test('a check is due again after the wait', () => {
   assert.equal(dueForCheck('', now), true);
   assert.equal(dueForCheck('2026-12-10T10:00:00Z', now, 6), false);
   assert.equal(dueForCheck('2026-12-10T04:00:00Z', now, 6), true);
+});
+
+/* ------------------------------------------------------------- releases */
+
+const release = (version, extra = {}) => ({
+  tag_name: `v${version}`,
+  name: `Yophuim ${version}`,
+  body: `What changed in ${version}.`,
+  draft: false,
+  prerelease: false,
+  assets: [
+    { name: `Yophuim-Setup-${version}.exe`, browser_download_url: `https://example.test/${version}/Yophuim-Setup-${version}.exe` },
+    { name: `Yophuim-Setup-${version}.exe.blockmap`, browser_download_url: `https://example.test/${version}/x.blockmap` },
+    { name: `Yophuim-${version}-x64.dmg`, browser_download_url: `https://example.test/${version}/Yophuim-${version}-x64.dmg` },
+    { name: `Yophuim-${version}-arm64.dmg`, browser_download_url: `https://example.test/${version}/Yophuim-${version}-arm64.dmg` },
+  ],
+  ...extra,
+});
+
+test('the newest release wins by version, and drafts and pre-releases are not releases', () => {
+  const list = [
+    release('0.2.0'),
+    release('0.10.0'),
+    release('0.9.0'),
+    release('0.11.0', { draft: true }),
+    release('0.12.0', { prerelease: true }),
+    { tag_name: 'nightly' },
+  ];
+  assert.equal(newestRelease(list).version, '0.10.0');
+  assert.equal(newestRelease([]), null);
+  assert.equal(newestRelease(null), null);
+});
+
+test('the installer is picked from the names the release workflow writes', () => {
+  const entry = { version: '0.4.0', release: release('0.4.0') };
+  assert.equal(assetFor(entry.release, 'win32', 'x64', '0.4.0'), 'https://example.test/0.4.0/Yophuim-Setup-0.4.0.exe');
+  assert.equal(assetFor(entry.release, 'darwin', 'arm64', '0.4.0'), 'https://example.test/0.4.0/Yophuim-0.4.0-arm64.dmg');
+  assert.equal(assetFor(entry.release, 'darwin', 'x64', '0.4.0'), 'https://example.test/0.4.0/Yophuim-0.4.0-x64.dmg');
+  assert.equal(assetFor(entry.release, 'linux', 'x64', '0.4.0'), '', 'no installer, no guess');
+
+  /* A build still running: the tag is there, the file is not. */
+  const building = { tag_name: 'v0.5.0', body: 'soon', assets: [] };
+  assert.equal(assetFor(building, 'win32', 'x64', '0.5.0'), '');
+});
+
+test('a release becomes the update, notes and all', () => {
+  const entry = newestRelease([release('0.3.0'), release('0.4.0')]);
+  const found = decisionFromRelease({ current: '0.3.0', entry, platform: 'win32', arch: 'x64' });
+  assert.equal(found.available, true);
+  assert.equal(found.version, '0.4.0');
+  assert.equal(found.notes, 'What changed in 0.4.0.');
+  assert.match(found.url, /Yophuim-Setup-0\.4\.0\.exe$/);
+  assert.equal(found.api, '', 'the release does not carry the backend address');
+
+  assert.equal(decisionFromRelease({ current: '0.4.0', entry, platform: 'win32', arch: 'x64' }).available, false);
+  assert.equal(decisionFromRelease({ current: '0.3.0', entry: null, platform: 'win32', arch: 'x64' }).available, false);
 });
