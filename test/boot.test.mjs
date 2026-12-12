@@ -271,3 +271,22 @@ test('a menu is placed inside the window even when it is asked for at the edge',
   await ipcMain.invoke('yoph:action', { type: 'popover.close' });
   assert.equal(await ipcMain.invoke('yoph:action', { type: 'popover.state' }), null);
 });
+
+test('closing the last tab closes the window', async () => {
+  const { ipcMain, win, result } = await boot();
+  assert.equal(result.tabs.list().length, 1);
+
+  await ipcMain.invoke('yoph:action', { type: 'tab.close', id: result.tabs.list()[0].id });
+  assert.equal(result.tabs.list().length, 0);
+  assert.equal(win.destroyed, true, 'an empty window does not stay open');
+});
+
+test('closing one of two tabs keeps the window open', async () => {
+  const { ipcMain, win, result } = await boot();
+  await ipcMain.invoke('yoph:action', { type: 'tab.new', url: 'https://example.com' });
+  assert.equal(result.tabs.list().length, 2);
+
+  await ipcMain.invoke('yoph:action', { type: 'tab.close', id: result.tabs.state().activeId });
+  assert.equal(result.tabs.list().length, 1);
+  assert.equal(win.destroyed, false);
+});

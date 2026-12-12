@@ -161,6 +161,7 @@ export async function start(electron, options = {}) {
       broadcast();
     },
     onInput: (event, input) => shortcut(event, input),
+    onEmpty: () => { if (win && !win.isDestroyed()) win.close(); },
     onOpenExternal: url => {
       if (/^https?:/i.test(url)) tabs.open(url);
     },
@@ -466,6 +467,59 @@ export async function start(electron, options = {}) {
     return { ok: false, message: `Unknown menu: ${kind}` };
   }
 
+  /* ----------------------------------------------------------- cookies */
+  /* The page's own view of what sites stored. Reading is free; removing is
+     one cookie at a time or all of them, and never touches anything else. */
+  const cookieJar = () => (session && session.defaultSession ? session.defaultSession.cookies : null);
+
+  const cookieRows = list => list.map(cookie => ({
+    name: String(cookie.name || ''),
+    value: String(cookie.value || ''),
+    domain: String(cookie.domain || ''),
+    path: String(cookie.path || '/'),
+    secure: Boolean(cookie.secure),
+    httpOnly: Boolean(cookie.httpOnly),
+    session: Boolean(cookie.session),
+    sameSite: cookie.sameSite || '',
+    expirationDate: Number(cookie.expirationDate) || 0,
+  }));
+
+  async function listCookies() {
+    const jar = cookieJar();
+    if (!jar) return { ok: false, message: 'This build cannot read cookies.' };
+    const list = await jar.get({});
+    const cookies = cookieRows(list).sort((a, b) =>
+      a.domain.localeCompare(b.domain) || a.name.localeCompare(b.name));
+    return { ok: true, cookies };
+  }
+
+  async function removeCookie(payload) {
+    const jar = cookieJar();
+    if (!jar) return { ok: false, message: 'This build cannot remove cookies.' };
+    const url = String(payload.url || '');
+    const name = String(payload.name || '');
+    if (!/^https?:\/\//i.test(url) || !name) return { ok: false, message: 'That cookie cannot be removed.' };
+    await jar.remove(url, name);
+    return { ok: true };
+  }
+
+  async function clearCookies() {
+    const jar = cookieJar();
+    if (!jar) return { ok: false, message: 'This build cannot remove cookies.' };
+    const list = await jar.get({});
+    let removed = 0;
+    for (const cookie of list) {
+      const host = String(cookie.domain || '').replace(/^\./, '');
+      if (!host) continue;
+      const url = `${cookie.secure ? 'https' : 'http'}://${host}${cookie.path || '/'}`;
+      try {
+        await jar.remove(url, cookie.name);
+        removed += 1;
+      } catch { /* one stubborn cookie must not stop the rest */ }
+    }
+    return { ok: true, removed };
+  }
+
   function showDownload(id) {
     const row = downloads.find(item => item.id === id);
     if (!row || !row.path) return { ok: false, message: 'That download is not ready.' };
@@ -531,6 +585,9 @@ export async function start(electron, options = {}) {
       version: app.getVersion(),
     }),
     showDownload,
+    listCookies,
+    removeCookie,
+    clearCookies,
     checkForUpdate: force => updater.check({ force }),
     openUpdate: () => updater.open(),
   };

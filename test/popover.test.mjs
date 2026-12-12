@@ -31,3 +31,30 @@ test('a menu taller than the window stays at the top', () => {
   const placed = placeRect({ x: 100, y: 300, width: 268, height: 2000 }, WINDOW);
   assert.equal(placed.y, 8);
 });
+
+test('a menu is told what to draw on the channel the preload forwards', async () => {
+  const { createFakeElectron } = await import('./fakes/electron.mjs');
+  const { createPopover } = await import('../src/main/popover.js');
+  const fake = createFakeElectron();
+  const win = new fake.FakeWindow({ width: 1280, height: 800 });
+  const popover = createPopover({ electron: fake.electron, win, onInput: () => {} });
+
+  await popover.show({ kind: 'account', user: { name: 'Ada' } }, { x: 100, y: 40, width: 268, height: 28 });
+
+  const view = win.contentView.children.at(-1);
+  const message = view.webContents.sent.at(-1);
+  assert.equal(message.channel, 'yoph:event', 'the preload only forwards this one');
+  assert.equal(message.payload.type, 'popover');
+  assert.deepEqual(message.payload.payload, { kind: 'account', user: { name: 'Ada' } });
+  assert.equal(view.visible, false, 'the menu stays hidden until it reports its height');
+
+  const sized = popover.size(220);
+  assert.equal(sized.ok, true);
+  assert.equal(view.visible, true);
+  assert.equal(view.bounds.height, 220);
+
+  popover.close();
+  const closing = view.webContents.sent.at(-1);
+  assert.equal(closing.channel, 'yoph:event');
+  assert.deepEqual(closing.payload, { type: 'popover', payload: { kind: 'none' } });
+});

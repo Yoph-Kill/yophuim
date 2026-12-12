@@ -5,8 +5,6 @@
 const $ = id => document.getElementById(id);
 const invoke = (type, payload = {}) => window.yoph.invoke(type, payload);
 
-const SPARKLE = '<svg viewBox="0 0 24 24"><path d="M11 3l1.7 4.4L17 9l-4.3 1.6L11 15l-1.7-4.4L5 9l4.3-1.6z"/><path d="M17.5 14l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg>';
-
 let data = { kind: 'none' };
 
 const el = (tag, className, text) => {
@@ -18,16 +16,23 @@ const el = (tag, className, text) => {
 
 const close = () => invoke('popover.close');
 
+/* The view is hidden while it is measured, and a hidden page draws no
+   animation frames, so the height is reported from a timer instead. */
 function measure() {
-  requestAnimationFrame(() => {
+  setTimeout(() => {
     const height = Math.ceil($('pop').getBoundingClientRect().height);
     invoke('popover.size', { height });
-  });
+  }, 0);
 }
 
-function row(root, { label, hint, accent, sub, id, picked }) {
+function row(root, { label, hint, accent, sub, id, picked, icon }) {
   const button = el('button', 'row' + (accent ? ' accent' : '') + (picked ? ' picked' : ''));
   button.type = 'button';
+  if (icon) {
+    const mark = el('span', 'ico');
+    mark.innerHTML = iconSvg(icon, 16);
+    button.append(mark);
+  }
   const text = el('span', 'label', label);
   if (sub) text.append(el('span', 'sub', sub));
   button.append(text);
@@ -48,13 +53,14 @@ function account(root) {
   root.append(who, el('hr'));
 
   const rows = [
-    ['settings', 'Settings', 'Ctrl+,'],
-    ['history', 'History', 'Ctrl+H'],
-    ['bookmarks', 'Bookmarks', ''],
-    ['sync', 'Sync now', ''],
-    ['signout', 'Sign out', ''],
+    ['settings', 'Settings', 'Ctrl+,', 'settings'],
+    ['history', 'History', 'Ctrl+H', 'history'],
+    ['bookmarks', 'Bookmarks', '', 'bookmark'],
+    ['cookies', 'Cookies', '', 'cookie'],
+    ['sync', 'Sync now', '', 'sync'],
+    ['signout', 'Sign out', '', 'logout'],
   ];
-  for (const [id, label, hint] of rows) row(root, { id, label, hint });
+  for (const [id, label, hint, icon] of rows) row(root, { id, label, hint, icon });
   root.append(el('hr'));
 
   const update = data.update || {};
@@ -63,8 +69,9 @@ function account(root) {
     label: update.checking ? 'Checking for updates…' : update.available ? `Update to ${update.version}` : 'Check for updates',
     hint: update.available ? 'Download' : '',
     accent: Boolean(update.available),
+    icon: 'update',
   });
-  row(root, { id: 'about', label: 'About Yophuim', hint: 'v' + (data.version || '') });
+  row(root, { id: 'about', label: 'About Yophuim', hint: 'v' + (data.version || ''), icon: 'info' });
 
   root.addEventListener('click', async event => {
     const button = event.target.closest('button[data-id]');
@@ -73,6 +80,7 @@ function account(root) {
     if (id === 'settings') { await invoke('tab.new', { url: 'yoph://settings' }); close(); return; }
     if (id === 'history') { await invoke('tab.new', { url: 'yoph://history' }); close(); return; }
     if (id === 'bookmarks') { await invoke('tab.new', { url: 'yoph://bookmarks' }); close(); return; }
+    if (id === 'cookies') { await invoke('tab.new', { url: 'yoph://cookies' }); close(); return; }
     if (id === 'sync') {
       button.querySelector('.hint').textContent = 'Saving…';
       const result = await invoke('sync.now');
@@ -154,6 +162,20 @@ function signin(root) {
     measure();
   });
 
+  /* Cookies and settings belong to the browser, not to the account, so they
+     stay within reach before signing in. */
+  root.append(el('hr'));
+  for (const [id, label, icon] of [['settings', 'Settings', 'settings'], ['cookies', 'Cookies', 'cookie']]) {
+    row(root, { id, label, icon });
+  }
+  root.addEventListener('click', async event => {
+    const button = event.target.closest('button[data-id]');
+    if (!button) return;
+    const id = button.dataset.id;
+    if (id === 'settings') { await invoke('tab.new', { url: 'yoph://settings' }); close(); }
+    if (id === 'cookies') { await invoke('tab.new', { url: 'yoph://cookies' }); close(); }
+  });
+
   setTimeout(() => username.focus(), 30);
 }
 
@@ -180,11 +202,11 @@ function suggest(root) {
 function chats(root) {
   const head = el('div', 'head');
   const mark = el('span', 'sparkle');
-  mark.innerHTML = SPARKLE;
+  mark.innerHTML = iconSvg('sparkle', 16);
   head.append(mark, el('span', null, 'Your chats'), el('span', 'grow'));
   root.append(head);
 
-  row(root, { id: 'new', label: 'New chat', hint: 'Ctrl+Shift+N', accent: true });
+  row(root, { id: 'new', label: 'New chat', hint: 'Ctrl+Shift+N', accent: true, icon: 'plus' });
   const list = Array.isArray(data.chats) ? data.chats : [];
   if (list.length === 0) {
     root.append(el('p', 'note', 'No chats yet. Ask something and it is saved to your account.'));

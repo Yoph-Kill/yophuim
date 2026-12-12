@@ -157,6 +157,33 @@ class FakeWindow extends EventEmitter {
   }
 }
 
+/** A cookie jar that behaves like Electron's: get() filters, remove() matches
+    the url's host and the name, and nothing else is touched. */
+export function createCookieJar(seed = []) {
+  const jar = seed.map(cookie => ({ ...cookie }));
+  const hostOf = url => {
+    try { return new URL(url).hostname; } catch { return ''; }
+  };
+  return {
+    jar,
+    async get(filter = {}) {
+      return jar.filter(cookie => {
+        if (filter.name && cookie.name !== filter.name) return false;
+        if (filter.domain && cookie.domain !== filter.domain) return false;
+        return true;
+      });
+    },
+    async remove(url, name) {
+      const host = hostOf(url);
+      for (let i = jar.length - 1; i >= 0; i -= 1) {
+        const domain = String(jar[i].domain || '').replace(/^\./, '');
+        if (jar[i].name === name && domain === host) jar.splice(i, 1);
+      }
+    },
+    async set(cookie) { jar.push({ ...cookie }); },
+  };
+}
+
 export function createFakeElectron({ userData = '/tmp/yophuim-test', version = '0.1.0' } = {}) {
   const handlers = new Map();
   const app = new EventEmitter();
@@ -207,7 +234,7 @@ export function createFakeElectron({ userData = '/tmp/yophuim-test', version = '
     },
     clipboard: { writeText() {} },
     Menu: { buildFromTemplate: items => ({ items, popup() {} }), setApplicationMenu() {} },
-    session: { defaultSession: new EventEmitter() },
+    session: { defaultSession: Object.assign(new EventEmitter(), { cookies: createCookieJar() }) },
     nativeTheme: { shouldUseDarkColors: false },
   };
   electron.session.defaultSession.setPermissionRequestHandler = () => {};

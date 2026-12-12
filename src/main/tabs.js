@@ -6,7 +6,7 @@ import { PAGES, fileUrl } from './paths.js';
 import { internalName, isInternal, siteName } from '../shared/url.js';
 import * as model from '../shared/tabs.js';
 
-export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk }) {
+export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty }) {
   const views = new Map();
   let tabs = [];
   let activeId = null;
@@ -54,8 +54,13 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
 
     if (onInput) contents.on('before-input-event', (event, input) => onInput(event, input));
 
+    /* One of our own pages must not wander off on its own: a link there is
+       handled by the page's click handler, which opens it in a tab. The flag
+       is read from the live tab, not the one this view was created with -
+       model.update() replaces the object, so a captured copy stops tracking. */
     contents.on('will-navigate', (event, url) => {
-      if (tab.internal && !url.startsWith('file://')) event.preventDefault();
+      const current = tabFor(tab.id);
+      if (current && current.internal && !url.startsWith('file://')) event.preventDefault();
     });
 
     /* A tab that shows one of our own pages keeps its yoph:// address: the
@@ -179,6 +184,9 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     if (result.nextActiveId && result.nextActiveId !== activeId) activate(result.nextActiveId);
     else if (!result.nextActiveId) activeId = null;
     emit();
+    /* The last tab closing closes the window, the way a browser does: an
+       empty window with no way back to a page is not a place to be. */
+    if (tabs.length === 0 && onEmpty) onEmpty();
     return result.nextActiveId;
   }
 

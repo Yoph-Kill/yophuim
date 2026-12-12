@@ -58,6 +58,13 @@ export function registerActions({ electron, ipcMain, context }) {
           tabs.navigate(tabs.state().activeId, 'yoph://newtab');
           return { ok: true };
 
+        case 'cookie.list':
+          return actions.listCookies();
+        case 'cookie.remove':
+          return actions.removeCookie(payload);
+        case 'cookie.clear':
+          return actions.clearCookies();
+
         case 'omnibox.suggest':
           return { ok: true, items: actions.suggest(payload.text) };
 

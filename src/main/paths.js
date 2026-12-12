@@ -12,6 +12,7 @@ export const PAGES = {
   settings: path.join(RENDERER, 'pages', 'settings.html'),
   history: path.join(RENDERER, 'pages', 'history.html'),
   bookmarks: path.join(RENDERER, 'pages', 'bookmarks.html'),
+  cookies: path.join(RENDERER, 'pages', 'cookies.html'),
 };
 
 export function fileUrl(file) {
