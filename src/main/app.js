@@ -161,6 +161,7 @@ export async function start(electron, options = {}) {
       broadcast();
     },
     onInput: (event, input) => shortcut(event, input),
+    onEmpty: () => { if (win && !win.isDestroyed()) win.close(); },
     onOpenExternal: url => {
       if (/^https?:/i.test(url)) tabs.open(url);
     },
