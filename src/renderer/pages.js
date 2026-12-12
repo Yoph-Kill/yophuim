@@ -105,7 +105,7 @@ function newtab(root) {
     <div class="wrap">
       <div class="mark" id="mark"></div>
       <form class="search" id="search">
-        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
+        ${iconSvg('search', 16)}
         <input id="q" placeholder="Search or type a web address" spellcheck="false" autocomplete="off" aria-label="Search or type a web address">
       </form>
       <div class="tiles" id="tiles"></div>
@@ -192,6 +192,10 @@ function settings(root) {
           <div class="label"><b>History</b><span id="history-note"></span></div>
           <button class="btn" id="clear">Clear history</button>
         </div>
+        <div class="row">
+          <div class="label"><b>Cookies</b><span id="cookie-note">What sites have stored on this computer.</span></div>
+          <button class="btn" id="cookies">View cookies</button>
+        </div>
       </section>
       <section class="card"><h2>About</h2>
         <div class="row"><div class="label"><b>Yophuim</b><span id="about"></span></div></div>
@@ -237,6 +241,8 @@ function settings(root) {
     await invoke('history.clear');
     root.querySelector('#history-note').textContent = 'History is empty.';
   });
+
+  root.querySelector('#cookies').addEventListener('click', () => invoke('tab.new', { url: 'yoph://cookies' }));
 
   const updateButton = root.querySelector('#update');
   const updateNote = root.querySelector('#update-note');
@@ -334,7 +340,8 @@ function history(root) {
       go.append(el('b', null, row.title || row.url), el('span', 'url', row.url));
       what.append(go);
       const time = el('span', 'when', when(row.at));
-      const drop = el('button', 'drop', '×');
+      const drop = el('button', 'drop');
+      drop.innerHTML = iconSvg('close', 14);
       drop.title = 'Remove from history';
       drop.addEventListener('click', async () => {
         await invoke('history.remove', { url: row.url });
@@ -387,7 +394,8 @@ function bookmarks(root) {
       const go = link(item.url, 'with-icon');
       go.append(favicon(item.url, item.favicon), el('b', null, item.title), el('span', 'url', item.url));
       what.append(go);
-      const drop = el('button', 'drop', '×');
+      const drop = el('button', 'drop');
+      drop.innerHTML = iconSvg('close', 14);
       drop.title = 'Remove bookmark';
       drop.addEventListener('click', async () => {
         await invoke('bookmark.remove', { id: item.id });
@@ -449,6 +457,130 @@ function bookmarks(root) {
   load();
 }
 
+/* ------------------------------------------------------------------ cookies */
+const dayOf = at => {
+  if (!at) return '';
+  const date = new Date(at * 1000);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+};
+
+/** Every cookie the app's own session holds: what a site set, where, and when
+    it goes. httpOnly values stay hidden until asked for - they are the ones
+    that carry a login, and a screen is a public place. */
+function cookies(root) {
+  root.innerHTML = `
+    <div class="wrap">
+      <h1>Cookies</h1>
+      <div class="searchline">
+        <input type="text" id="q" placeholder="Filter by site or name" spellcheck="false">
+        <button class="btn" id="reveal" type="button">Show values</button>
+        <button class="btn" id="clear" type="button">Remove all</button>
+      </div>
+      <p class="note" id="note"></p>
+      <section class="card"><ul class="list" id="list"></ul></section>
+    </div>`;
+
+  const list = root.querySelector('#list');
+  const query = root.querySelector('#q');
+  const note = root.querySelector('#note');
+  const reveal = root.querySelector('#reveal');
+  let rows = [];
+  let showValues = false;
+
+  const key = cookie => `${cookie.domain}${cookie.path}|${cookie.name}`;
+
+  const matches = cookie => {
+    const needle = query.value.trim().toLowerCase();
+    if (!needle) return true;
+    return String(cookie.domain).toLowerCase().includes(needle)
+      || String(cookie.name).toLowerCase().includes(needle);
+  };
+
+  const valueText = cookie => {
+    if (!cookie.value) return '(empty)';
+    if (!showValues) return '•••';
+    return cookie.value.length > 40 ? cookie.value.slice(0, 40) + '…' : cookie.value;
+  };
+
+  const paint = () => {
+    list.textContent = '';
+    const shown = rows.filter(matches);
+    note.textContent = rows.length === 0
+      ? 'No cookies yet. Pages add them as you browse.'
+      : `${shown.length} of ${rows.length} cookies.`;
+    if (shown.length === 0) {
+      list.append(el('li', 'empty', rows.length ? 'No cookie matches that.' : 'No cookies yet.'));
+      return;
+    }
+    for (const cookie of shown) {
+      const item = el('li');
+      item.dataset.key = key(cookie);
+      const what = el('div', 'what');
+      const name = el('b', null, cookie.name || '(no name)');
+      const where = el('span', 'url', `${cookie.domain}${cookie.path || '/'}`);
+      const flags = el('span', 'url', [
+        cookie.secure ? 'secure' : '',
+        cookie.httpOnly ? 'httpOnly' : '',
+        cookie.session ? 'session' : `until ${dayOf(cookie.expirationDate)}`,
+        cookie.sameSite && cookie.sameSite !== 'unspecified' ? String(cookie.sameSite).toLowerCase() : '',
+      ].filter(Boolean).join(' · '));
+      what.append(name, where, flags);
+      const value = el('span', 'when', valueText(cookie));
+      value.title = showValues ? String(cookie.value || '') : 'Show values to read this one';
+      const drop = el('button', 'drop');
+      drop.innerHTML = iconSvg('close', 14);
+      drop.title = 'Remove this cookie';
+      drop.addEventListener('click', async () => {
+        const result = await invoke('cookie.remove', {
+          url: `${cookie.secure ? 'https' : 'http'}://${String(cookie.domain).replace(/^\./, '')}${cookie.path || '/'}`,
+          name: cookie.name,
+        });
+        if (result && result.ok) {
+          rows = rows.filter(row => key(row) !== key(cookie));
+          paint();
+        } else {
+          note.textContent = (result && result.message) || 'That cookie could not be removed.';
+        }
+      });
+      item.append(what, value, drop);
+      list.append(item);
+    }
+  };
+
+  const load = async () => {
+    const result = await invoke('cookie.list');
+    rows = result && result.ok ? result.cookies : [];
+    if (result && !result.ok) note.textContent = result.message || 'Cookies could not be read.';
+    paint();
+  };
+
+  let timer = null;
+  query.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(paint, 80);
+  });
+
+  reveal.addEventListener('click', () => {
+    showValues = !showValues;
+    reveal.textContent = showValues ? 'Hide values' : 'Show values';
+    paint();
+  });
+
+  root.querySelector('#clear').addEventListener('click', async () => {
+    const result = await invoke('cookie.clear');
+    if (result && result.ok) {
+      rows = [];
+      paint();
+      note.textContent = result.removed === 1 ? 'Removed 1 cookie.' : `Removed ${result.removed || 0} cookies.`;
+    } else {
+      note.textContent = (result && result.message) || 'Cookies could not be removed.';
+    }
+  });
+
+  load();
+}
+
 /* Every page follows the person's own theme, not only the desktop's. */
 if (window.yophTheme) {
   invoke('page.data').then(data => {
@@ -462,3 +594,4 @@ if (page === 'newtab') newtab(root);
 if (page === 'settings') settings(root);
 if (page === 'history') history(root);
 if (page === 'bookmarks') bookmarks(root);
+if (page === 'cookies') cookies(root);

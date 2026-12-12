@@ -6,25 +6,10 @@
 const $ = id => document.getElementById(id);
 const invoke = (type, payload = {}) => window.yoph.invoke(type, payload);
 
-const ICONS = {
-  back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
-  forward: '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
-  reload: '<svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 4v4.5H16"/></svg>',
-  stop: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
-  home: '<svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7"/><path d="M6.5 10v9h11v-9"/></svg>',
-  star: '<svg viewBox="0 0 24 24"><path d="M12 4l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L4.5 10.2l5.9-.9z"/></svg>',
-  lock: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
-  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>',
-  sparkle: '<svg viewBox="0 0 24 24"><path d="M11 3l1.7 4.4L17 9l-4.3 1.6L11 15l-1.7-4.4L5 9l4.3-1.6z"/><path d="M17.5 14l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg>',
-  close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
-  send: '<svg viewBox="0 0 24 24"><path d="M5 12l14-7-5 14-3-6z"/></svg>',
-  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
-  chats: '<svg viewBox="0 0 24 24"><path d="M4 6h11v8H8l-4 3z"/><path d="M9 4h11v9h-2"/></svg>',
-  page: '<svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>',
-};
-
+/* Every glyph comes from icons.js (Material Symbols); the assistant keeps its
+   own sparkle. setIcon() fills a button once, so a re-render is cheap. */
 const setIcon = (node, name) => {
-  if (node && !node.querySelector('svg')) node.innerHTML = ICONS[name] || '';
+  if (node && !node.querySelector('svg')) node.innerHTML = iconSvg(name);
 };
 
 let state = null;
@@ -46,6 +31,7 @@ function render() {
 
   $('win-controls').hidden = window.yoph.platform === 'darwin';
   $('bookmarks').hidden = !settings.bookmarksBar;
+  document.body.classList.toggle('has-bookmarks', Boolean(settings.bookmarksBar));
   document.documentElement.style.setProperty('--bookmarks-h', settings.bookmarksBar ? '30px' : '0px');
 
   renderTabs();
@@ -69,11 +55,14 @@ function renderTabs() {
 
     const favicon = document.createElement('span');
     favicon.className = 'favicon';
-    if (tab.favicon && /^https?:|^data:/.test(tab.favicon)) {
+    const internal = String(tab.url).startsWith('yoph://');
+    const src = tab.favicon && /^(https?|data|file):/.test(tab.favicon) ? tab.favicon
+      : internal ? '../../assets/icon-32.png' : '';
+    if (src) {
       const img = document.createElement('img');
-      img.src = tab.favicon;
+      img.src = src;
       img.alt = '';
-      img.onerror = () => { img.remove(); favicon.textContent = (tab.site || '?')[0].toUpperCase(); };
+      img.onerror = () => { img.remove(); if (!internal) favicon.textContent = (tab.site || '?')[0].toUpperCase(); };
       favicon.append(img);
     } else if (!tab.loading) {
       favicon.textContent = (tab.site || '?').slice(0, 1).toUpperCase();
@@ -87,7 +76,7 @@ function renderTabs() {
     close.className = 'close';
     close.title = 'Close tab (Ctrl+W)';
     close.setAttribute('aria-label', 'Close tab');
-    close.innerHTML = ICONS.close;
+    close.innerHTML = iconSvg('close', 10);
     close.addEventListener('click', event => {
       event.stopPropagation();
       invoke('tab.close', { id: tab.id });
@@ -118,6 +107,9 @@ function renderToolbar() {
   setIcon($('chat-new'), 'plus');
   setIcon($('chat-pick'), 'chats');
   setIcon($('side-mark'), 'sparkle');
+  setIcon($('win-min'), 'minus');
+  setIcon($('win-max'), 'maximise');
+  setIcon($('win-close'), 'close');
 
   $('star').classList.toggle('on', Boolean(state.bookmarked));
   $('ai-btn').classList.toggle('on', Boolean(state.layout.sidebar));
@@ -125,9 +117,9 @@ function renderToolbar() {
   const input = $('omnibox');
   if (!omniboxEditing) input.value = tab ? tab.url : '';
   const icon = $('omni-icon');
-  icon.innerHTML = tab && String(tab.url).startsWith('https://') ? ICONS.lock
-    : tab && String(tab.url).startsWith('yoph://') ? ICONS.page
-    : ICONS.search;
+  icon.innerHTML = tab && String(tab.url).startsWith('https://') ? iconSvg('lock', 14)
+    : tab && String(tab.url).startsWith('yoph://') ? iconSvg('page', 14)
+    : iconSvg('search', 14);
 }
 
 /** A site that never sent a favicon still has one at the usual address. */

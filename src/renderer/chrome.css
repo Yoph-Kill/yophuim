@@ -2,15 +2,22 @@
    Metrics follow Chrome (40px strip, 40px toolbar, 30px bookmarks) so muscle
    memory and muscle position both hold. Colours come from tokens.css. */
 :root {
-  /* One calm surface behind the tabs and the toolbar; the active tab and the
-     address pill sit on it in --surface, which is the only contrast needed. */
-  --strip: var(--bg);
-  --bar: var(--bg);
+  /* The toolbar wears the colour of the selected tab, so the tab and the bar
+     read as one surface; the strip the other tabs sit on is a shade darker,
+     which is what tells them apart. */
+  --strip: #e7e9ec;
+  --bar: var(--surface);
   --hover: color-mix(in srgb, var(--text) 7%, transparent);
   --strip-h: 40px;
   --bar-h: 40px;
   --bookmarks-h: 30px;
   --side-w: 360px;
+}
+
+[data-theme="dark"] {
+  /* Dark surfaces separate the same way: the strip recedes instead of
+     brightening. */
+  --strip: #161718;
 }
 
 * { box-sizing: border-box; }
@@ -87,9 +94,9 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
   place-items: center;
   border-radius: 4px;
   font-size: 10px;
-  font-weight: 700;
-  color: var(--accent-ink);
-  background: var(--accent);
+  font-weight: 600;
+  color: var(--dim);
+  background: var(--surface-2);
   overflow: hidden;
 }
 
@@ -126,7 +133,7 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
 
 .tab:hover .close, .tab.active .close { opacity: 1; }
 .tab .close:hover { background: var(--hover); }
-.tab .close svg { width: 8px; height: 8px; stroke: currentColor; stroke-width: 1.4; fill: none; }
+.tab .close svg { width: 10px; height: 10px; fill: currentColor; }
 
 .plus {
   flex: 0 0 28px;
@@ -151,7 +158,7 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
   place-items: center;
   color: var(--dim);
 }
-.win-btn svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1; fill: none; }
+.win-btn svg { width: 12px; height: 12px; fill: currentColor; }
 .win-btn:hover { background: var(--hover); color: var(--text); }
 .win-btn.close:hover { background: #e81123; color: #fff; }
 
@@ -166,6 +173,11 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
   background: var(--bar);
 }
 
+/* The line that separates the browser from the page sits below the bookmarks
+   bar, not above it. With no bookmarks bar there is nothing below, so the
+   toolbar carries it instead. */
+body:not(.has-bookmarks) .toolbar { border-bottom: 1px solid var(--line); }
+
 .icon {
   width: 32px;
   height: 32px;
@@ -179,7 +191,7 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
 .icon:hover { background: var(--hover); color: var(--text); }
 .icon:disabled { opacity: .35; }
 .icon:disabled:hover { background: none; }
-.icon svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.7; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.icon svg { width: 18px; height: 18px; fill: currentColor; }
 
 .omnibox {
   position: relative;
@@ -192,16 +204,18 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
   margin: 0 6px;
   padding: 0 6px 0 12px;
   border-radius: 999px;
-  background: var(--surface);
+  /* The toolbar is the tab's own surface now, so the pill is a step darker
+     than the bar it sits on - and turns white when it has the caret. */
+  background: var(--surface-2);
   border: 1px solid transparent;
   transition: background .12s ease, border-color .12s ease;
 }
 
-.omnibox:hover { background: var(--surface); border-color: var(--line); }
-.omnibox:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.omnibox:hover { border-color: var(--line); }
+.omnibox:focus-within { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 
 .omni-icon { display: grid; place-items: center; color: var(--dim); flex: none; }
-.omni-icon svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.7; fill: none; }
+.omni-icon svg { width: 14px; height: 14px; fill: currentColor; }
 
 .omnibox input {
   flex: 1 1 auto;
@@ -220,7 +234,7 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
 .star { width: 26px; height: 26px; }
 .star svg { width: 16px; height: 16px; }
 .star.on { color: var(--accent); }
-.star.on svg { fill: var(--accent); stroke: var(--accent); }
+.star.on svg { fill: var(--accent); }
 
 .ai.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 
@@ -263,7 +277,7 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
   height: var(--bookmarks-h);
   padding: 0 8px;
   background: var(--bar);
-  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   overflow: hidden;
 }
 
@@ -308,7 +322,7 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
 }
 
 .side-mark { width: 18px; height: 18px; flex: none; display: grid; place-items: center; color: var(--accent); }
-.side-mark svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linejoin: round; }
+.side-mark svg { width: 18px; height: 18px; fill: currentColor; }
 .side-title { font-weight: 600; font-size: 13.5px; margin-right: auto; }
 .chip {
   padding: 2px 8px;
@@ -389,7 +403,7 @@ html[data-platform="darwin"] .strip { padding-left: 78px; }
 }
 
 .send:disabled { opacity: .5; }
-.send svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.send svg { width: 16px; height: 16px; fill: currentColor; }
 
 /* ------------------------------------------------------------------- toast */
 /* A dark pill, bottom centre, gone in a few seconds: the guide's toast. */
