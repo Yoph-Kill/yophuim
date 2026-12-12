@@ -1,10 +1,10 @@
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.3.0 makes the browser ask before it guesses. The sidebar reads the page you are on when the question needs it, so \"summarise this\" works instead of \"I cannot see inside pages\". Conversations are saved where the website keeps them, as .yophchat files, so the same chat opens in both places, and each answer renders Markdown like the website's AI page. The new tab page drops the shortcut tiles for a question box behind an AI mode switch. Your avatar replaces the letter Y in the corner, the bookmarks bar puts what does not fit behind one button, tabs reach the top of the window, and Settings can make Yophuim your default browser.",
+  "notes": "0.4.0 zooms: Ctrl and the wheel, a pinch, Ctrl+= and Ctrl+- move the page in half levels, and a chip shows the percentage while it is not 100. A new tab no longer flashes white in dark mode. Check for updates stays in the menu and says what happened. Updates now come from the releases themselves, so this file is the fallback and the API address.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.3.0/Yophuim-Setup-0.3.0.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.3.0/Yophuim-0.3.0-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.3.0/Yophuim-0.3.0-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.0/Yophuim-Setup-0.4.0.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.0/Yophuim-0.4.0-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.0/Yophuim-0.4.0-arm64.dmg"
   }
 }
