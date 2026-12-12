@@ -57,7 +57,7 @@ export async function start(electron, options = {}) {
      the account token before those pages boot, so they open signed in. */
   const SITE_ORIGIN = 'https://yoph-kill.github.io/';
   const authForSite = url => {
-    if (!String(url || '').startsWith(SITE_ORIGIN)) return null;
+    if (incognito || !String(url || '').startsWith(SITE_ORIGIN)) return null;
     const state = account.state();
     return state.signedIn && account.token ? { token: account.token } : null;
   };
@@ -68,6 +68,7 @@ export async function start(electron, options = {}) {
   /* A page that is already open does not ask again, so a sign-in or sign-out
      is written into the suite and Yoph Search tabs that are already there. */
   const pushSiteSession = () => {
+    if (incognito) return;
     const token = account.state().signedIn ? account.token : '';
     const quoted = JSON.stringify(token);
     const code = token
@@ -826,10 +827,12 @@ export async function start(electron, options = {}) {
   win.on('close', () => {
     closing = true;
     try {
-      writeJson(paths.session, {
-        tabs: tabs.list().map(tab => tab.url).filter(url => url && !url.startsWith('yoph://newtab')),
-        activeIndex: Math.max(0, tabs.list().findIndex(tab => tab.id === tabsState.activeId)),
-      });
+      if (!incognito) {
+        writeJson(paths.session, {
+          tabs: tabs.list().map(tab => tab.url).filter(url => url && !url.startsWith('yoph://newtab')),
+          activeIndex: Math.max(0, tabs.list().findIndex(tab => tab.id === tabsState.activeId)),
+        });
+      }
       writeJson(paths.window, win.getBounds());
     } catch { /* a failed save must not stop a close */ }
   });
