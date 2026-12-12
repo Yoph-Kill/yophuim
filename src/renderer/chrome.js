@@ -135,7 +135,12 @@ const faviconFor = url => {
   }
 };
 
+/* A frame's worth of renders can overlap - the state arrives, then the bar is
+   measured - so each render carries a token and only the newest may trim. */
+let barToken = 0;
+
 function renderBookmarks(items) {
+  const token = ++barToken;
   const host = $('bookmarks');
   host.textContent = '';
   if (!items || items.length === 0) {
@@ -182,7 +187,7 @@ function renderBookmarks(items) {
      after the frame is laid out, because the sidebar changes the bar's width. */
   const buttons = [...host.querySelectorAll('button')];
   requestAnimationFrame(() => {
-    if (!host.isConnected) return;
+    if (token !== barToken || !host.isConnected) return;
     const widths = buttons.map(button => button.getBoundingClientRect().width);
     const fit = fitBookmarks(widths, host.clientWidth - 16);
     if (!fit.overflow) return;
@@ -388,6 +393,9 @@ async function ask(question) {
   const result = await invoke('chats.ask', { text });
   thinking = false;
   if (result && !result.ok) showToast(result.message || 'The assistant did not answer.');
+  /* An answer can arrive and still not be kept: say so instead of letting the
+     chat look saved. */
+  else if (result && result.message) showToast(result.message);
   renderThread();
 }
 
@@ -498,7 +506,14 @@ $('omnibox-form').addEventListener('submit', event => {
 $('side-form').addEventListener('submit', event => {
   event.preventDefault();
   const input = $('side-input');
-  const text = input.value;
+  const text = input.value.trim();
+  if (!text) return;
+  /* An answer in flight keeps the question in the box rather than swallowing
+     it: the person can send it again in a second. */
+  if (thinking) {
+    showToast('One question at a time.');
+    return;
+  }
   input.value = '';
   input.style.height = '';
   ask(text);
@@ -647,6 +662,11 @@ window.yoph.onEvent(event => {
     if (event.text) box.value = String(event.text);
     if (event.submit) {
       const text = String(event.text || '').trim();
+      if (!text) return;
+      if (thinking) {
+        showToast('One question at a time.');
+        return;
+      }
       box.value = '';
       box.style.height = '';
       ask(text);

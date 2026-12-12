@@ -20,7 +20,8 @@ const close = () => invoke('popover.close');
    animation frames, so the height is reported from a timer instead. */
 function measure() {
   setTimeout(() => {
-    const height = Math.ceil($('pop').getBoundingClientRect().height);
+    const pop = $('pop');
+    const height = Math.ceil(Math.max(pop.getBoundingClientRect().height, pop.scrollHeight || 0));
     invoke('popover.size', { height });
   }, 0);
 }

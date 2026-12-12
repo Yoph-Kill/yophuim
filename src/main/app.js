@@ -16,7 +16,7 @@ import { createDefaultBrowser } from './defaultbrowser.js';
 import { registerActions, STATE, EVENT } from './ipc.js';
 import * as bookmarkModel from '../shared/bookmarks.js';
 import * as historyModel from '../shared/history.js';
-import { toUrl, aiUrl, SIGNUP_URL, PAGES as URL_PAGES } from '../shared/url.js';
+import { toUrl, SIGNUP_URL, PAGES as URL_PAGES } from '../shared/url.js';
 
 export const CHROME_TOP = 80;
 export const BOOKMARKS_BAR = 30;
@@ -564,12 +564,14 @@ export async function start(electron, options = {}) {
       secretMode: secret.mode(),
     }),
     resolve: text => toUrl(text, { engine: settings.engine }),
-    /* AI mode on the new tab page: the website's AI page takes the question in
-       the address and sends it itself. */
+    /* AI mode on the new tab page: the question goes to the sidebar, where the
+       assistant can also read the tabs, and the person stays on the page. */
     openAi: question => {
-      const url = aiUrl(question);
-      tabs.open(url);
-      return { ok: true, url };
+      const text = String(question || '').trim();
+      if (!text) return { ok: false, message: 'Ask something first.' };
+      setSidebar(true);
+      send(EVENT, { type: 'focus-ai', text, submit: true });
+      return { ok: true };
     },
     suggest: text => historyModel.suggest(historyList, bookmarksStore.items, text),
     setSidebar,

@@ -18,6 +18,11 @@ html, body {
   border-radius: var(--r-lg);
   background: var(--surface);
   border: 1px solid var(--line);
+  /* A long list (forty bookmarks behind the bar's button) scrolls inside the
+     card; the main process caps the view to the window. */
+  max-height: 100vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: default; }

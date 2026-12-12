@@ -6,7 +6,7 @@ import {
   MODEL, buildRequest, readAnswer, readCalls, readError, resolveTab, toolTurns,
 } from '../shared/aicontext.js';
 
-const MAX_STEPS = 3;
+const MAX_STEPS = 4;
 
 export function createAI({ account, tabs, userName = () => '', steps = MAX_STEPS }) {
   let busy = false;

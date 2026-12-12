@@ -385,6 +385,8 @@ body:not(.has-bookmarks) .toolbar { border-bottom: 1px solid var(--line); }
 .msg.me .bubble {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   border-bottom-right-radius: 4px;
+  /* A question keeps the lines it was typed in; answers are Markdown. */
+  white-space: pre-wrap;
 }
 
 .msg.ai .bubble { border-bottom-left-radius: 4px; }

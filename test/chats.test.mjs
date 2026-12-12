@@ -46,6 +46,25 @@ test('a chat lives where the website keeps it, and only there', () => {
   assert.ok(chatTitle('a'.repeat(40) + ' ' + 'b'.repeat(40)).length <= 60);
 });
 
+test('a question carries the asker, so the website can draw their face', async () => {
+  const api = createFakeApi({
+    user: {
+      id: 'u1',
+      username: 'ada',
+      displayName: 'Ada',
+      avatar: { color: '#dd7e6b', emoji: '🦊', image: '' },
+    },
+  });
+  const { chats } = await signedIn(api);
+  await chats.ask('What is open?');
+
+  const saved = JSON.parse(chatFiles(api)[0].content);
+  const sender = saved.messages[0].sender;
+  assert.equal(sender.username, 'ada');
+  assert.equal(sender.displayName, 'Ada');
+  assert.deepEqual(sender.avatar, { color: '#dd7e6b', emoji: '🦊', image: '' });
+});
+
 test('the file the website writes is read back into bubbles', () => {
   const chat = parseChat(JSON.stringify({
     id: 'c1',
@@ -193,4 +212,23 @@ test('a draft made by hand keeps the id the site would give it', () => {
   assert.match(chat.id, /^chat-/);
   assert.equal(chat.messages.length, 0);
   assert.equal(chat.title, 'New chat');
+});
+
+test('a second chat with the same title gets its own file, and the first is left alone', async () => {
+  const api = createFakeApi();
+  const { chats } = await signedIn(api);
+
+  await chats.ask('Which tab first?');
+  const first = chatFiles(api).map(file => file.path).sort();
+  const firstBody = chatFiles(api)[0].content;
+
+  await chats.start();
+  await chats.ask('Which tab first?');
+
+  const paths = chatFiles(api).map(file => file.path).sort();
+  assert.equal(paths.length, 2, 'two questions, two files');
+  assert.deepEqual(paths, ['/chats/which-tab-first-2.yophchat', '/chats/which-tab-first.yophchat']);
+  assert.equal(chatFiles(api).find(file => file.path === '/chats/which-tab-first.yophchat').content, firstBody,
+    'the first chat was not written over');
+  assert.deepEqual(first, ['/chats/which-tab-first.yophchat']);
 });

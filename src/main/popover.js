@@ -83,7 +83,8 @@ export function createPopover({ electron, win, onInput }) {
     if (!view || !open || view.isVisible()) return;
     try {
       const height = await view.webContents.executeJavaScript(
-        '(document.getElementById("pop") || document.body).getBoundingClientRect().height',
+        '(() => { const pop = document.getElementById("pop") || document.body;'
+        + ' return Math.max(pop.getBoundingClientRect().height, pop.scrollHeight || 0); })()',
         true,
       );
       if (Number.isFinite(height) && height > 0) size(height);
@@ -110,10 +111,14 @@ export function createPopover({ electron, win, onInput }) {
   }
 
   /** The renderer measures itself and reports back; only then is it shown, so
-      a menu never appears at the wrong height and jumps. */
+      a menu never appears at the wrong height and jumps. A list longer than the
+      window is capped here and scrolls inside the card, or its last rows would
+      sit below the window with no way to reach them. */
   function size(height) {
     if (!view || !open || !rect) return { ok: false };
-    const next = clamp({ ...rect, height: Math.max(40, Number(height) || 40) });
+    const [, windowHeight] = win.getContentSize();
+    const room = Math.max(160, windowHeight - 16);
+    const next = clamp({ ...rect, height: Math.min(Math.max(40, Number(height) || 40), room) });
     view.setBounds(next);
     view.setVisible(true);
     if (current && current.focus) view.webContents.focus();

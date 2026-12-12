@@ -28,7 +28,14 @@ export function createChats({ account, ai, userName = () => '', now = () => Date
   const sender = () => {
     const user = account.state().user || {};
     if (!user.id) return null;
-    return { id: user.id, username: user.username, displayName: user.displayName };
+    /* The website draws this face from sender.avatar; without it every message
+       in a chat started here showed a generic one there. */
+    return {
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      avatar: { color: user.avatarColor || '', emoji: user.avatarEmoji || '', image: user.avatarImage || '' },
+    };
   };
 
   /** /chats, made on the way if the account has never used the AI page. */
@@ -89,6 +96,18 @@ export function createChats({ account, ai, userName = () => '', now = () => Date
     return { ok: true };
   }
 
+  /** The website's own rule: a taken name gets -2, -3, so a new chat never
+      writes over one that already has that title. */
+  function freeName(base) {
+    const taken = new Set(list.map(chat => chat.path));
+    const wanted = CHAT_DIR + '/' + base;
+    if (!taken.has(wanted)) return base;
+    const stem = base.replace(/\.yophchat$/i, '');
+    let n = 2;
+    while (taken.has(`${CHAT_DIR}/${stem}-${n}${CHAT_EXT}`)) n += 1;
+    return `${stem}-${n}${CHAT_EXT}`;
+  }
+
   async function save() {
     if (!open) return { ok: false };
     const content = JSON.stringify(chatFile(open.chat), null, 2);
@@ -96,8 +115,11 @@ export function createChats({ account, ai, userName = () => '', now = () => Date
     if (open.fileId) {
       result = await call('files.put', { files: [{ id: open.fileId, content }] });
     } else {
+      /* The list says which names are taken; ask for it if this chat is the
+         first thing the sidebar has done. */
+      if (!list.length) await refresh();
       const parent = await folder();
-      const name = slug(open.chat.title) + CHAT_EXT;
+      const name = freeName(slug(open.chat.title) + CHAT_EXT);
       result = await call('files.put', {
         files: [{ name, parentId: parent, app: 'yoph-ai', content }],
       });

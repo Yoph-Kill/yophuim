@@ -7,7 +7,7 @@ the account rather than in one machine's profile folder.
 ```
 npm install
 npm start          # open the window
-npm test           # 162 tests: the shared rules, the sync engine, the assistant, a full boot
+npm test           # 166 tests: the shared rules, the sync engine, the assistant, a full boot
 npm run bench      # boot budget
 npm run dist       # installers (needs Windows or macOS)
 ```

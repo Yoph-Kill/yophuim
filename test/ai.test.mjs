@@ -78,6 +78,14 @@ test('a model that only ever asks for pages is stopped, and told why', async () 
   assert.match(result.message, /kept asking for pages/i);
 });
 
+test('the default cap is four requests, the number the docs promise', async () => {
+  const { account, calls } = scripted([call('read_tab', { tab: '1' })]);
+  const ai = createAI({ account, tabs, userName: () => 'Ada' });
+  const result = await ai.ask('Loop forever');
+  assert.equal(result.ok, false);
+  assert.equal(calls.length, 4, 'no fifth request once the cap is reached');
+});
+
 test('a failure from the API is one sentence, and an empty answer is refused', async () => {
   const { account } = scripted([{ ok: false, status: 500, json: { error: { code: 500, message: 'The server is busy.' } } }]);
   const ai = createAI({ account, tabs, userName: () => 'Ada' });

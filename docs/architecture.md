@@ -96,7 +96,7 @@ The model has one tool, `read_tab`. The prompt lists the tabs by number and says
 that a page's text is read only when the assistant asks for it. When an answer
 comes back as a `functionCall`, `src/main/tabs.js` reads that tab with
 `executeJavaScript` (`document.body.innerText`, which leaves out markup and
-scripts, capped at 20k characters), and the result is sent back as a
+scripts, capped at 16k characters), and the result is sent back as a
 `functionResponse` for the model to answer from. The loop stops after four
 steps, so a model that only ever asks for pages cannot run away. Pages the
 browser draws itself are never read.
