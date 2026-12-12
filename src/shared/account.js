@@ -34,6 +34,13 @@ export function userFrom(reply) {
   };
 }
 
+/** The picture is a file in the account, written as `file:<id>`; older
+    accounts still hold a data or https URL directly. */
+export function avatarFileId(value) {
+  const match = String(value || '').match(/^file:(f_[a-z0-9]+)$/i);
+  return match ? match[1] : '';
+}
+
 /** The one place that turns an API failure into a sentence. */
 export function describe(json, fallback = 'Something went wrong. Try again.') {
   if (!json) return fallback;

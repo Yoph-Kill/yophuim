@@ -462,6 +462,7 @@ export async function start(electron, options = {}) {
         user: {
           name: currentUserName() || account.state().username || 'Yoph',
           avatarImage: account.state().user ? account.state().user.avatarImage : '',
+          avatarPicture: account.state().user ? account.state().user.avatarPicture : '',
           avatarEmoji: account.state().user ? account.state().user.avatarEmoji : '',
         },
         sync: syncLine(),
@@ -588,14 +589,14 @@ export async function start(electron, options = {}) {
       secretMode: secret.mode(),
     }),
     resolve: text => toUrl(text, { engine: settings.engine }),
-    /* AI mode on the new tab page: the question goes to the sidebar, where the
-       assistant can also read the tabs, and the person stays on the page. */
+    /* AI mode on the new tab page: the question opens the website's full AI
+       page in a new tab, not the sidebar, so the conversation gets the page. */
     openAi: question => {
       const text = String(question || '').trim();
       if (!text) return { ok: false, message: 'Ask something first.' };
-      setSidebar(true);
-      send(EVENT, { type: 'focus-ai', text, submit: true });
-      return { ok: true };
+      setSidebar(false);
+      const id = tabs.open('https://yoph-kill.github.io/yoph-tools/ai.html?ask=' + encodeURIComponent(text));
+      return { ok: true, id };
     },
     suggest: text => historyModel.suggest(historyList, bookmarksStore.items, text),
     zoom: direction => zoomBy(direction),

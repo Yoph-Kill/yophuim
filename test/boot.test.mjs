@@ -152,21 +152,21 @@ test('the AI sidebar refuses politely when signed out', async () => {
   assert.match(answer.message, /Sign in/);
 });
 
-test('AI mode asks in the sidebar rather than opening a page that drops the question', async () => {
+test('AI mode opens the full AI page in a new tab', async () => {
   const { ipcMain, chrome, result } = await boot();
   const tabsBefore = result.tabs.list().length;
 
   const opened = await ipcMain.invoke('yoph:action', { type: 'ai.open', text: 'What is on this page?' });
   assert.equal(opened.ok, true);
-  assert.equal(result.tabs.list().length, tabsBefore, 'no tab is opened for the question');
-
-  const event = chrome.webContents.sent.filter(message => message.channel === 'yoph:event').at(-1);
-  assert.equal(event.payload.type, 'focus-ai');
-  assert.equal(event.payload.text, 'What is on this page?');
-  assert.equal(event.payload.submit, true, 'the question is sent, not just placed in the box');
+  assert.equal(result.tabs.list().length, tabsBefore + 1, 'the question gets its own tab');
+  const active = result.tabs.list().find(tab => tab.id === result.tabs.state().activeId);
+  assert.equal(
+    active.url,
+    'https://yoph-kill.github.io/yoph-tools/ai.html?ask=What%20is%20on%20this%20page%3F',
+  );
 
   const state = chrome.webContents.sent.filter(message => message.channel === 'yoph:state').at(-1);
-  assert.equal(state.payload.layout.sidebar, true, 'the sidebar is open to show the answer');
+  assert.equal(state.payload.layout.sidebar, false, 'the sidebar stays out of the way');
 
   const empty = await ipcMain.invoke('yoph:action', { type: 'ai.open', text: '   ' });
   assert.equal(empty.ok, false);

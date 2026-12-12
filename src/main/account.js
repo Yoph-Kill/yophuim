@@ -2,7 +2,7 @@
    {"action": "..."} with Authorization: Bearer <session token>, and
    {"error":{"code":…,"message":…}} when it refuses. */
 
-import { describe, codeOf, userFrom } from '../shared/account.js';
+import { describe, codeOf, userFrom, avatarFileId } from '../shared/account.js';
 
 export const ENDPOINT = 'https://yoph.yoph-tools.workers.dev/';
 export const TIMEOUT_MS = 20000;
@@ -11,6 +11,7 @@ export function createAccount({ endpoint = ENDPOINT, fetchImpl = globalThis.fetc
   let base = endpoint;
   let session = store ? store.load() : null;
   const listeners = new Set();
+  const pictures = new Map();
 
   const notify = () => {
     for (const listener of listeners) listener(state());
@@ -63,6 +64,30 @@ export function createAccount({ endpoint = ENDPOINT, fetchImpl = globalThis.fetc
     return { ok: !failed, status: response.status, json };
   }
 
+  /** The site stores a profile picture as `file:<id>` in the account. The
+      menu needs pixels, not the reference, so read that one file and keep the
+      result by id: a new picture has a new id, so a stale face cannot last. */
+  async function pictureFor(user) {
+    const ref = String(user && user.avatarImage || '');
+    if (/^(?:data:image\/|https:)/i.test(ref)) return ref;
+    const id = avatarFileId(ref);
+    if (!id) return '';
+    if (pictures.has(id)) return pictures.get(id);
+    const result = await call('files.get', { ids: [id] });
+    const file = result.json && Array.isArray(result.json.files)
+      ? result.json.files.find(item => String(item.id) === id && item.content != null)
+      : null;
+    const picture = file && /^data:image\//i.test(String(file.content)) ? String(file.content) : '';
+    if (picture) pictures.set(id, picture);
+    return picture;
+  }
+
+  async function withPicture(user) {
+    if (!user) return user;
+    const avatarPicture = await pictureFor(user).catch(() => '');
+    return { ...user, avatarPicture };
+  }
+
   async function signIn(username, password) {
     const result = await call('auth.login', { username, password, device }, { token: '' });
     if (!result.ok) return { ok: false, message: describe(result.json, 'That sign-in did not work.') };
@@ -73,6 +98,7 @@ export function createAccount({ endpoint = ENDPOINT, fetchImpl = globalThis.fetc
     };
     if (!session.token) return { ok: false, message: 'The server did not return a session.' };
     if (store) store.save({ username: session.username, token: session.token });
+    session.user = await withPicture(session.user);
     notify();
     return { ok: true, user: session.user };
   }
@@ -86,6 +112,7 @@ export function createAccount({ endpoint = ENDPOINT, fetchImpl = globalThis.fetc
       user: userFrom(result.json),
     };
     if (store) store.save({ username: session.username, token: session.token });
+    session.user = await withPicture(session.user);
     notify();
     return { ok: true, user: session.user };
   }
@@ -95,7 +122,7 @@ export function createAccount({ endpoint = ENDPOINT, fetchImpl = globalThis.fetc
     if (!session || !session.token) return { ok: false, signedIn: false };
     const result = await call('auth.session');
     if (!result.ok) return { ok: false, signedIn: false, message: describe(result.json, 'Sign in again.') };
-    session.user = userFrom(result.json) || session.user;
+    session.user = await withPicture(userFrom(result.json) || session.user);
     notify();
     return { ok: true, signedIn: true, user: session.user };
   }

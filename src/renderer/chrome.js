@@ -305,8 +305,8 @@ function renderAvatar(account) {
   node.classList.toggle('off', !account.signedIn);
   node.title = account.signedIn ? `${name} · signed in` : 'Sign in to Yoph';
 
-  const picture = account.signedIn && /^https:|^data:image\//.test(String(user.avatarImage || ''))
-    ? String(user.avatarImage)
+  const picture = account.signedIn && /^https:|^data:image\//.test(String(user.avatarPicture || user.avatarImage || ''))
+    ? String(user.avatarPicture || user.avatarImage)
     : '';
   if (picture) {
     if (node.dataset.picture !== picture) {

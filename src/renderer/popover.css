@@ -25,6 +25,10 @@ html, body {
   overscroll-behavior: contain;
 }
 
+/* The account menu is a fixed set of rows. A few extra pixels at the foot
+   keep a scrollbar off it when the measured height lands a hair short. */
+.pop.account { padding-bottom: 12px; }
+
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: default; }
 svg { display: block; }
 

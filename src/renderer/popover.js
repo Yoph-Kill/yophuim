@@ -55,10 +55,12 @@ function row(root, { label, hint, accent, sub, id, picked, icon }) {
 
 /* --------------------------------------------------------------- account */
 function account(root) {
+  root.className = 'pop account';
   const user = data.user || {};
   const who = el('div', 'who');
   const face = el('div', 'avatar');
-  const picture = /^https:|^data:image\//.test(String(user.avatarImage || '')) ? String(user.avatarImage) : '';
+  const pictureRef = String(user.avatarPicture || user.avatarImage || '');
+  const picture = /^https:|^data:image\//.test(pictureRef) ? pictureRef : '';
   if (picture) {
     const img = el('img');
     img.src = picture;
@@ -337,6 +339,7 @@ function paint() {
      repaint — eight opens of the account menu, eight settings tabs. */
   const previous = $('pop');
   const root = previous.cloneNode(false);
+  root.className = 'pop';
   previous.replaceWith(root);
   if (window.yophTheme) window.yophTheme.apply(data.theme);
   const kind = data.kind;

@@ -1,10 +1,10 @@
 {
-  "version": "0.4.0",
+  "version": "0.4.1",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.4.0 zooms: Ctrl and the wheel, a pinch, Ctrl+= and Ctrl+- move the page in half levels, and a chip shows the percentage while it is not 100. A new tab no longer flashes white in dark mode. Check for updates stays in the menu and says what happened. Updates now come from the releases themselves, so this file is the fallback and the API address.",
+  "notes": "0.4.1 uses the profile picture already on your Yoph account in the toolbar and the account menu, gives that menu a little more room so it no longer shows a needless scrollbar, and opens AI mode questions on the full Yoph AI page in a new chat instead of the sidebar. This build also includes 0.4.0's zoom controls, dark new-tab fix and release-based updates.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.0/Yophuim-Setup-0.4.0.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.0/Yophuim-0.4.0-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.0/Yophuim-0.4.0-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.1/Yophuim-Setup-0.4.1.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.1/Yophuim-0.4.1-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.1/Yophuim-0.4.1-arm64.dmg"
   }
 }

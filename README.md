@@ -7,7 +7,7 @@ the account rather than in one machine's profile folder.
 ```
 npm install
 npm start          # open the window
-npm test           # 166 tests: the shared rules, the sync engine, the assistant, a full boot
+npm test           # 193 tests: the shared rules, the sync engine, the assistant, a full boot
 npm run bench      # boot budget
 npm run dist       # installers (needs Windows or macOS)
 ```
@@ -28,7 +28,7 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
   works. Chats are saved as `.yophchat` files in `/chats`, the folder the
   website's AI page uses, so a conversation started in one opens in the other.
 - A new tab page with a question box: AI mode turns the address bar into a
-  question for Yoph AI, which opens in the sidebar.
+  question for Yoph AI, which opens the full AI page in a new tab.
 - An updater that treats a published release as the update: the tag is the
   version, the attached installers are the downloads, the release body is the
   notes. `desktop/latest.json` still supplies the API address and answers when
