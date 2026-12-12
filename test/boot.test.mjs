@@ -152,24 +152,76 @@ test('the AI sidebar refuses politely when signed out', async () => {
   assert.match(answer.message, /Sign in/);
 });
 
-test('AI mode asks in the sidebar rather than opening a page that drops the question', async () => {
-  const { ipcMain, chrome, result } = await boot();
+test('AI mode opens the website\'s AI page with the question in the address', async () => {
+  const { ipcMain, result } = await boot();
   const tabsBefore = result.tabs.list().length;
 
   const opened = await ipcMain.invoke('yoph:action', { type: 'ai.open', text: 'What is on this page?' });
   assert.equal(opened.ok, true);
-  assert.equal(result.tabs.list().length, tabsBefore, 'no tab is opened for the question');
-
-  const event = chrome.webContents.sent.filter(message => message.channel === 'yoph:event').at(-1);
-  assert.equal(event.payload.type, 'focus-ai');
-  assert.equal(event.payload.text, 'What is on this page?');
-  assert.equal(event.payload.submit, true, 'the question is sent, not just placed in the box');
-
-  const state = chrome.webContents.sent.filter(message => message.channel === 'yoph:state').at(-1);
-  assert.equal(state.payload.layout.sidebar, true, 'the sidebar is open to show the answer');
+  assert.equal(opened.url, 'https://yoph-kill.github.io/yoph-tools/ai.html?ask=What%20is%20on%20this%20page%3F');
+  assert.equal(result.tabs.list().length, tabsBefore + 1, 'the question opens in its own tab');
+  assert.equal(result.tabs.list().at(-1).url, opened.url);
 
   const empty = await ipcMain.invoke('yoph:action', { type: 'ai.open', text: '   ' });
-  assert.equal(empty.ok, false);
+  assert.equal(empty.ok, false, 'an empty question opens nothing');
+  assert.equal(result.tabs.list().length, tabsBefore + 1);
+});
+
+test('F11 fills the window with the page, and Escape gives it back', async () => {
+  const { chrome, win, ipcMain } = await boot();
+  const press = name => {
+    const event = { prevented: false, preventDefault() { this.prevented = true; } };
+    chrome.webContents.emit('before-input-event', event, {
+      type: 'keyDown', key: name, control: false, meta: false, shift: false,
+    });
+    return event;
+  };
+
+  assert.equal(press('F11').prevented, true);
+  assert.equal(win.isFullScreen(), true);
+
+  /* One press undoes one thing: full screen first, the sidebar second. */
+  assert.equal(press('Escape').prevented, true);
+  assert.equal(win.isFullScreen(), false);
+
+  const toggled = await ipcMain.invoke('yoph:action', { type: 'window.fullscreen' });
+  assert.equal(toggled.fullScreen, true);
+  assert.equal(win.isFullScreen(), true);
+  const state = chrome.webContents.sent.filter(message => message.channel === 'yoph:state').at(-1);
+  assert.equal(state.payload.layout.fullScreen, true, 'the chrome is told, so its button can change');
+
+  const back = await ipcMain.invoke('yoph:action', { type: 'window.fullscreen' });
+  assert.equal(back.fullScreen, false);
+});
+
+test('an account picture kept as a file in the account is drawn from that file', async () => {
+  const dir = temp();
+  const user = {
+    id: 'u1',
+    username: 'ada',
+    displayName: 'Ada',
+    avatar: { color: '#dd7e6b', emoji: '🦊', image: '' },
+  };
+  const api = createFakeApi({ user });
+  const stored = await api.fetch('', {
+    method: 'POST',
+    body: JSON.stringify({
+      action: 'files.put',
+      files: [{ name: 'face.png', content: 'data:image/png;base64,AAAA', mime: 'image/png' }],
+    }),
+  });
+  const id = (await stored.json()).files[0].id;
+  user.avatar.image = 'file:' + id;
+
+  const store = createSecretStore({ file: path.join(dir, 'account.json'), safeStorage: null });
+  store.save({ username: 'ada', token: 'token-1' });
+
+  const { chrome } = await boot({ dir, fetch: api.fetch });
+  await wait(60);
+
+  assert.ok(api.calls.some(call => call.action === 'files.get'), 'the picture file was asked for');
+  const state = chrome.webContents.sent.filter(message => message.channel === 'yoph:state').at(-1);
+  assert.equal(state.payload.account.user.avatarImage, 'data:image/png;base64,AAAA');
 });
 
 test('settings set from the chrome reach the window layout', async () => {

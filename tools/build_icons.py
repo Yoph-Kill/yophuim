@@ -24,6 +24,7 @@ WANTED = {
     'external': 'open_in_new', 'shield': 'shield', 'download': 'download',
     'clock': 'schedule', 'group': 'group', 'notifications': 'notifications',
     'warning': 'warning', 'key': 'key', 'visibility': 'visibility', 'block': 'block',
+    'fullscreen': 'fullscreen', 'contract': 'fullscreen_exit',
 }
 
 OUT = pathlib.Path('src/renderer/icons.js')

@@ -113,9 +113,17 @@ function renderToolbar() {
   setIcon($('side-mark'), 'sparkle');
   setIcon($('win-min'), 'minus');
   setIcon($('win-max'), 'maximise');
+  const full = Boolean(state.layout && state.layout.fullScreen);
+  setIcon($('win-full'), full ? 'contract' : 'fullscreen');
+  $('win-full').title = full ? 'Leave full screen (F11)' : 'Full screen (F11)';
+  $('win-full').setAttribute('aria-label', $('win-full').title);
   setIcon($('win-close'), 'close');
 
-  $('star').classList.toggle('on', Boolean(state.bookmarked));
+  /* A yoph:// page is the browser itself, and toggleBookmark refuses it, so the
+     star is not offered there rather than shown and then refusing. */
+  const canBookmark = Boolean(tab && /^https?:/i.test(String(tab.url)));
+  $('star').hidden = !canBookmark;
+  $('star').classList.toggle('on', canBookmark && Boolean(state.bookmarked));
   $('ai-btn').classList.toggle('on', Boolean(state.layout.sidebar));
 
   const input = $('omnibox');
@@ -199,13 +207,16 @@ function renderBookmarks(items) {
     more.title = `${fit.overflow} more bookmark${fit.overflow === 1 ? '' : 's'}`;
     more.setAttribute('aria-label', more.title);
     more.innerHTML = iconSvg('expand', 14);
+    /* The menu hangs from the bar's right edge, under the button, the way the
+       overflow menu of any browser does, not from the last bookmark. */
     more.addEventListener('click', () => {
-      const box = more.getBoundingClientRect();
+      const bar = host.getBoundingClientRect();
+      const width = Math.min(320, Math.max(220, Math.round(bar.width - 16)));
       invoke('popover.open', {
         kind: 'bookmarks',
-        x: Math.round(Math.max(8, box.right - 280)),
-        y: Math.round(box.bottom + 6),
-        width: 280,
+        x: Math.round(Math.max(8, bar.right - width)),
+        y: Math.round(bar.bottom + 6),
+        width,
         items: extra.map(item => ({ id: item.id, title: item.title, url: item.url, favicon: item.favicon })),
       });
     });
@@ -431,6 +442,7 @@ $('chat-new').addEventListener('click', async () => {
 $('chat-pick').addEventListener('click', () => popoverAt('chats', $('chat-pick'), { width: 300 }));
 $('win-min').addEventListener('click', () => invoke('window.minimise'));
 $('win-max').addEventListener('click', () => invoke('window.maximise'));
+$('win-full').addEventListener('click', () => invoke('window.fullscreen'));
 $('win-close').addEventListener('click', () => invoke('window.close'));
 
 /* A second click on the button that opened a menu closes it again, so the
