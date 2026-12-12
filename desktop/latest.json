@@ -1,10 +1,10 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "The first release: a Chromium window with Chrome's shape, your Yoph account behind it, bookmarks and history in the account, and a sidebar that can see the tabs you have open.",
+  "notes": "0.2.0 gives the window real menus that hang over the page, bookmarks you can rename or remove, and a sidebar that talks to the same chats you see on the website. It also carries the Yophuim mark.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.1.0/Yophuim-Setup-0.1.0.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.1.0/Yophuim-0.1.0-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.1.0/Yophuim-0.1.0-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.0/Yophuim-Setup-0.2.0.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.0/Yophuim-0.2.0-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.0/Yophuim-0.2.0-arm64.dmg"
   }
 }
