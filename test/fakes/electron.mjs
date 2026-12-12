@@ -12,6 +12,7 @@ class FakeWebContents extends EventEmitter {
     this.url = '';
     this.destroyed = false;
     this.windowOpenHandler = null;
+    this.zoomLevel = 0;
     this.navigationHistory = {
       canGoBack: () => false,
       canGoForward: () => false,
@@ -47,6 +48,15 @@ class FakeWebContents extends EventEmitter {
     this.windowOpenHandler = handler;
   }
 
+  setZoomLevel(level) {
+    this.zoomLevel = Number(level) || 0;
+  }
+
+  getZoomLevel() {
+    return this.zoomLevel;
+  }
+
+
   send(channel, payload) {
     this.sent.push({ channel, payload });
   }
@@ -79,7 +89,12 @@ class FakeView {
     this.options = options;
     this.bounds = null;
     this.visible = true;
+    this.background = '';
     this.webContents = new FakeWebContents();
+  }
+
+  setBackgroundColor(colour) {
+    this.background = String(colour);
   }
 
   setBounds(rect) {
@@ -242,7 +257,12 @@ export function createFakeElectron({ userData = '/tmp/yophuim-test', version = '
     clipboard: { writeText() {} },
     Menu: { buildFromTemplate: items => ({ items, popup() {} }), setApplicationMenu() {} },
     session: { defaultSession: Object.assign(new EventEmitter(), { cookies: createCookieJar() }) },
-    nativeTheme: { shouldUseDarkColors: false },
+    nativeTheme: {
+      shouldUseDarkColors: false,
+      themeSource: 'system',
+      listeners: [],
+      on(name, handler) { if (name === 'updated') this.listeners.push(handler); },
+    },
   };
   electron.session.defaultSession.setPermissionRequestHandler = () => {};
 

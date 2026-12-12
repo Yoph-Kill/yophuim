@@ -115,6 +115,15 @@ function renderToolbar() {
   setIcon($('win-max'), 'maximise');
   setIcon($('win-close'), 'close');
 
+  /* The zoom chip only exists while the page is not at 100%: it is the way
+     back without knowing the shortcut. It is judged by the percentage on
+     screen, not by the level, so a level that rounds to 100% shows nothing. */
+  const zoom = Number(tab && tab.zoom) || 0;
+  const percent = Math.round(Math.pow(1.2, zoom) * 100);
+  const chip = $('zoom');
+  chip.hidden = percent === 100;
+  chip.textContent = percent === 100 ? '' : percent + '%';
+
   $('star').classList.toggle('on', Boolean(state.bookmarked));
   $('ai-btn').classList.toggle('on', Boolean(state.layout.sidebar));
 
@@ -423,6 +432,7 @@ $('star').addEventListener('click', async () => {
   if (!result.ok) showToast(result.message || 'Could not bookmark this page.');
 });
 $('ai-btn').addEventListener('click', () => invoke('sidebar.set', { open: !state.layout.sidebar }));
+$('zoom').addEventListener('click', () => invoke('zoom', { direction: 'reset' }));
 $('side-close').addEventListener('click', () => invoke('sidebar.set', { open: false }));
 $('chat-new').addEventListener('click', async () => {
   await invoke('chats.new');

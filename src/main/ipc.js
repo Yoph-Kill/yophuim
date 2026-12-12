@@ -110,6 +110,8 @@ export function registerActions({ electron, ipcMain, context }) {
         case 'popover.state':
           return actions.popoverState();
 
+        case 'zoom':
+          return actions.zoom(payload.direction || 'reset');
         case 'bookmark.toggle':
           return actions.toggleBookmark(payload.url, payload.title, payload.favicon);
         case 'bookmark.add':
