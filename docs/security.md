@@ -18,9 +18,12 @@ in the clear — the boot test asserts exactly that.
 
 - Every tab: `sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`,
   `webviewTag: false`, no preload.
-- The chrome and the four internal pages are the only renderers with a preload,
+- The chrome and the internal pages are the only renderers with a preload,
   and that preload exposes one function that can send a fixed set of actions.
 - `src/main/ipc.js` validates every action and refuses unknown ones by name.
+- The cookies page can read, remove and clear cookies in the default session.
+  It never receives a cookie it did not ask for by name, and removal refuses any
+  url that is not `http(s)://`.
 - Navigation from an internal page to anything but `file://` is cancelled.
 - `window.open` never makes a new window: it becomes a tab, or is refused.
 - Permissions are granted only to `file://`, the Yoph site and the Yoph API,

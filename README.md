@@ -7,7 +7,7 @@ the account rather than in one machine's profile folder.
 ```
 npm install
 npm start          # open the window
-npm test           # 88 tests: the shared rules, the sync engine, a full boot
+npm test           # 128 tests: the shared rules, the sync engine, a full boot
 npm run bench      # boot budget
 npm run dist       # installers (needs Windows or macOS)
 ```
@@ -27,6 +27,9 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
   see inside the pages, and it says so rather than guessing.
 - An updater that reads `desktop/latest.json` the same way the Yoph desktop app
   does, and offers the newer build in the account menu.
+- A cookies page that lists what the session holds by site, can show the values,
+  remove one, or clear them all — reachable from the account menu whether or not
+  you are signed in.
 
 ## Shortcuts
 
@@ -48,11 +51,11 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
 ```
 src/main/       the Electron process: window, tabs, account, sync, AI, updates
 src/preload/    the two bridges (chrome and internal pages), CommonJS
-src/renderer/   the chrome (index.html), the four internal pages, their CSS
+src/renderer/   the chrome (index.html), the internal pages, their CSS, icons.js
 src/shared/     everything with no Electron in it: urls, tabs, bookmarks,
                 history, merging, the AI prompt, versions, the status model
 test/           node --test; fakes for Electron and for the Yoph API
-tools/          status.mjs (the probe), boot-bench.mjs
+tools/          status.mjs (the probe), boot-bench.mjs, build_icons.py (icons.js)
 desktop/        latest.json, the update manifest the app reads
 docs/           architecture, security, updates, releasing
 ```
@@ -69,8 +72,8 @@ docs/           architecture, security, updates, releasing
 
 ## Limits, said plainly
 
-- No extensions, no profiles, no bookmarks manager window — the four internal
-  pages are the whole surface.
+- No extensions, no profiles, no downloads manager — the five internal pages
+  (new tab, history, bookmarks, settings, cookies) are the whole surface.
 - History is capped at 5,000 rows per account; bookmarks keep tombstones for 90
   days so a delete can travel between machines.
 - Installers are unsigned. Windows shows SmartScreen and macOS needs the
