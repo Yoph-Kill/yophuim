@@ -7,7 +7,7 @@ the account rather than in one machine's profile folder.
 ```
 npm install
 npm start          # open the window
-npm test           # 128 tests: the shared rules, the sync engine, a full boot
+npm test           # 162 tests: the shared rules, the sync engine, the assistant, a full boot
 npm run bench      # boot budget
 npm run dist       # installers (needs Windows or macOS)
 ```
@@ -23,13 +23,20 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
   `/data/yophuim/*.json` in the account — the folder the website already hides
   from the Files app — and merged with a copy on disk, so it works signed out.
 - A sidebar that asks Yoph AI about the tabs you have open. The assistant is
-  given each tab's title and address; it is told, in the prompt, that it cannot
-  see inside the pages, and it says so rather than guessing.
+  given each tab's title and address, and one tool: it can ask to read a page,
+  and the browser reads that tab's text and hands it back, so "summarise this"
+  works. Chats are saved as `.yophchat` files in `/chats`, the folder the
+  website's AI page uses, so a conversation started in one opens in the other.
+- A new tab page with a question box: AI mode turns the address bar into a
+  question for Yoph AI, which opens in the sidebar.
 - An updater that reads `desktop/latest.json` the same way the Yoph desktop app
   does, and offers the newer build in the account menu.
 - A cookies page that lists what the session holds by site, can show the values,
   remove one, or clear them all — reachable from the account menu whether or not
   you are signed in.
+- A bookmarks bar that keeps what fits and puts the rest behind one button, and
+  a Settings card that makes Yophuim the default browser for links from other
+  apps.
 
 ## Shortcuts
 

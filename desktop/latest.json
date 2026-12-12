@@ -1,10 +1,10 @@
 {
-  "version": "0.2.2",
+  "version": "0.3.0",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.2.2 tidies what the last build showed. A loading tab spins on its own ring, with no favicon turning inside it, and the new tab's magnifier is Yoph red instead of a hairline that vanished on white. Menus stay put while you use them: the account menu no longer hides behind the page it opened over, typing or pasting into a password field no longer shuts it, and one click on Settings opens one settings page rather than one per visit to the menu. Editing a bookmark works again, for the same reason. Create an account now opens the Yoph suite's sign-up page in a new tab, and Settings offers a way into history and no longer shows a sidebar switch that did nothing.",
+  "notes": "0.3.0 makes the browser ask before it guesses. The sidebar reads the page you are on when the question needs it, so \"summarise this\" works instead of \"I cannot see inside pages\". Conversations are saved where the website keeps them, as .yophchat files, so the same chat opens in both places, and each answer renders Markdown like the website's AI page. The new tab page drops the shortcut tiles for a question box behind an AI mode switch. Your avatar replaces the letter Y in the corner, the bookmarks bar puts what does not fit behind one button, tabs reach the top of the window, and Settings can make Yophuim your default browser.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.2/Yophuim-Setup-0.2.2.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.2/Yophuim-0.2.2-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.2.2/Yophuim-0.2.2-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.3.0/Yophuim-Setup-0.3.0.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.3.0/Yophuim-0.3.0-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.3.0/Yophuim-0.3.0-arm64.dmg"
   }
 }
