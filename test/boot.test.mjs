@@ -224,7 +224,7 @@ test('an update manifest can move the API address', async () => {
   assert.equal(state.ok, true);
 });
 
-test('the sidebar keeps a conversation as a chat in the account', async () => {
+test('the sidebar keeps a conversation as a .yophchat file the website reads', async () => {
   const dir = temp();
   const api = createFakeApi();
   const store = createSecretStore({ file: path.join(dir, 'account.json'), safeStorage: null });
@@ -240,7 +240,11 @@ test('the sidebar keeps a conversation as a chat in the account', async () => {
   const listed = await ipcMain.invoke('yoph:action', { type: 'chats.list' });
   assert.equal(listed.messages.map(message => message.who).join(','), 'me,ai');
   const first = listed.current;
-  assert.ok(api.files.some(file => file.path === '/data/chats' && file.type === 'folder'));
+  assert.ok(api.files.some(file => file.path === '/chats' && file.type === 'folder'),
+    'the website\'s own chats folder');
+  const saved = api.files.find(file => file.path.startsWith('/chats/') && file.type === 'file');
+  assert.match(saved.path, /\.yophchat$/);
+  assert.equal(JSON.parse(saved.content).messages.length, 2);
 
   await ipcMain.invoke('yoph:action', { type: 'chats.new' });
   assert.equal((await ipcMain.invoke('yoph:action', { type: 'chats.list' })).current, '');

@@ -1,42 +1,20 @@
-/* Yoph AI conversations, kept as real Yoph chats. A chat is a file in
-   /data/chats that the website shows in its Chats app, and the messages live in
-   the server's own table, so a conversation started here can be read on the
-   website and the other way round. */
+/* Yoph AI conversations, kept where the website keeps them: a .yophchat file
+   in /chats with {id, title, messages, contents}. The sidebar is the website's
+   AI page in a column, so a conversation started here opens there, with its
+   tool calls, and the other way round. Person-to-person chats in /data/chats
+   are a different app and are not listed here. */
 
-const DIR = '/data/chats';
-const APP = 'yoph-chats';
-const ACCENT = '#dd7e6b';
+import {
+  CHAT_DIR, CHAT_EXT, appendError, appendModel, appendTool, appendUser, chatFile,
+  chatRows, contentsFrom, isAiChatFile, newChat, parseChat, slug,
+} from '../shared/aichat.js';
 
 const text = value => String(value == null ? '' : value).trim();
 
-/** The first question names the chat, the way a new conversation is named. */
-export function chatName(question, limit = 60) {
-  const clean = text(question).replace(/\s+/g, ' ');
-  if (!clean) return 'New chat';
-  if (clean.length <= limit) return clean;
-  const cut = clean.slice(0, limit);
-  const space = cut.lastIndexOf(' ');
-  return (space > limit * 0.6 ? cut.slice(0, space) : cut).trim();
-}
-
-export function messageView(row) {
-  const kind = text(row && row.kind) || 'text';
-  const author = text(row && row.authorName);
-  return {
-    id: text(row && row.id),
-    at: Number(row && row.at) || 0,
-    kind,
-    author,
-    who: kind === 'ai' ? 'ai' : kind === 'system' ? 'system' : 'me',
-    text: text(row && row.text),
-  };
-}
-
-export function createChats({ account, ai, userName = () => '', now = () => Date.now() }) {
+export function createChats({ account, ai, userName = () => '', now = () => Date.now(), onEvent = () => {} }) {
   let folderId = '';
   let list = [];
-  let current = '';
-  let messages = [];
+  let open = null;
   let error = '';
   let busy = false;
 
@@ -47,29 +25,26 @@ export function createChats({ account, ai, userName = () => '', now = () => Date
     return text(failure && (failure.message || failure)) || fallback;
   };
 
-  /** /data/chats, made on the way if the account has never used chats. The
-      website reads the same folder, so a conversation started here shows up
-      there and the other way round. */
+  const sender = () => {
+    const user = account.state().user || {};
+    if (!user.id) return null;
+    return { id: user.id, username: user.username, displayName: user.displayName };
+  };
+
+  /** /chats, made on the way if the account has never used the AI page. */
   async function folder() {
     if (folderId) return folderId;
     const listing = await call('files.list', {});
     const files = (listing.json && listing.json.files) || [];
-    const at = path => files.find(file => file.type === 'folder' && file.path === path);
-    const found = at(DIR);
+    const found = files.find(file => file.type === 'folder' && file.path === CHAT_DIR);
     if (found) {
       folderId = found.id;
       return folderId;
     }
-    let data = at('/data');
-    if (!data) {
-      const made = await call('files.mkdir', { name: 'data', parentId: null });
-      data = made.json && made.json.file;
-      if (!data || !data.id) throw new Error(reason(made, 'The data folder could not be made.'));
-    }
-    const made = await call('files.mkdir', { name: 'chats', parentId: data.id });
-    const folderFile = made.json && made.json.file;
-    if (!folderFile || !folderFile.id) throw new Error(reason(made, 'The chats folder could not be made.'));
-    folderId = folderFile.id;
+    const made = await call('files.mkdir', { name: 'chats', parentId: null });
+    const madeFile = made.json && made.json.file;
+    if (!madeFile || !madeFile.id) throw new Error(reason(made, 'The chats folder could not be made.'));
+    folderId = madeFile.id;
     return folderId;
   }
 
@@ -78,75 +53,66 @@ export function createChats({ account, ai, userName = () => '', now = () => Date
       list = [];
       return { ok: false, message: 'Sign in to see your chats.' };
     }
-    const result = await call('chats.list', {});
+    const result = await call('files.list', {});
     if (!result.ok) {
       error = reason(result, 'Chats could not be loaded.');
       return { ok: false, message: error };
     }
     error = '';
-    list = ((result.json && result.json.chats) || []).map(chat => ({
-      fileId: text(chat.fileId),
-      name: text(chat.name) || 'Chat',
-      at: Number((chat.lastMessage && chat.lastMessage.at) || chat.updatedAt) || 0,
-      preview: text(chat.lastMessage && chat.lastMessage.text),
-    }));
+    list = ((result.json && result.json.files) || [])
+      .filter(isAiChatFile)
+      .map(file => ({
+        fileId: String(file.id),
+        name: text(String(file.name || '').replace(/\.(yophchat|json)$/i, '')) || 'Chat',
+        path: text(file.path),
+        at: Date.parse(file.updatedAt) || 0,
+        rev: Number(file.rev) || 0,
+      }))
+      .sort((a, b) => b.at - a.at);
     return { ok: true };
   }
 
-  async function open(fileId) {
+  async function openChat(fileId) {
     const id = text(fileId);
     if (!id) return { ok: false, message: 'That chat is gone.' };
-    const result = await call('chats.messages', { fileId: id, after: 0, limit: 100 });
-    if (!result.ok) return { ok: false, message: reason(result, 'That chat could not be opened.') };
-    current = id;
-    messages = ((result.json && result.json.messages) || []).map(messageView);
-    ai.reset();
+    const result = await call('files.get', { ids: [id] });
+    const file = result.json && Array.isArray(result.json.files)
+      ? result.json.files.find(item => String(item.id) === id && item.content != null)
+      : null;
+    if (!result.ok || !file) return { ok: false, message: reason(result, 'That chat could not be opened.') };
+    open = { fileId: id, chat: parseChat(file.content, id) };
+    return { ok: true, chat: state().current };
+  }
+
+  function start() {
+    open = null;
     return { ok: true };
   }
 
-  async function create(name) {
-    const person = account.state().user || {};
-    const parent = await folder();
-    const id = 'g_' + now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const label = chatName(name);
-    const body = {
-      app: APP,
-      version: 2,
-      id,
-      name: label,
-      icon: { color: ACCENT, emoji: '✦', image: '' },
-      adminId: text(person.id),
-      adminName: text(person.displayName || person.username) || 'Yoph AI',
-      createdAt: now(),
-      updatedAt: now(),
-      messages: [],
-    };
-    const result = await call('files.put', {
-      files: [{ name: id + '.json', parentId: parent, app: APP, content: JSON.stringify(body, null, 2) }],
-    });
-    const file = result.json && Array.isArray(result.json.files) ? result.json.files[0] : null;
-    if (!file || !file.id || file.error) {
-      return { ok: false, message: text(file && file.error) || reason(result, 'That chat could not be saved.') };
+  async function save() {
+    if (!open) return { ok: false };
+    const content = JSON.stringify(chatFile(open.chat), null, 2);
+    let result;
+    if (open.fileId) {
+      result = await call('files.put', { files: [{ id: open.fileId, content }] });
+    } else {
+      const parent = await folder();
+      const name = slug(open.chat.title) + CHAT_EXT;
+      result = await call('files.put', {
+        files: [{ name, parentId: parent, app: 'yoph-ai', content }],
+      });
     }
-    current = String(file.id);
-    messages = [];
-    ai.reset();
-    await refresh();
-    return { ok: true, fileId: current };
+    const row = result.json && Array.isArray(result.json.files) ? result.json.files[0] : null;
+    if (!row || !row.id || row.error) {
+      return { ok: false, message: text(row && row.error) || reason(result, 'That chat could not be saved.') };
+    }
+    open.fileId = String(row.id);
+    open.chat.id = open.chat.id || String(row.id);
+    return { ok: true };
   }
 
-  async function post(action, body) {
-    const result = await call(action, body);
-    if (!result.ok) return { ok: false, message: reason(result, 'That message did not send.') };
-    const row = result.json && result.json.message;
-    if (row) messages = messages.concat(messageView(row));
-    return { ok: true, message: row ? messageView(row) : null };
-  }
-
-  const send = body => post('chats.send', body);
-  const postAi = body => post('chats.ai', body);
-
-  /** One turn: make sure there is a chat, keep the question, then the answer. */
+  /** One turn: keep the question, run the assistant (with its tool calls),
+      keep the answer, then write the whole file back. */
   async function ask(question) {
     const asked = text(question);
     if (!asked) return { ok: false, message: 'Ask something first.' };
@@ -154,64 +120,61 @@ export function createChats({ account, ai, userName = () => '', now = () => Date
     if (!account.state().signedIn) return { ok: false, message: 'Sign in to ask Yoph AI.' };
     busy = true;
     try {
-      if (!current) {
-        const made = await create(asked);
-        if (!made.ok) return made;
+      if (!open) open = { fileId: '', chat: newChat({ at: now() }) };
+      const chat = open.chat;
+      appendUser(chat, asked, sender());
+      onEvent();
+
+      const answer = await ai.ask(asked, {
+        contents: contentsFrom(chat).slice(0, -1),
+        onTool: event => {
+          appendTool(chat, event.name, event.args, event.result);
+          onEvent();
+        },
+      });
+      if (!answer.ok) {
+        appendError(chat, answer.message);
+        await save();
+        return { ok: false, message: answer.message };
       }
-      const sent = await send({
-        fileId: current,
-        text: asked,
-        clientId: 'uim-' + now() + '-' + Math.random().toString(36).slice(2, 8),
-      });
-      if (!sent.ok) return sent;
-      const answer = await ai.ask(asked);
-      if (!answer.ok) return { ok: false, message: answer.message, asked: sent.message };
-      const posted = await postAi({
-        fileId: current,
-        text: answer.text,
-        clientId: 'uim-ai-' + now() + '-' + Math.random().toString(36).slice(2, 8),
-      });
+      appendModel(chat, answer.text);
+      const saved = await save();
       refresh().catch(() => {});
-      return {
-        ok: true,
-        asked: sent.message,
-        message: posted.ok ? posted.message : null,
-        text: answer.text,
-      };
+      return { ok: true, text: answer.text, ...(saved.ok ? {} : { message: saved.message }) };
     } catch (failure) {
-      return { ok: false, message: text(failure && failure.message) || 'That did not work.' };
+      const message = text(failure && failure.message) || 'That did not work.';
+      if (open) appendError(open.chat, message);
+      return { ok: false, message };
     } finally {
       busy = false;
+      onEvent();
     }
+  }
+
+  function state() {
+    return {
+      chats: list,
+      current: open ? open.fileId : '',
+      title: open ? open.chat.title : '',
+      messages: open ? chatRows(open.chat) : [],
+      error,
+      busy,
+      userName: userName(),
+    };
   }
 
   return {
     refresh,
-    open,
-    create,
+    open: openChat,
+    start,
     ask,
-    start() {
-      current = '';
-      messages = [];
-      ai.reset();
-      return { ok: true };
-    },
+    state,
     reset() {
-      current = '';
-      messages = [];
+      open = null;
       list = [];
-      ai.reset();
     },
-    state: () => ({
-      chats: list,
-      current,
-      messages: messages.slice(),
-      error,
-      busy,
-      userName: userName(),
-    }),
     get current() {
-      return current;
+      return open ? open.fileId : '';
     },
   };
 }

@@ -1,18 +1,37 @@
 /* What the sidebar sends to the assistant and how it reads the answer back.
-   The assistant cannot see a page: it sees the tab list. The prompt says so,
-   in those words, so it does not pretend to have read a page. */
+   The assistant sees the tab list, and can ask for the text of one tab with a
+   tool call: the browser reads it from the page itself and hands it over. */
 
 export const MODEL = 'gemini-3.5-flash-lite';
+
+export const READ_LIMIT = 16000;
 
 export const SYSTEM = [
   'You are Yoph AI, the assistant built into Yophuim, a browser for Windows and macOS.',
   'The person is reading a web page and has a sidebar open next to it.',
-  'You are given the list of their open tabs. You cannot see what is inside those pages:',
-  'you only know each title and address. Say so plainly if a question needs the page contents,',
-  'and offer what you can do with the title and address, or suggest copying the text in.',
-  'Answer in the language the person writes in. Be brief: two or three short paragraphs at most.',
+  'You are given the list of their open tabs, in strip order, numbered from 1.',
+  'You cannot see a page until you ask for it: call read_tab with the tab number (or part of its',
+  "title or address) and you are given that page's visible text, with the markup and scripts removed.",
+  'Use read_tab when the question is about what a page says. Do not guess at a page you have not read.',
+  'Answer in the language the person writes in. Be brief: two or three short paragraphs at most,',
+  'and use a short Markdown list when you are naming several things.',
   'Never invent a page, a link, a price or a fact you were not given.',
 ].join(' ');
+
+export const TAB_TOOL = {
+  name: 'read_tab',
+  description: 'Read the visible text of one open tab. Returns the page text with HTML and scripts removed.',
+  parameters: {
+    type: 'object',
+    properties: {
+      tab: {
+        type: 'string',
+        description: 'The tab number from the list (1 is the first tab), or part of its title or address.',
+      },
+    },
+    required: ['tab'],
+  },
+};
 
 export function tabDigest(tabs, { limit = 25, maxTitle = 90 } = {}) {
   const rows = (tabs || []).slice(0, limit);
@@ -36,25 +55,30 @@ export function systemPrompt(tabs, { userName = '', now = new Date().toISOString
 }
 
 /**
- * @param {{question: string, tabs: object[], history?: object[], userName?: string, model?: string, now?: string}} input
+ * @param {{question?: string, tabs: object[], history?: object[], contents?: object[], userName?: string, model?: string, now?: string}} input
  * @returns {{model: string, body: object}}
  */
 export function buildRequest(input) {
   const question = String(input.question || '').trim();
-  if (!question) throw new Error('Ask something first.');
-  const history = Array.isArray(input.history) ? input.history.slice(-8) : [];
-  const contents = history
-    .filter(turn => turn && turn.text)
-    .map(turn => ({
-      role: turn.role === 'model' ? 'model' : 'user',
-      parts: [{ text: String(turn.text).slice(0, 4000) }],
-    }));
-  contents.push({ role: 'user', parts: [{ text: question.slice(0, 4000) }] });
+  const history = Array.isArray(input.contents) ? input.contents.slice(-12)
+    : Array.isArray(input.history)
+      ? input.history.slice(-8)
+        .filter(turn => turn && turn.text)
+        .map(turn => ({
+          role: turn.role === 'model' ? 'model' : 'user',
+          parts: [{ text: String(turn.text).slice(0, 4000) }],
+        }))
+      : [];
+  const contents = history.slice();
+  if (question) contents.push({ role: 'user', parts: [{ text: question.slice(0, 4000) }] });
+  if (contents.length === 0) throw new Error('Ask something first.');
   return {
     model: input.model || MODEL,
     body: {
       systemInstruction: { parts: [{ text: systemPrompt(input.tabs, input) }] },
       contents,
+      tools: [{ functionDeclarations: [TAB_TOOL] }],
+      toolConfig: { functionCallingConfig: { mode: 'AUTO' } },
       generationConfig: {
         temperature: 0.4,
         maxOutputTokens: 1024,
@@ -64,12 +88,74 @@ export function buildRequest(input) {
   };
 }
 
-/** Gemini answers with candidates[].content.parts[].text. */
-export function readAnswer(json) {
+/** Gemini answers with candidates[].content.parts[]; text and calls can mix. */
+export function readParts(json) {
   const parts = json && json.candidates && json.candidates[0]
     && json.candidates[0].content && json.candidates[0].content.parts;
-  if (!Array.isArray(parts)) return '';
-  return parts.map(part => String(part && part.text || '')).join('').trim();
+  return Array.isArray(parts) ? parts : [];
+}
+
+export function readAnswer(json) {
+  return readParts(json)
+    .map(part => String((part && part.text) || ''))
+    .join('')
+    .trim();
+}
+
+/** The function calls in one answer, in the order the model asked for them. */
+export function readCalls(json) {
+  return readParts(json)
+    .filter(part => part && part.functionCall && part.functionCall.name)
+    .map(part => ({
+      name: String(part.functionCall.name),
+      args: part.functionCall.args && typeof part.functionCall.args === 'object' ? part.functionCall.args : {},
+    }));
+}
+
+/**
+ * The turns to add before asking again: the model's own call, then one
+ * functionResponse per result. Gemini wants the call echoed back verbatim.
+ */
+export function toolTurns(json, results) {
+  const parts = readParts(json).filter(part => part && (part.text || part.functionCall));
+  const turns = [];
+  if (parts.length) turns.push({ role: 'model', parts });
+  turns.push({
+    role: 'user',
+    parts: (results || []).map(result => ({
+      functionResponse: {
+        name: String(result.name || ''),
+        response: { result: String(result.result == null ? '' : result.result) },
+      },
+    })),
+  });
+  return turns;
+}
+
+/** "2", "docs", "example.com/docs" -> the tab the person means, or null. */
+export function resolveTab(tabs, key) {
+  const list = tabs || [];
+  const wanted = String(key == null ? '' : key).trim();
+  if (!wanted || list.length === 0) return null;
+  if (/^\d+$/.test(wanted)) {
+    const index = Number(wanted) - 1;
+    return list[index] || null;
+  }
+  const lower = wanted.toLowerCase();
+  return list.find(tab => String(tab.title || '').toLowerCase().includes(lower))
+    || list.find(tab => String(tab.url || '').toLowerCase().includes(lower))
+    || null;
+}
+
+/** Page text as a person would read it: no runs of blank lines, no runaway size. */
+export function cleanText(raw, limit = READ_LIMIT) {
+  const value = String(raw == null ? '' : raw)
+    .replace(/\r\n?/g, '\n')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (value.length <= limit) return value;
+  return value.slice(0, limit).replace(/\s+\S*$/, '') + '…';
 }
 
 /** The API wraps failures as {error:{code,message}}; Gemini's own shape is the same. */

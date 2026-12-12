@@ -107,6 +107,7 @@ export function byNumber(tabs, number) {
 /** What to hand the AI sidebar: the tab list without the internal noise. */
 export function describe(tabs, activeId) {
   return tabs.map(tab => ({
+    id: tab.id,
     title: tab.title || tab.url,
     url: tab.url,
     active: tab.id === activeId,

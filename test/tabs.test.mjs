@@ -54,10 +54,10 @@ test('update never changes the id', () => {
   assert.equal(tabs[0].title, 'New');
 });
 
-test('describe is what the sidebar is given', () => {
+test('describe is what the sidebar is given, with the id the tool reads by', () => {
   const tabs = [tab('a'), tab('b')];
   assert.deepEqual(describe(tabs, 'b'), [
-    { title: 'a', url: 'https://a.test', active: false },
-    { title: 'b', url: 'https://b.test', active: true },
+    { id: 'a', title: 'a', url: 'https://a.test', active: false },
+    { id: 'b', title: 'b', url: 'https://b.test', active: true },
   ]);
 });

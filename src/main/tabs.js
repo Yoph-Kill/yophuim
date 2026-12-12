@@ -4,6 +4,7 @@
 
 import { PAGES, fileUrl } from './paths.js';
 import { internalName, isInternal, siteName } from '../shared/url.js';
+import { cleanText } from '../shared/aicontext.js';
 import * as model from '../shared/tabs.js';
 
 export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty }) {
@@ -225,6 +226,30 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     } catch { /* the page has gone away */ }
   }
 
+  /* The text of a page, for the assistant. innerText is what a person sees:
+     it leaves out markup, <script> and <style> bodies, and it does not run
+     anything. Our own pages are skipped - they are the browser, not a site. */
+  const EXTRACT_TEXT = '(() => { try { return document.body ? document.body.innerText : ""; } catch (_) { return ""; } })()';
+
+  async function readText(id) {
+    const tab = tabFor(id || activeId);
+    const view = views.get(id || activeId);
+    if (!tab || !view) return { ok: false, message: 'That tab is gone.' };
+    const url = String(view.webContents.getURL() || tab.url || '');
+    if (!/^https?:/i.test(url)) {
+      return { ok: false, message: 'That tab is one of the browser\'s own pages, so it has no page text.' };
+    }
+    let raw = '';
+    try {
+      raw = await view.webContents.executeJavaScript(EXTRACT_TEXT, true);
+    } catch {
+      return { ok: false, message: 'That page did not let the browser read it.' };
+    }
+    const body = cleanText(raw);
+    if (!body) return { ok: false, message: 'That page has no readable text.' };
+    return { ok: true, url, title: tab.title || '', text: body };
+  }
+
   function setBounds(rect) {
     const changed = !bounds || rect.width !== bounds.width || rect.height !== bounds.height;
     bounds = rect;
@@ -272,6 +297,7 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     },
     find: id => views.get(id) || null,
     describe: () => model.describe(tabs, activeId),
+    readText,
     /** The chrome tells us the strip width so a dropped tab lands where it looks. */
     fileUrlFor: name => fileUrl(PAGES[name] || PAGES.newtab),
   };
