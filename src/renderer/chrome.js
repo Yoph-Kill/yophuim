@@ -115,12 +115,14 @@ function renderToolbar() {
   setIcon($('win-max'), 'maximise');
   setIcon($('win-close'), 'close');
 
-  /* The zoom chip only exists while the page is zoomed: it is the way back to
-     100% without knowing the shortcut. */
+  /* The zoom chip only exists while the page is not at 100%: it is the way
+     back without knowing the shortcut. It is judged by the percentage on
+     screen, not by the level, so a level that rounds to 100% shows nothing. */
   const zoom = Number(tab && tab.zoom) || 0;
+  const percent = Math.round(Math.pow(1.2, zoom) * 100);
   const chip = $('zoom');
-  chip.hidden = !zoom;
-  if (zoom) chip.textContent = Math.round(Math.pow(1.2, zoom) * 100) + '%';
+  chip.hidden = percent === 100;
+  chip.textContent = percent === 100 ? '' : percent + '%';
 
   $('star').classList.toggle('on', Boolean(state.bookmarked));
   $('ai-btn').classList.toggle('on', Boolean(state.layout.sidebar));

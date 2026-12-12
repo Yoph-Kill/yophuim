@@ -285,6 +285,9 @@ body:not(.has-bookmarks) .toolbar { border-bottom: 1px solid var(--line); }
 }
 .zoom:hover { background: var(--line); }
 .zoom[hidden] { display: none; }
+/* An empty chip is not a chip: even if something unhides it, it draws
+   nothing until it has a percentage to show. */
+.zoom:empty { display: none; }
 
 .avatar.has-update { position: relative; }
 .avatar.has-update::after {

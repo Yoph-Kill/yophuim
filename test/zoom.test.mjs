@@ -110,3 +110,16 @@ test('each tab keeps its own zoom', async () => {
   assert.equal(result.tabs.list().find(tab => tab.id === second).zoom, 0);
   assert.equal(result.tabs.list()[0].zoom, 0.5, 'the first tab still has its own level');
 });
+
+test('nothing offers a way back to 100% when the page is already there', () => {
+  const html = fs.readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8');
+  const chip = html.match(/<button[^>]*id="zoom"[^>]*>/);
+  assert.ok(chip, 'the toolbar has the chip');
+  assert.match(chip[0], /\bhidden\b/, 'and it starts hidden');
+
+  const css = fs.readFileSync(new URL('../src/renderer/chrome.css', import.meta.url), 'utf8');
+  assert.match(css, /\.zoom\[hidden\]\s*\{\s*display:\s*none/, 'the attribute beats the chip styling');
+  assert.match(css, /\.zoom:empty\s*\{\s*display:\s*none/, 'and a chip with no percentage draws nothing');
+
+  assert.equal(zoomPercent(0), 100, 'a fresh tab is at 100%, so its chip stays away');
+});
