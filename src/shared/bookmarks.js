@@ -251,3 +251,4 @@ export function sanitize(value, { now = Date.now() } = {}) {
     items: items.map(item => (liveFolders.has(item.folder) ? item : { ...item, folder: ROOT })),
   };
 }
+

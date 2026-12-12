@@ -100,42 +100,60 @@ function paintLogo(node) {
 }
 
 /* ------------------------------------------------------------------ new tab */
+/* AI mode turns the search bar into a question box for the website's AI page:
+   the left glyph becomes the assistant's sparkle, the right button becomes the
+   way out, and Enter opens Yoph AI with the question already sent. The mode is
+   remembered, so a new tab keeps the one you were in. */
+const AI_MODE_KEY = 'yophuim.aimode';
+
 function newtab(root) {
   root.innerHTML = `
     <div class="wrap">
       <div class="mark" id="mark"></div>
       <form class="search" id="search">
-        ${iconSvg('search', 16)}
+        <button type="button" class="search-icon" id="search-icon" tabindex="-1" aria-hidden="true"></button>
         <input id="q" placeholder="Search or type a web address" spellcheck="false" autocomplete="off" aria-label="Search or type a web address">
+        <button type="button" class="mode" id="mode" aria-pressed="false">AI mode</button>
       </form>
-      <div class="tiles" id="tiles"></div>
     </div>`;
 
   paintLogo(root.querySelector('#mark'));
 
   const input = root.querySelector('#q');
+  const icon = root.querySelector('#search-icon');
+  const mode = root.querySelector('#mode');
+  let ai = false;
+  try { ai = localStorage.getItem(AI_MODE_KEY) === '1'; } catch { ai = false; }
+
+  function paintMode() {
+    icon.innerHTML = iconSvg(ai ? 'sparkle' : 'search', 16);
+    icon.title = ai ? 'Yoph AI' : 'Search';
+    mode.classList.toggle('on', ai);
+    mode.setAttribute('aria-pressed', String(ai));
+    mode.title = ai ? 'Exit AI mode' : 'Ask Yoph AI instead of searching';
+    mode.innerHTML = ai ? iconSvg('close', 14) : 'AI mode';
+    input.placeholder = ai ? 'Ask Yoph AI' : 'Search or type a web address';
+    document.body.classList.toggle('ai-mode', ai);
+  }
+  paintMode();
+
+  mode.addEventListener('click', () => {
+    ai = !ai;
+    try { localStorage.setItem(AI_MODE_KEY, ai ? '1' : '0'); } catch { /* private window */ }
+    paintMode();
+    input.focus();
+  });
+
+  icon.addEventListener('click', () => root.querySelector('#search').requestSubmit());
+
   root.querySelector('#search').addEventListener('submit', event => {
     event.preventDefault();
-    if (input.value.trim()) open(input.value);
+    const question = input.value.trim();
+    if (!question) return;
+    if (ai) invoke('ai.open', { text: question });
+    else open(question);
   });
   setTimeout(() => input.focus(), 30);
-
-  invoke('page.data').then(data => {
-    if (!data || !data.ok) return;
-    const tiles = root.querySelector('#tiles');
-    tiles.textContent = '';
-    for (const site of data.topSites || []) {
-      const tile = link(site.url, 'tile');
-      tile.title = site.url;
-      tile.append(el('span', 'letter', (site.host || '?').slice(0, 1).toUpperCase()), el('span', null, site.host));
-      tiles.append(tile);
-    }
-    if (!data.topSites || data.topSites.length === 0) {
-      const hint = el('div', 'empty', 'Pages you visit will collect here.');
-      hint.style.gridColumn = '1 / -1';
-      tiles.append(hint);
-    }
-  });
 }
 
 /* ----------------------------------------------------------------- settings */
@@ -177,6 +195,12 @@ function settings(root) {
         <div class="row">
           <div class="label"><b>Reopen the tabs from last time</b><span>Start where you left off.</span></div>
           <button type="button" class="switch" role="switch" aria-checked="false" id="restoreSession" aria-label="Reopen the tabs from last time"></button>
+        </div>
+      </section>
+      <section class="card"><h2>Browser</h2>
+        <div class="row">
+          <div class="label"><b>Make Yophuim your default browser</b><span id="default-note">Links you click elsewhere open here.</span></div>
+          <button class="btn" id="default">Set as default</button>
         </div>
       </section>
       <section class="card"><h2>Data</h2>
@@ -244,6 +268,26 @@ function settings(root) {
   });
 
   root.querySelector('#cookies').addEventListener('click', () => invoke('tab.new', { url: 'yoph://cookies' }));
+
+  const defaultButton = root.querySelector('#default');
+  const defaultNote = root.querySelector('#default-note');
+  const paintDefault = state => {
+    const on = Boolean(state && state.isDefault);
+    defaultButton.textContent = on ? 'Default browser' : 'Set as default';
+    defaultButton.disabled = on;
+    if (on) defaultNote.textContent = 'Yophuim opens links from other apps.';
+  };
+  invoke('default.state').then(paintDefault);
+  defaultButton.addEventListener('click', async () => {
+    const result = await invoke('default.set');
+    paintDefault(result);
+    if (result && !result.isDefault) {
+      /* Windows and macOS keep the last word: say where the switch is. */
+      defaultNote.textContent = result.openedSettings
+        ? 'Confirm Yophuim in the settings window that just opened.'
+        : 'Set Yophuim as the default in your system settings.';
+    }
+  });
 
   const updateButton = root.querySelector('#update');
   const updateNote = root.querySelector('#update-note');

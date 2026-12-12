@@ -46,7 +46,18 @@ function row(root, { label, hint, accent, sub, id, picked, icon }) {
 function account(root) {
   const user = data.user || {};
   const who = el('div', 'who');
-  who.append(el('div', 'avatar', String(user.name || 'Y').slice(0, 1).toUpperCase()));
+  const face = el('div', 'avatar');
+  const picture = /^https:|^data:image\//.test(String(user.avatarImage || '')) ? String(user.avatarImage) : '';
+  if (picture) {
+    const img = el('img');
+    img.src = picture;
+    img.alt = '';
+    face.append(img);
+  } else {
+    const emoji = String(user.avatarEmoji || '').trim();
+    face.textContent = emoji && emoji !== '?' ? emoji : String(user.name || '?').slice(0, 1).toUpperCase();
+  }
+  who.append(face);
   const text = el('div');
   text.append(el('b', null, user.name || 'Signed in'), el('span', null, data.sync || 'Signed in'));
   who.append(text);
@@ -89,7 +100,13 @@ function account(root) {
       return;
     }
     if (id === 'signout') { await invoke('account.signout'); close(); return; }
-    if (id === 'about') { await invoke('shell.openExternal', { url: 'https://github.com/Yoph-Kill/yophuim' }); close(); return; }
+    if (id === 'about') {
+      /* The status page, with the browser's own changes already chosen: this
+         menu is about Yophuim, so the list opens on the app. */
+      await invoke('shell.openExternal', { url: 'https://yoph-kill.github.io/yoph-tools/status.html?area=app' });
+      close();
+      return;
+    }
     if (id === 'update') {
       const update = data.update || {};
       if (update.available) {
@@ -219,6 +236,25 @@ function chats(root) {
   });
 }
 
+/* ------------------------------------------------------------- bookmarks */
+function bookmarks(root) {
+  const items = Array.isArray(data.items) ? data.items : [];
+  root.append(el('p', 'note', 'More bookmarks'));
+  for (const item of items) {
+    const button = el('button', 'row');
+    button.type = 'button';
+    button.title = item.url;
+    const label = el('span', 'label', item.title || item.url);
+    button.append(label);
+    button.addEventListener('mousedown', event => {
+      event.preventDefault();
+      invoke('nav.go', { text: item.url });
+      close();
+    });
+    root.append(button);
+  }
+}
+
 /* --------------------------------------------------------------- bookmark */
 function bookmark(root) {
   const item = data.item || {};
@@ -277,6 +313,7 @@ function paint() {
   else if (kind === 'suggest') suggest(root);
   else if (kind === 'chats') chats(root);
   else if (kind === 'bookmark') bookmark(root);
+  else if (kind === 'bookmarks') bookmarks(root);
   measure();
 }
 

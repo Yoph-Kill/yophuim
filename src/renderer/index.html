@@ -11,6 +11,7 @@
 <body>
 
 <header class="strip" id="strip">
+  <div class="fill" aria-hidden="true"></div>
   <div class="tabs" id="tabs" role="tablist" aria-label="Tabs"></div>
   <button class="icon plus" id="newtab" title="New tab (Ctrl+T)" aria-label="New tab"></button>
   <div class="grip"></div>
@@ -34,7 +35,7 @@
   </form>
 
   <button class="icon ai" id="ai-btn" title="Yoph AI (Ctrl+Shift+A)" aria-label="Yoph AI"></button>
-  <button class="avatar" id="avatar" title="Your account" aria-label="Your account">Y</button>
+  <button class="avatar" id="avatar" title="Your account" aria-label="Your account">?</button>
 
   <div class="suggest" id="suggest" hidden></div>
 </div>
@@ -51,7 +52,7 @@
   </header>
   <div class="side-body" id="side-body">
     <div class="side-empty" id="side-empty">
-      <p>Yoph AI sees each tab's title and address, not what is on the page.</p>
+      <p>Yoph AI can read the tabs you have open and tell you what is on them.</p>
       <div class="quick" id="quick">
         <button type="button" data-q="Which of these tabs should I read first, and why?">What should I read first?</button>
         <button type="button" data-q="Group these tabs by topic and name each group.">Group my tabs</button>
@@ -67,6 +68,8 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="icons.js"></script>
+<script src="fit.js"></script>
+<script src="markdown.js"></script>
 <script src="chrome.js"></script>
 </body>
 </html>

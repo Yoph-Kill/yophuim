@@ -1,7 +1,7 @@
 {
   "name": "yophuim",
   "productName": "Yophuim",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "A browser for Windows and macOS. Chromium under the glass, your Yoph account behind it.",
   "license": "UNLICENSED",
   "private": true,
@@ -66,6 +66,15 @@
         }
       ],
       "artifactName": "Yophuim-${version}-${arch}.${ext}"
-    }
+    },
+    "protocols": [
+      {
+        "name": "Web browser",
+        "schemes": [
+          "http",
+          "https"
+        ]
+      }
+    ]
   }
 }

@@ -21,12 +21,16 @@ export function passwordProblem(value) {
 export function userFrom(reply) {
   const user = reply && reply.user ? reply.user : null;
   if (!user) return null;
+  /* The API nests the picture as avatar{color,emoji,image}; older replies put
+     the same three fields at the top level. Read both. */
+  const avatar = user.avatar && typeof user.avatar === 'object' ? user.avatar : {};
   return {
     id: String(user.id || ''),
     username: String(user.username || ''),
     displayName: String(user.displayName || user.display_name || user.username || ''),
-    avatarEmoji: String(user.avatarEmoji || user.avatar_emoji || ''),
-    avatarColor: String(user.avatarColor || user.avatar_color || ''),
+    avatarEmoji: String(user.avatarEmoji || user.avatar_emoji || avatar.emoji || ''),
+    avatarColor: String(user.avatarColor || user.avatar_color || avatar.color || ''),
+    avatarImage: String(user.avatarImage || user.avatar_image || avatar.image || ''),
   };
 }
 
@@ -50,8 +54,15 @@ export function isExpired(json) {
   return code === 401 || code === 403;
 }
 
-/** "ada@example" -> "A", for the avatar fallback. */
+/** "ada@example" -> "A", for the avatar fallback; a signed-out chip asks. */
 export function initial(user) {
   const source = String(user && (user.displayName || user.username) || '').trim();
-  return source ? source[0].toUpperCase() : 'Y';
+  return source ? source[0].toUpperCase() : '?';
+}
+
+/** The letter or emoji to draw when there is no picture. */
+export function avatarLetter(user) {
+  const emoji = String(user && user.avatarEmoji || '').trim();
+  if (emoji && emoji !== '?') return emoji;
+  return initial(user);
 }

@@ -13,6 +13,11 @@ export const DEFAULT_ENGINE = 'ddg';
     sends people there instead of growing a second copy of the form. */
 export const SIGNUP_URL = 'https://yoph-kill.github.io/yoph-tools/signup.html';
 
+/** The website's AI page, which takes ?ask= and sends the question itself. */
+export const AI_URL = 'https://yoph-kill.github.io/yoph-tools/ai.html';
+
+export const aiUrl = question => AI_URL + '?ask=' + encodeURIComponent(String(question || ''));
+
 export const PAGES = {
   newtab: 'yoph://newtab',
   settings: 'yoph://settings',
