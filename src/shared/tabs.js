@@ -22,6 +22,7 @@ export function makeTab({ id = nextTabId(), url, title = '', pinned = false } = 
     canGoBack: false,
     canGoForward: false,
     audible: false,
+    zoom: 0,
   };
 }
 

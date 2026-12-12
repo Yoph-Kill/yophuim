@@ -17,6 +17,7 @@ import { registerActions, STATE, EVENT } from './ipc.js';
 import * as bookmarkModel from '../shared/bookmarks.js';
 import * as historyModel from '../shared/history.js';
 import { toUrl, SIGNUP_URL, PAGES as URL_PAGES } from '../shared/url.js';
+import { stepZoom, zoomPercent } from '../shared/zoom.js';
 
 export const CHROME_TOP = 80;
 export const BOOKMARKS_BAR = 30;
@@ -221,6 +222,13 @@ export async function start(electron, options = {}) {
       tab: () => tabs.step(input.shift ? -1 : 1),
       pageup: () => tabs.step(-1),
       pagedown: () => tabs.step(1),
+      /* Ctrl+= and Ctrl+- are how a browser zooms without the wheel; Ctrl+0
+         puts the page back to 100%. */
+      '=': () => zoomBy('in'),
+      '+': () => zoomBy('in'),
+      '-': () => zoomBy('out'),
+      '_': () => zoomBy('out'),
+      '0': () => zoomBy('reset'),
     };
     if (input.shift && key === 'a') {
       event.preventDefault();
@@ -254,6 +262,13 @@ export async function start(electron, options = {}) {
   }
 
   const activeTab = () => tabsState.tabs.find(tab => tab.id === tabsState.activeId) || null;
+
+  function zoomBy(direction) {
+    const tab = activeTab();
+    if (!tab) return { ok: false, message: 'No page to zoom.' };
+    const level = tabs.setZoom(tab.id, stepZoom(tab.zoom, direction));
+    return { ok: true, zoom: level, percent: zoomPercent(level) };
+  }
 
   function setSidebar(open, focus) {
     sidebarOpen = Boolean(open);
@@ -574,6 +589,7 @@ export async function start(electron, options = {}) {
       return { ok: true };
     },
     suggest: text => historyModel.suggest(historyList, bookmarksStore.items, text),
+    zoom: direction => zoomBy(direction),
     setSidebar,
     toggleBookmark,
     addBookmark,

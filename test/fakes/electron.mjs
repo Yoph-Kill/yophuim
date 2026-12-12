@@ -12,6 +12,7 @@ class FakeWebContents extends EventEmitter {
     this.url = '';
     this.destroyed = false;
     this.windowOpenHandler = null;
+    this.zoomLevel = 0;
     this.navigationHistory = {
       canGoBack: () => false,
       canGoForward: () => false,
@@ -46,6 +47,15 @@ class FakeWebContents extends EventEmitter {
   setWindowOpenHandler(handler) {
     this.windowOpenHandler = handler;
   }
+
+  setZoomLevel(level) {
+    this.zoomLevel = Number(level) || 0;
+  }
+
+  getZoomLevel() {
+    return this.zoomLevel;
+  }
+
 
   send(channel, payload) {
     this.sent.push({ channel, payload });

@@ -6,6 +6,7 @@ import { PAGES, fileUrl } from './paths.js';
 import { internalName, isInternal, siteName } from '../shared/url.js';
 import { cleanText } from '../shared/aicontext.js';
 import * as model from '../shared/tabs.js';
+import { stepZoom } from '../shared/zoom.js';
 
 export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty }) {
   const views = new Map();
@@ -54,6 +55,19 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     });
 
     if (onInput) contents.on('before-input-event', (event, input) => onInput(event, input));
+
+    /* Ctrl+wheel and a trackpad pinch arrive as a request, not as a change:
+       nothing moves unless this handler moves it. */
+    contents.on('zoom-changed', (_event, direction) => {
+      const current = tabFor(tab.id) || tab;
+      setZoom(tab.id, stepZoom(current.zoom, direction));
+    });
+    /* Chromium keeps zoom per origin, so a page that loads after the level was
+       set would come back at 100%. The tab remembers, and says so again. */
+    contents.on('did-finish-load', () => {
+      const current = tabFor(tab.id);
+      if (current && current.zoom) contents.setZoomLevel(current.zoom);
+    });
 
     /* One of our own pages must not wander off on its own: a link there is
        handled by the page's click handler, which opens it in a tab. The flag
@@ -120,6 +134,10 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
           });
         }
         items.push(
+          { label: 'Zoom in', click: () => setZoom(tab.id, stepZoom((tabFor(tab.id) || tab).zoom, 'in')) },
+          { label: 'Zoom out', click: () => setZoom(tab.id, stepZoom((tabFor(tab.id) || tab).zoom, 'out')) },
+          { label: 'Reset zoom', click: () => setZoom(tab.id, 0) },
+          { type: 'separator' },
           { label: 'Back', enabled: contents.canGoBack(), click: () => contents.navigationHistory.goBack() },
           { label: 'Forward', enabled: contents.canGoForward(), click: () => contents.navigationHistory.goForward() },
           { label: 'Reload', click: () => contents.reload() },
@@ -189,6 +207,16 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
        empty window with no way back to a page is not a place to be. */
     if (tabs.length === 0 && onEmpty) onEmpty();
     return result.nextActiveId;
+  }
+
+  function setZoom(id, level) {
+    const view = views.get(id);
+    const tab = tabFor(id);
+    if (!view || !tab) return null;
+    view.webContents.setZoomLevel(level);
+    tabs = model.update(tabs, id, { zoom: level });
+    emit();
+    return level;
   }
 
   function navigate(id, url) {
@@ -271,6 +299,7 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     activate,
     navigate,
     act,
+    setZoom,
     setBounds,
     attachTo,
     state: () => ({ tabs, activeId }),

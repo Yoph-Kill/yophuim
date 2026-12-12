@@ -51,6 +51,8 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
 | `Ctrl/Cmd+1…8`, `Ctrl/Cmd+9` | Tab by number, `9` is the last |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next and previous tab |
 | `Ctrl/Cmd+Shift+A` | Yoph AI sidebar |
+| `Ctrl/Cmd` + wheel | Zoom the page, in and out |
+| `Ctrl/Cmd+=`, `Ctrl/Cmd+-`, `Ctrl/Cmd+0` | Zoom in, out, back to 100% |
 | `Esc` | Close the sidebar |
 
 ## Where things are
