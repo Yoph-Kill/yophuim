@@ -16,7 +16,7 @@ import { createDefaultBrowser } from './defaultbrowser.js';
 import { registerActions, STATE, EVENT } from './ipc.js';
 import * as bookmarkModel from '../shared/bookmarks.js';
 import * as historyModel from '../shared/history.js';
-import { toUrl, SIGNUP_URL, PAGES as URL_PAGES } from '../shared/url.js';
+import { toUrl, aiUrl, SIGNUP_URL, PAGES as URL_PAGES } from '../shared/url.js';
 
 export const CHROME_TOP = 80;
 export const BOOKMARKS_BAR = 30;
@@ -67,6 +67,9 @@ export async function start(electron, options = {}) {
   let bookmarksStore = snapshot.bookmarks;
   let historyList = snapshot.history;
   let sidebarOpen = Boolean(settings.sidebar);
+  /* Mirrors the window's own flag: right after setFullScreen(true) the window
+     still reports false for a frame, and Escape has to work on the first press. */
+  let fullScreen = false;
   let tabsState = { tabs: [], activeId: null };
   let chromeView = null;
   let popover = null;
@@ -132,6 +135,34 @@ export async function start(electron, options = {}) {
     if (chromeView && !chromeView.webContents.isDestroyed()) chromeView.webContents.send(channel, payload);
   };
 
+  /* A picture can be a file in the account (`file:f_…`), which is the shape the
+     website writes. It is fetched once, remembered by file id, and handed on as
+     a data URL, so the chip draws the face the site draws. */
+  const avatarPictures = new Map();
+  let avatarWanted = '';
+
+  function accountForChrome() {
+    const state = account.state();
+    const user = state.user;
+    const ref = String((user && user.avatarImage) || '');
+    const fileId = (/^file:([a-z0-9_]+)$/i.exec(ref) || [])[1] || '';
+    if (!fileId) return state;
+    if (avatarPictures.has(fileId)) {
+      const data = avatarPictures.get(fileId);
+      return data ? { ...state, user: { ...user, avatarImage: data } } : state;
+    }
+    if (avatarWanted !== fileId) {
+      avatarWanted = fileId;
+      account.call('files.get', { ids: [fileId] }).then(reply => {
+        const hit = reply && reply.ok ? (reply.json.files || [])[0] : null;
+        const data = hit && /^data:image\//i.test(String(hit.content || '')) ? String(hit.content) : '';
+        avatarPictures.set(fileId, data);
+        if (data) broadcast();
+      }).catch(() => { avatarWanted = ''; });
+    }
+    return state;
+  }
+
   function broadcast() {
     const activeTab = tabsState.tabs.find(tab => tab.id === tabsState.activeId) || null;
     send(STATE, {
@@ -141,8 +172,9 @@ export async function start(electron, options = {}) {
         chromeTop: chromeHeight(),
         sidebar: sidebarOpen,
         sidebarWidth: SIDEBAR_WIDTH,
+        fullScreen,
       },
-      account: account.state(),
+      account: accountForChrome(),
       sync: sync.state(),
       settings,
       bookmarks: bookmarkModel.itemsIn(bookmarksStore, bookmarkModel.ROOT).slice(0, 40),
@@ -193,15 +225,31 @@ export async function start(electron, options = {}) {
     const key = String(input.key || '').toLowerCase();
     const mod = process.platform === 'darwin' ? input.meta : input.control;
 
+    if (key === 'f11') {
+      event.preventDefault();
+      toggleFullScreen();
+      return;
+    }
     if (key === 'f5' || (mod && key === 'r')) {
       event.preventDefault();
       tabs.act(tabsState.activeId, input.shift ? 'hard' : 'reload');
       return;
     }
     if (!mod) {
-      if (key === 'escape' && sidebarOpen) {
-        setSidebar(false);
-        event.preventDefault();
+      if (key === 'escape') {
+        /* Escape leaves full screen before it closes anything else, so one
+           press undoes one thing. */
+        if (fullScreen || (win.isFullScreen && win.isFullScreen())) {
+          win.setFullScreen(false);
+          fullScreen = false;
+          broadcast();
+          event.preventDefault();
+          return;
+        }
+        if (sidebarOpen) {
+          setSidebar(false);
+          event.preventDefault();
+        }
       }
       return;
     }
@@ -254,6 +302,16 @@ export async function start(electron, options = {}) {
   }
 
   const activeTab = () => tabsState.tabs.find(tab => tab.id === tabsState.activeId) || null;
+
+  /* F11 (fn+F11 on a Mac) fills the window with the page; Escape gives it back. */
+  function toggleFullScreen() {
+    if (!win || win.isDestroyed() || !win.setFullScreen) return { ok: false };
+    const next = !(fullScreen || (win.isFullScreen ? win.isFullScreen() : false));
+    win.setFullScreen(next);
+    fullScreen = next;
+    broadcast();
+    return { ok: true, fullScreen: next };
+  }
 
   function setSidebar(open, focus) {
     sidebarOpen = Boolean(open);
@@ -564,14 +622,15 @@ export async function start(electron, options = {}) {
       secretMode: secret.mode(),
     }),
     resolve: text => toUrl(text, { engine: settings.engine }),
-    /* AI mode on the new tab page: the question goes to the sidebar, where the
-       assistant can also read the tabs, and the person stays on the page. */
+    /* AI mode on the new tab page: the website's AI page opens with the
+       question in the address and sends it once the account has answered. It
+       needs a signed-in Yoph account, which is where the answer comes from. */
     openAi: question => {
       const text = String(question || '').trim();
       if (!text) return { ok: false, message: 'Ask something first.' };
-      setSidebar(true);
-      send(EVENT, { type: 'focus-ai', text, submit: true });
-      return { ok: true };
+      const url = aiUrl(text);
+      tabs.open(url);
+      return { ok: true, url };
     },
     suggest: text => historyModel.suggest(historyList, bookmarksStore.items, text),
     setSidebar,
@@ -605,6 +664,7 @@ export async function start(electron, options = {}) {
       broadcast();
       return { ok: true };
     },
+    toggleFullScreen,
     signIn,
     signUp,
     signOut,
@@ -614,7 +674,7 @@ export async function start(electron, options = {}) {
       bookmarks: bookmarksStore,
       recent: historyList.slice(0, 12),
       settings,
-      account: account.state(),
+      account: accountForChrome(),
       tabs: tabs.describe(),
       update: updater.state(),
       version: app.getVersion(),
@@ -677,8 +737,8 @@ export async function start(electron, options = {}) {
   win.on('resize', layout);
   win.on('maximize', layout);
   win.on('unmaximize', layout);
-  win.on('enter-full-screen', layout);
-  win.on('leave-full-screen', layout);
+  win.on('enter-full-screen', () => { fullScreen = true; layout(); });
+  win.on('leave-full-screen', () => { fullScreen = false; layout(); });
 
   win.on('close', () => {
     closing = true;

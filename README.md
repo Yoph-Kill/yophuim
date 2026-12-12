@@ -28,7 +28,9 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
   works. Chats are saved as `.yophchat` files in `/chats`, the folder the
   website's AI page uses, so a conversation started in one opens in the other.
 - A new tab page with a question box: AI mode turns the address bar into a
-  question for Yoph AI, which opens in the sidebar.
+  question and opens the website's AI page with it, `ai.html?ask=…`, so the
+  answer arrives in the same conversation the website keeps. It needs a Yoph
+  account, and the page asks for one if it is signed out.
 - An updater that reads `desktop/latest.json` the same way the Yoph desktop app
   does, and offers the newer build in the account menu.
 - A cookies page that lists what the session holds by site, can show the values,
@@ -51,7 +53,8 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
 | `Ctrl/Cmd+1…8`, `Ctrl/Cmd+9` | Tab by number, `9` is the last |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next and previous tab |
 | `Ctrl/Cmd+Shift+A` | Yoph AI sidebar |
-| `Esc` | Close the sidebar |
+| `F11` | Fill the window with the page; the window controls have the same button |
+| `Esc` | Leave full screen, then close the sidebar |
 
 ## Where things are
 

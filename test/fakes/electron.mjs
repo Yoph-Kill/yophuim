@@ -120,6 +120,7 @@ class FakeWindow extends EventEmitter {
     this.shown = false;
     this.destroyed = false;
     this.maximised = false;
+    this.fullscreen = false;
     this.bounds = { x: 0, y: 0, width: options.width || 1280, height: options.height || 840 };
   }
 
@@ -154,6 +155,15 @@ class FakeWindow extends EventEmitter {
   minimize() {}
 
   restore() {}
+
+  isFullScreen() {
+    return this.fullscreen;
+  }
+
+  setFullScreen(next) {
+    this.fullscreen = Boolean(next);
+    this.emit(next ? 'enter-full-screen' : 'leave-full-screen');
+  }
 
   focus() {}
 

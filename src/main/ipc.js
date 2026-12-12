@@ -157,6 +157,8 @@ export function registerActions({ electron, ipcMain, context }) {
           if (win.isMaximized()) win.unmaximize();
           else win.maximize();
           return { ok: true, maximised: win.isMaximized() };
+        case 'window.fullscreen':
+          return actions.toggleFullScreen();
         case 'window.close':
           win.close();
           return { ok: true };
