@@ -174,9 +174,18 @@ export function createFakeElectron({ userData = '/tmp/yophuim-test', version = '
     setAppUserModelId() {},
   });
 
+  const sent = new Map();
   const ipcMain = {
     handlers,
+    sent,
     handle(channel, handler) { handlers.set(channel, handler); },
+    on(channel, listener) {
+      if (!sent.has(channel)) sent.set(channel, []);
+      sent.get(channel).push(listener);
+    },
+    emit(channel, ...args) {
+      for (const listener of sent.get(channel) || []) listener({}, ...args);
+    },
     invoke(channel, payload) {
       const handler = handlers.get(channel);
       if (!handler) return Promise.reject(new Error('no handler for ' + channel));

@@ -1,6 +1,7 @@
 /* The chrome's behaviour. It owns no state of its own beyond what is on
    screen: every change goes through window.yoph.invoke and comes back as a
-   fresh state object. */
+   fresh state object. Menus that hang over the page are drawn by a separate
+   view (see popover.js); this file only says where and what. */
 
 const $ = id => document.getElementById(id);
 const invoke = (type, payload = {}) => window.yoph.invoke(type, payload);
@@ -14,10 +15,11 @@ const ICONS = {
   star: '<svg viewBox="0 0 24 24"><path d="M12 4l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8L4.5 10.2l5.9-.9z"/></svg>',
   lock: '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>',
-  globe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4 12h16"/><path d="M12 4c2.6 2.7 2.6 13.3 0 16M12 4c-2.6 2.7-2.6 13.3 0 16"/></svg>',
   sparkle: '<svg viewBox="0 0 24 24"><path d="M11 3l1.7 4.4L17 9l-4.3 1.6L11 15l-1.7-4.4L5 9l4.3-1.6z"/><path d="M17.5 14l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   send: '<svg viewBox="0 0 24 24"><path d="M5 12l14-7-5 14-3-6z"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  chats: '<svg viewBox="0 0 24 24"><path d="M4 6h11v8H8l-4 3z"/><path d="M9 4h11v9h-2"/></svg>',
   page: '<svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/></svg>',
 };
 
@@ -26,18 +28,18 @@ const setIcon = (node, name) => {
 };
 
 let state = null;
-let thread = [];
 let thinking = false;
 let suggest = [];
 let suggestAt = -1;
 let suggestTimer = null;
 let omniboxEditing = false;
 let toastTimer = null;
+let popoverFor = '';
 
 /* ---------------------------------------------------------------- rendering */
 function render() {
   if (!state) return;
-  const { layout, settings, account, sync, bookmarks, bookmarked } = state;
+  const { layout, settings, account, bookmarks } = state;
 
   if (window.yophTheme) window.yophTheme.apply(settings.theme);
   document.documentElement.dataset.platform = window.yoph.platform;
@@ -52,7 +54,6 @@ function render() {
   renderSidebar(layout.sidebar);
   renderAvatar(account);
   renderUpdateDot();
-  if (!$('menu').hidden) renderMenu();
 }
 
 function renderTabs() {
@@ -114,6 +115,9 @@ function renderToolbar() {
   setIcon($('ai-btn'), 'sparkle');
   setIcon($('side-close'), 'close');
   setIcon($('side-send'), 'send');
+  setIcon($('chat-new'), 'plus');
+  setIcon($('chat-pick'), 'chats');
+  setIcon($('side-mark'), 'sparkle');
 
   $('star').classList.toggle('on', Boolean(state.bookmarked));
   $('ai-btn').classList.toggle('on', Boolean(state.layout.sidebar));
@@ -125,6 +129,15 @@ function renderToolbar() {
     : tab && String(tab.url).startsWith('yoph://') ? ICONS.page
     : ICONS.search;
 }
+
+/** A site that never sent a favicon still has one at the usual address. */
+const faviconFor = url => {
+  try {
+    return new URL(url).origin + '/favicon.ico';
+  } catch {
+    return '';
+  }
+};
 
 function renderBookmarks(items) {
   const host = $('bookmarks');
@@ -138,35 +151,53 @@ function renderBookmarks(items) {
   }
   for (const item of items.slice(0, 24)) {
     const button = document.createElement('button');
+    button.dataset.id = item.id;
     button.title = item.url;
-    const dot = document.createElement('span');
-    dot.className = 'dot';
+
+    const fav = document.createElement('img');
+    fav.className = 'fav';
+    fav.alt = '';
+    fav.src = item.favicon || faviconFor(item.url);
+    fav.onerror = () => {
+      fav.remove();
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      button.prepend(dot);
+    };
+
     const label = document.createElement('span');
     label.textContent = item.title;
-    button.append(dot, label);
+    button.append(fav, label);
     button.addEventListener('click', () => invoke('nav.go', { text: item.url }));
+    button.addEventListener('auxclick', event => {
+      if (event.button === 1) invoke('tab.new', { url: item.url, background: true });
+    });
+    button.addEventListener('contextmenu', event => {
+      event.preventDefault();
+      invoke('bookmark.menu', { id: item.id, from: 'chrome' });
+    });
     host.append(button);
   }
 }
 
 function renderSidebar(open) {
   $('sidebar').hidden = !open;
-  const count = state.tabs.length;
-  $('side-chip').textContent = count === 0 ? 'No tabs open' : count === 1 ? '1 tab open' : `${count} tabs open`;
   renderThread();
 }
 
 function renderThread() {
   const body = $('side-body');
   const empty = $('side-empty');
+  const chat = (state && state.chats) || {};
+  const messages = Array.isArray(chat.messages) ? chat.messages : [];
   body.querySelectorAll('.msg').forEach(node => node.remove());
-  empty.hidden = thread.length > 0 || thinking;
-  for (const message of thread) {
+  empty.hidden = messages.length > 0 || thinking;
+  for (const message of messages) {
     const row = document.createElement('div');
-    row.className = 'msg ' + (message.who === 'me' ? 'me' : message.who === 'bad' ? 'bad' : '');
+    row.className = 'msg' + (message.who === 'ai' ? '' : message.who === 'system' ? ' bad' : ' me');
     const who = document.createElement('div');
     who.className = 'who';
-    who.textContent = message.who === 'me' ? 'You' : message.who === 'bad' ? 'Yoph AI' : 'Yoph AI';
+    who.textContent = message.who === 'ai' ? 'Yoph AI' : message.who === 'system' ? 'Yoph' : 'You';
     const text = document.createElement('div');
     text.className = 'text';
     text.textContent = message.text;
@@ -199,196 +230,55 @@ function renderAvatar(account) {
   node.title = account.signedIn ? `${name} · signed in` : 'Sign in to Yoph';
 }
 
-/* ------------------------------------------------------------------ the menu */
-function renderMenu() {
-  const menu = $('menu');
-  menu.textContent = '';
-  const account = state.account;
-
-  if (!account.signedIn) {
-    const note = document.createElement('div');
-    note.className = 'note';
-    note.textContent = 'Sign in to keep bookmarks, history and settings in your Yoph account.';
-    menu.append(note);
-
-    const form = document.createElement('form');
-    form.innerHTML = `
-      <input name="username" placeholder="Username" autocomplete="username" spellcheck="false">
-      <input name="password" type="password" placeholder="Password" autocomplete="current-password">
-      <input name="displayName" placeholder="Your name (optional)" hidden>
-      <button class="primary" type="submit">Sign in</button>
-      <button type="button" class="row" data-toggle="signup">Create an account</button>
-      <div class="note bad" data-error hidden></div>`;
-    const button = form.querySelector('button.primary');
-    const error = form.querySelector('[data-error]');
-    let mode = 'signin';
-    form.querySelector('[data-toggle]').addEventListener('click', () => {
-      mode = mode === 'signin' ? 'signup' : 'signin';
-      form.querySelector('[name=displayName]').hidden = mode === 'signin';
-      button.textContent = mode === 'signin' ? 'Sign in' : 'Create account';
-      form.querySelector('[data-toggle]').textContent = mode === 'signin' ? 'Create an account' : 'I already have an account';
-    });
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      const username = form.querySelector('[name=username]').value.trim();
-      const password = form.querySelector('[name=password]').value;
-      const displayName = form.querySelector('[name=displayName]').value.trim();
-      button.disabled = true;
-      error.hidden = true;
-      const result = mode === 'signin'
-        ? await invoke('account.signin', { username, password })
-        : await invoke('account.signup', { username, password, displayName });
-      button.disabled = false;
-      if (!result.ok) {
-        error.textContent = result.message || 'That did not work.';
-        error.hidden = false;
-        return;
-      }
-      thread = [];
-      showToast(`Signed in as ${(result.user && (result.user.displayName || result.user.username)) || username}.`);
-    });
-    menu.append(form);
-    return;
-  }
-
-  const user = account.user || {};
-  const who = document.createElement('div');
-  who.className = 'who';
-  const avatar = document.createElement('div');
-  avatar.className = 'avatar';
-  avatar.textContent = (user.displayName || account.username || 'Y').slice(0, 1).toUpperCase();
-  const text = document.createElement('div');
-  const name = document.createElement('b');
-  name.textContent = user.displayName || account.username;
-  const sub = document.createElement('span');
-  const sync = state.sync || {};
-  sub.textContent = sync.status === 'syncing' ? 'Saving…'
-    : sync.message ? sync.message
-    : sync.lastSyncAt ? 'Saved to your account' : 'Signed in';
-  text.append(name, sub);
-  who.append(avatar, text);
-  menu.append(who, document.createElement('hr'));
-
-  const rows = [
-    ['settings', 'Settings', 'Ctrl+,'],
-    ['history', 'History', 'Ctrl+H'],
-    ['bookmarks', 'Bookmarks', ''],
-    ['sync', 'Sync now', ''],
-    ['signout', 'Sign out', ''],
-  ];
-  for (const [act, label, hint] of rows) {
-    const button = document.createElement('button');
-    button.className = 'row';
-    button.dataset.act = act;
-    button.innerHTML = `<span></span><span class="hint">${hint}</span>`;
-    button.firstElementChild.textContent = label;
-    button.addEventListener('click', async () => {
-      if (act === 'settings') invoke('tab.new', { url: 'yoph://settings' });
-      if (act === 'history') invoke('tab.new', { url: 'yoph://history' });
-      if (act === 'bookmarks') invoke('tab.new', { url: 'yoph://bookmarks' });
-      if (act === 'sync') {
-        showToast('Saving…');
-        const result = await invoke('sync.now');
-        showToast(result.ok ? 'Saved to your account.' : result.message || 'Could not save.');
-        return;
-      }
-      if (act === 'signout') {
-        await invoke('account.signout');
-        thread = [];
-        showToast('Signed out.');
-      }
-      closeMenu();
-    });
-    menu.append(button);
-  }
-
-  menu.append(document.createElement('hr'));
-
-  const update = state.update || {};
-  const updater = document.createElement('button');
-  updater.className = 'row' + (update.available ? ' accent' : '');
-  updater.innerHTML = '<span></span><span class="hint"></span>';
-  updater.firstElementChild.textContent = update.checking
-    ? 'Checking for updates…'
-    : update.available ? `Update to ${update.version}` : 'Check for updates';
-  updater.querySelector('.hint').textContent = update.available ? 'Download' : '';
-  updater.addEventListener('click', async () => {
-    if (update.available) {
-      const opened = await invoke('update.open');
-      if (!opened.ok) showToast(opened.message || 'Could not open the download.');
-      closeMenu();
-      return;
-    }
-    updater.firstElementChild.textContent = 'Checking for updates…';
-    const result = await invoke('update.check', { force: true });
-    if (!result.ok) showToast(result.message || 'Could not check for updates.');
-    else if (result.available) showToast(`Yophuim ${result.version} is ready.`);
-    else showToast('You have the newest version.');
-    closeMenu();
+/* ----------------------------------------------------------------- popovers */
+function popoverAt(kind, node, options = {}) {
+  const box = node && node.getBoundingClientRect
+    ? node.getBoundingClientRect()
+    : { left: 8, top: 8, width: 268, bottom: 8 };
+  popoverFor = kind;
+  return invoke('popover.open', {
+    kind,
+    x: Math.round(box.left),
+    y: Math.round(box.bottom + 6),
+    width: Math.round(options.width || box.width || 268),
+    ...(options.payload || {}),
   });
-  menu.append(updater);
-
-  const about = document.createElement('button');
-  about.className = 'row';
-  about.innerHTML = '<span>About Yophuim</span><span class="hint"></span>';
-  about.querySelector('.hint').textContent = 'v' + (state.version || '');
-  about.addEventListener('click', () => invoke('shell.openExternal', { url: 'https://github.com/Yoph-Kill/yophuim' }));
-  menu.append(about);
 }
 
-function openMenu() {
-  renderMenu();
-  $('menu').hidden = false;
-}
-
-function closeMenu() {
-  $('menu').hidden = true;
+function closePopover() {
+  if (!popoverFor) return;
+  popoverFor = '';
+  invoke('popover.close');
 }
 
 /* ----------------------------------------------------------------- omnibox */
-function closeSuggest() {
-  suggest = [];
-  suggestAt = -1;
-  $('suggest').hidden = true;
-}
-
 function renderSuggest() {
-  const host = $('suggest');
-  host.textContent = '';
   if (suggest.length === 0) {
-    host.hidden = true;
+    closePopover();
     return;
   }
-  suggest.forEach((item, index) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = index === suggestAt ? 'picked' : '';
-    const kind = document.createElement('span');
-    kind.className = 'kind';
-    kind.textContent = item.kind === 'bookmark' ? 'Bookmark' : 'History';
-    const row = document.createElement('span');
-    row.className = 'row';
-    const title = document.createElement('b');
-    title.textContent = item.title;
-    const url = document.createElement('span');
-    url.textContent = item.url;
-    row.append(title, url);
-    button.append(kind, row);
-    button.addEventListener('mousedown', event => {
-      event.preventDefault();
-      invoke('nav.go', { text: item.url });
-      closeSuggest();
-      $('omnibox').blur();
-    });
-    host.append(button);
+  if (popoverFor === 'suggest') {
+    invoke('popover.update', { patch: { items: suggest, picked: suggestAt } });
+    return;
+  }
+  const box = $('omnibox-form').getBoundingClientRect();
+  popoverFor = 'suggest';
+  invoke('popover.open', {
+    kind: 'suggest',
+    x: Math.round(box.left),
+    y: Math.round(box.bottom + 4),
+    width: Math.round(box.width),
+    items: suggest,
+    picked: suggestAt,
   });
-  host.hidden = false;
 }
 
 function askSuggest(text) {
   clearTimeout(suggestTimer);
   if (!text.trim()) {
-    closeSuggest();
+    suggest = [];
+    suggestAt = -1;
+    renderSuggest();
     return;
   }
   suggestTimer = setTimeout(async () => {
@@ -403,13 +293,11 @@ function askSuggest(text) {
 async function ask(question) {
   const text = String(question || '').trim();
   if (!text || thinking) return;
-  thread.push({ who: 'me', text });
   thinking = true;
   renderThread();
-  const result = await invoke('ai.ask', { text });
+  const result = await invoke('chats.ask', { text });
   thinking = false;
-  if (result.ok) thread.push({ who: 'ai', text: result.text });
-  else thread.push({ who: 'bad', text: result.message || 'The assistant did not answer.' });
+  if (result && !result.ok) showToast(result.message || 'The assistant did not answer.');
   renderThread();
 }
 
@@ -433,23 +321,41 @@ $('home').addEventListener('click', () => invoke('nav.home'));
 $('star').addEventListener('click', async () => {
   const tab = state && state.tabs.find(item => item.id === state.activeId);
   if (!tab) return;
-  const result = await invoke('bookmark.toggle', { url: tab.url, title: tab.title });
+  const result = await invoke('bookmark.toggle', { url: tab.url, title: tab.title, favicon: tab.favicon });
   if (!result.ok) showToast(result.message || 'Could not bookmark this page.');
 });
 $('ai-btn').addEventListener('click', () => invoke('sidebar.set', { open: !state.layout.sidebar }));
 $('side-close').addEventListener('click', () => invoke('sidebar.set', { open: false }));
+$('chat-new').addEventListener('click', async () => {
+  await invoke('chats.new');
+  $('side-input').focus();
+});
+$('chat-pick').addEventListener('click', () => popoverAt('chats', $('chat-pick'), { width: 300 }));
 $('win-min').addEventListener('click', () => invoke('window.minimise'));
 $('win-max').addEventListener('click', () => invoke('window.maximise'));
 $('win-close').addEventListener('click', () => invoke('window.close'));
 
+/* A second click on the button that opened a menu closes it again, so the
+   button has to be left alone while the menu it owns is open. */
+const OPENERS = new Set(['avatar', 'chat-pick']);
+function isOpener(node) {
+  const button = node && node.closest ? node.closest('button') : null;
+  return Boolean(button && OPENERS.has(button.id));
+}
+
 $('avatar').addEventListener('click', () => {
-  if ($('menu').hidden) openMenu();
-  else closeMenu();
+  if (popoverFor === 'account' || popoverFor === 'signin') {
+    closePopover();
+    return;
+  }
+  const signedIn = state && state.account && state.account.signedIn;
+  if (signedIn) popoverAt('account', $('avatar'), { width: 268 });
+  else popoverAt('signin', $('avatar'), { width: 300 });
 });
 
 document.addEventListener('mousedown', event => {
-  if (!event.target.closest('#menu') && !event.target.closest('#avatar')) closeMenu();
-  if (!event.target.closest('#suggest') && !event.target.closest('.omnibox')) closeSuggest();
+  if (isOpener(event.target)) return;
+  closePopover();
 });
 
 $('omnibox').addEventListener('focus', event => {
@@ -468,7 +374,9 @@ $('omnibox').addEventListener('blur', () => {
 $('omnibox').addEventListener('input', event => askSuggest(event.target.value));
 $('omnibox').addEventListener('keydown', event => {
   if (event.key === 'Escape') {
-    closeSuggest();
+    suggest = [];
+    suggestAt = -1;
+    renderSuggest();
     $('omnibox').blur();
     return;
   }
@@ -490,7 +398,9 @@ $('omnibox-form').addEventListener('submit', event => {
   event.preventDefault();
   const typed = $('omnibox').value;
   const chosen = suggestAt >= 0 && suggest[suggestAt] ? suggest[suggestAt].url : typed;
-  closeSuggest();
+  suggest = [];
+  suggestAt = -1;
+  closePopover();
   $('omnibox').blur();
   invoke('nav.go', { text: chosen });
 });
@@ -565,7 +475,17 @@ window.yoph.onEvent(event => {
     $('omnibox').select();
   }
   if (event.type === 'focus-ai') {
-    $('side-input').focus();
+    const box = $('side-input');
+    if (event.text) box.value = String(event.text);
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+  }
+  if (event.type === 'popover-closed') {
+    popoverFor = '';
+  }
+  if (event.type === 'edit-bookmark') {
+    const node = $('bookmarks').querySelector(`button[data-id="${event.id}"]`);
+    popoverAt('bookmark', node || $('bookmarks'), { width: 320, payload: { id: event.id } });
   }
   if (event.type === 'update') {
     showToast(`Yophuim ${event.version} is ready — open the menu to get it.`);

@@ -18,3 +18,8 @@ contextBridge.exposeInMainWorld('yoph', {
   },
   platform: process.platform,
 });
+
+/* A menu that hangs over the page is a view of its own, so a click in the page
+   never reaches the chrome's own handlers. The page says so instead, and the
+   menu closes the way it would in any browser. */
+window.addEventListener('mousedown', () => ipcRenderer.send('yoph:page-click'), true);

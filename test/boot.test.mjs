@@ -223,3 +223,51 @@ test('an update manifest can move the API address', async () => {
   const state = await ipcMain.invoke('yoph:action', { type: 'account.state' });
   assert.equal(state.ok, true);
 });
+
+test('the sidebar keeps a conversation as a chat in the account', async () => {
+  const dir = temp();
+  const api = createFakeApi();
+  const store = createSecretStore({ file: path.join(dir, 'account.json'), safeStorage: null });
+  store.save({ username: 'ada', token: 'token-1' });
+
+  const { ipcMain } = await boot({ dir, fetch: api.fetch });
+  await wait(30);
+
+  const asked = await ipcMain.invoke('yoph:action', { type: 'chats.ask', text: 'Which tab first?' });
+  assert.equal(asked.ok, true);
+  assert.equal(asked.text, 'You have 1 tabs.');
+
+  const listed = await ipcMain.invoke('yoph:action', { type: 'chats.list' });
+  assert.equal(listed.messages.map(message => message.who).join(','), 'me,ai');
+  const first = listed.current;
+  assert.ok(api.files.some(file => file.path === '/data/chats' && file.type === 'folder'));
+
+  await ipcMain.invoke('yoph:action', { type: 'chats.new' });
+  assert.equal((await ipcMain.invoke('yoph:action', { type: 'chats.list' })).current, '');
+
+  const opened = await ipcMain.invoke('yoph:action', { type: 'chats.open', fileId: first });
+  assert.equal(opened.ok, true);
+  const again = await ipcMain.invoke('yoph:action', { type: 'chats.list' });
+  assert.equal(again.current, first);
+  assert.equal(again.messages.length, 2);
+  assert.equal(again.chats.length, 1);
+});
+
+test('a menu is placed inside the window even when it is asked for at the edge', async () => {
+  const { ipcMain, win } = await boot();
+  const [width] = win.getContentSize();
+  const opened = await ipcMain.invoke('yoph:action', {
+    type: 'popover.open', kind: 'account', x: width - 4, y: 60, width: 268,
+  });
+  assert.equal(opened.ok, true);
+
+  const sized = await ipcMain.invoke('yoph:action', { type: 'popover.size', height: 240 });
+  assert.equal(sized.ok, true);
+  assert.equal(sized.bounds.x, width - 268 - 8);
+  assert.ok(sized.bounds.x + sized.bounds.width <= width);
+
+  const state = await ipcMain.invoke('yoph:action', { type: 'popover.state' });
+  assert.equal(state.kind, 'account');
+  await ipcMain.invoke('yoph:action', { type: 'popover.close' });
+  assert.equal(await ipcMain.invoke('yoph:action', { type: 'popover.state' }), null);
+});

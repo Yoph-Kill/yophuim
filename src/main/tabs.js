@@ -6,7 +6,7 @@ import { PAGES, fileUrl } from './paths.js';
 import { internalName, isInternal, siteName } from '../shared/url.js';
 import * as model from '../shared/tabs.js';
 
-export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput }) {
+export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk }) {
   const views = new Map();
   let tabs = [];
   let activeId = null;
@@ -108,7 +108,10 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
           items.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { type: 'separator' }, { role: 'selectAll' });
         } else if (params.selectionText) {
           items.push({ role: 'copy' }, { type: 'separator' });
-          items.push({ label: 'Ask Yoph about this', click: () => contents.send('yoph:selection', params.selectionText) });
+          items.push({
+            label: 'Ask Yoph about this',
+            click: () => { if (onAsk) onAsk(String(params.selectionText || '').trim()); },
+          });
         }
         items.push(
           { label: 'Back', enabled: contents.canGoBack(), click: () => contents.navigationHistory.goBack() },
@@ -201,12 +204,27 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     else if (action === 'stop') contents.stop();
   }
 
+  /* A page that measured itself once keeps the width it was loaded at unless it
+     hears that the window moved under it. This is the cheapest way to say so
+     without reloading anything. */
+  function reflow() {
+    const view = views.get(activeId);
+    const contents = view && view.webContents;
+    if (!contents || typeof contents.executeJavaScript !== 'function') return;
+    if (!/^https?:/i.test(String(contents.getURL() || ''))) return;
+    try {
+      contents.executeJavaScript('window.dispatchEvent(new Event("resize"))').catch(() => {});
+    } catch { /* the page has gone away */ }
+  }
+
   function setBounds(rect) {
+    const changed = !bounds || rect.width !== bounds.width || rect.height !== bounds.height;
     bounds = rect;
     for (const [id, view] of views) {
       view.setBounds(rect);
       if (id !== activeId) view.setVisible(false);
     }
+    if (changed) reflow();
   }
 
   function attachTo(win) {

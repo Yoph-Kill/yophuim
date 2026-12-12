@@ -31,9 +31,12 @@
     },
     "files": [
       "src/**/*",
+      "assets/**/*",
+      "Yophuim.png",
       "package.json"
     ],
     "win": {
+      "icon": "Yophuim.png",
       "target": [
         {
           "target": "nsis",
@@ -51,6 +54,7 @@
       "allowToChangeInstallationDirectory": true
     },
     "mac": {
+      "icon": "Yophuim.png",
       "category": "public.app-category.productivity",
       "target": [
         {

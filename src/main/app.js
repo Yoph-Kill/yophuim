@@ -1,13 +1,16 @@
 /* The application. Everything that needs Electron is here; everything that
    can be decided without it lives in src/shared, so the tests can hold it. */
 
+import fs from 'node:fs';
 import path from 'node:path';
-import { RENDERER, PRELOAD_CHROME, PRELOAD_PAGE, localPaths } from './paths.js';
+import { ROOT, RENDERER, PRELOAD_CHROME, PRELOAD_PAGE, localPaths } from './paths.js';
 import { createSecretStore, readJson, writeJson } from './store.js';
 import { createAccount } from './account.js';
 import { createSync } from './sync.js';
 import { createTabs } from './tabs.js';
 import { createAI } from './ai.js';
+import { createChats } from './chats.js';
+import { createPopover } from './popover.js';
 import { createUpdater } from './update.js';
 import { registerActions, STATE, EVENT } from './ipc.js';
 import * as bookmarkModel from '../shared/bookmarks.js';
@@ -24,7 +27,7 @@ const nowMs = () => (globalThis.performance && globalThis.performance.now
 
 export async function start(electron, options = {}) {
   const startedAt = options.startedAt ?? nowMs();
-  const { app, ipcMain, safeStorage, shell, Menu, session } = electron;
+  const { app, ipcMain, safeStorage, shell, Menu, session, nativeTheme } = electron;
   const Window = electron.BaseWindow || electron.BrowserWindow;
 
   app.setName('Yophuim');
@@ -63,6 +66,7 @@ export async function start(electron, options = {}) {
   let sidebarOpen = Boolean(settings.sidebar);
   let tabsState = { tabs: [], activeId: null };
   let chromeView = null;
+  let popover = null;
   let bootMs = 0;
   let closing = false;
   const lastRecorded = new Map();
@@ -70,6 +74,14 @@ export async function start(electron, options = {}) {
   let downloadSeq = 0;
 
   const saved = readJson(paths.window, null) || {};
+  const BG = { light: '#f7f8f9', dark: '#131314' };
+  const darkNow = () => (settings.theme === 'dark'
+    || (settings.theme !== 'light' && Boolean(nativeTheme && nativeTheme.shouldUseDarkColors)));
+  /* The window's own icon. A missing picture is not an error: the shell falls
+     back to its default. */
+  const logo = path.join(ROOT, 'Yophuim.png');
+  const icon = fs.existsSync(logo) ? logo : undefined;
+
   const win = new Window({
     width: saved.width || 1280,
     height: saved.height || 840,
@@ -77,13 +89,24 @@ export async function start(electron, options = {}) {
     minWidth: 560,
     minHeight: 420,
     show: false,
-    backgroundColor: '#f1f3f4',
+    backgroundColor: darkNow() ? BG.dark : BG.light,
     title: 'Yophuim',
+    ...(icon ? { icon } : {}),
     ...(process.platform === 'darwin'
       ? { frame: true, titleBarStyle: 'hiddenInset' }
       : { frame: false }),
     webPreferences: { sandbox: true, contextIsolation: true },
   });
+
+  /* The whole window, every page it shows and the site pages in the tabs all
+     take their light or dark mode from the one setting. */
+  function applyTheme() {
+    if (nativeTheme) {
+      try { nativeTheme.themeSource = settings.theme === 'light' || settings.theme === 'dark' ? settings.theme : 'system'; } catch { /* older shells */ }
+    }
+    const colour = darkNow() ? BG.dark : BG.light;
+    try { if (!win.isDestroyed()) win.setBackgroundColor(colour); } catch { /* older shells */ }
+  }
 
   const chromeHeight = () => CHROME_TOP + (settings.bookmarksBar ? BOOKMARKS_BAR : 0);
 
@@ -98,6 +121,8 @@ export async function start(electron, options = {}) {
       width: Math.max(0, width - side),
       height: Math.max(0, height - chromeHeight()),
     });
+    /* A menu is placed against an edge that has just moved. */
+    if (popover) popover.close();
   }
 
   const send = (channel, payload) => {
@@ -119,6 +144,7 @@ export async function start(electron, options = {}) {
       settings,
       bookmarks: bookmarkModel.itemsIn(bookmarksStore, bookmarkModel.ROOT).slice(0, 40),
       bookmarked: Boolean(activeTab && bookmarkModel.itemsIn(bookmarksStore).some(item => item.url === activeTab.url)),
+      chats: chats.state(),
       bootMs,
       version: app.getVersion(),
       update: updater.state(),
@@ -137,6 +163,13 @@ export async function start(electron, options = {}) {
     onInput: (event, input) => shortcut(event, input),
     onOpenExternal: url => {
       if (/^https?:/i.test(url)) tabs.open(url);
+    },
+    /* "Ask Yoph about this" from the page menu: open the sidebar with the
+       selection in the box, so the question is still the person's to ask. */
+    onAsk: text => {
+      if (!text) return;
+      setSidebar(true);
+      send(EVENT, { type: 'focus-ai', text });
     },
   });
 
@@ -172,7 +205,11 @@ export async function start(electron, options = {}) {
       t: () => tabs.open(URL_PAGES.newtab),
       w: () => tabs.close(tabsState.activeId),
       n: () => tabs.open(URL_PAGES.newtab),
-      d: () => toggleBookmark(activeTab() && activeTab().url, activeTab() && activeTab().title),
+      d: () => toggleBookmark(
+        activeTab() && activeTab().url,
+        activeTab() && activeTab().title,
+        activeTab() && activeTab().favicon,
+      ),
       h: () => tabs.open(URL_PAGES.history),
       j: () => tabs.open('yoph://history'),
       l: () => send(EVENT, { type: 'focus-omnibox' }),
@@ -184,6 +221,14 @@ export async function start(electron, options = {}) {
     if (input.shift && key === 'a') {
       event.preventDefault();
       setSidebar(!sidebarOpen, true);
+      return;
+    }
+    if (input.shift && key === 'n') {
+      event.preventDefault();
+      setSidebar(true);
+      chats.start();
+      broadcast();
+      send(EVENT, { type: 'focus-ai' });
       return;
     }
     if (input.shift && key === 'i' && !app.isPackaged) {
@@ -215,7 +260,7 @@ export async function start(electron, options = {}) {
     if (focus) send(EVENT, { type: 'focus-ai' });
   }
 
-  function toggleBookmark(url, title) {
+  function toggleBookmark(url, title, favicon) {
     const clean = String(url || '');
     if (!clean || !/^https?:/i.test(clean)) return { ok: false, message: 'This page cannot be bookmarked.' };
     const existing = bookmarksStore.items.find(item => item.url === clean);
@@ -225,7 +270,7 @@ export async function start(electron, options = {}) {
       broadcast();
       return { ok: true, added: false };
     }
-    const result = bookmarkModel.add(bookmarksStore, { url: clean, title });
+    const result = bookmarkModel.add(bookmarksStore, { url: clean, title, favicon });
     bookmarksStore = result.store;
     sync.setBookmarks(bookmarksStore);
     broadcast();
@@ -236,12 +281,52 @@ export async function start(electron, options = {}) {
     const result = bookmarkModel.add(bookmarksStore, {
       url: payload.url,
       title: payload.title,
+      favicon: payload.favicon,
       folder: payload.folder || bookmarkModel.ROOT,
     });
     bookmarksStore = result.store;
     sync.setBookmarks(bookmarksStore);
     broadcast();
     return { ok: true, added: result.added, item: result.item };
+  }
+
+  function updateBookmark(payload) {
+    const item = bookmarksStore.items.find(row => row.id === payload.id && !row.deleted);
+    if (!item) return { ok: false, message: 'That bookmark is gone.' };
+    const url = String(payload.url == null ? item.url : payload.url).trim();
+    if (!/^(https?|file|yoph):/i.test(url)) return { ok: false, message: 'That is not a web address.' };
+    bookmarksStore = bookmarkModel.update(bookmarksStore, item.id, { title: payload.title, url });
+    sync.setBookmarks(bookmarksStore);
+    broadcast();
+    return { ok: true };
+  }
+
+  /** Chrome's bookmark menu: open, edit, remove. */
+  function bookmarkMenu(payload, sender, event) {
+    if (!Menu || !Menu.buildFromTemplate) return { ok: false };
+    const item = bookmarksStore.items.find(row => row.id === payload.id && !row.deleted);
+    if (!item) return { ok: false, message: 'That bookmark is gone.' };
+    const template = [
+      { label: 'Open', click: () => tabs.open(item.url) },
+      { label: 'Open in a new tab', click: () => tabs.open(item.url, { background: true }) },
+      { type: 'separator' },
+      {
+        label: 'Edit…',
+        click: () => {
+          /* The menu can be opened from the chrome or from one of our own
+             pages; the edit form belongs to whichever one asked. */
+          if (sender === 'page' && event && event.sender) {
+            try { event.sender.send(EVENT, { type: 'edit-bookmark', id: item.id }); } catch { /* gone */ }
+            return;
+          }
+          send(EVENT, { type: 'edit-bookmark', id: item.id });
+        },
+      },
+      { type: 'separator' },
+      { label: 'Remove', click: () => removeBookmark(item.id) },
+    ];
+    Menu.buildFromTemplate(template).popup({ window: win });
+    return { ok: true };
   }
 
   function removeBookmark(id) {
@@ -254,25 +339,31 @@ export async function start(electron, options = {}) {
   function setSettings(patch) {
     settings = { ...settings, ...patch };
     sync.setSettings(patch);
+    applyTheme();
     layout();
     broadcast();
     return { ok: true, settings };
   }
 
+  const currentUserName = () => {
+    const user = account.state().user;
+    return user ? user.displayName || user.username : '';
+  };
+
   const ai = createAI({
     account,
     tabs: { describe: () => tabs.describe() },
-    userName: () => {
-      const user = account.state().user;
-      return user ? user.displayName || user.username : '';
-    },
+    userName: currentUserName,
   });
+
+  const chats = createChats({ account, ai, userName: currentUserName });
 
   async function signIn(username, password) {
     const result = await account.signIn(username, password);
     if (!result.ok) return result;
     await sync.pull({ quiet: true });
     refreshFromSync();
+    chats.refresh().then(() => broadcast()).catch(() => {});
     broadcast();
     return { ok: true, user: result.user };
   }
@@ -289,6 +380,7 @@ export async function start(electron, options = {}) {
   async function signOut() {
     await account.signOut();
     ai.reset();
+    chats.reset();
     broadcast();
     return { ok: true };
   }
@@ -298,6 +390,80 @@ export async function start(electron, options = {}) {
     bookmarksStore = next.bookmarks;
     historyList = next.history;
     settings = next.settings;
+  }
+
+  /* ------------------------------------------------------------ menus */
+  const syncLine = () => {
+    const state = sync.state();
+    if (state.status === 'syncing') return 'Saving…';
+    if (state.message) return state.message;
+    return state.lastSyncAt ? 'Saved to your account' : 'Signed in';
+  };
+
+  const ago = at => {
+    const seconds = Math.round((Date.now() - (Number(at) || 0)) / 1000);
+    if (!Number.isFinite(seconds) || seconds < 0) return '';
+    if (seconds < 90) return 'just now';
+    const minutes = Math.round(seconds / 60);
+    if (minutes < 60) return minutes + ' min ago';
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return hours + ' h ago';
+    const days = Math.round(hours / 24);
+    return days === 1 ? 'yesterday' : days + ' days ago';
+  };
+
+  async function openPopover(payload) {
+    if (!popover) return { ok: false };
+    const kind = String(payload.kind || '');
+    const anchor = {
+      x: Number(payload.x) || 0,
+      y: Number(payload.y) || 0,
+      width: Math.max(160, Number(payload.width) || 268),
+      height: 0,
+    };
+    if (kind === 'account') {
+      return popover.show({
+        kind,
+        theme: settings.theme,
+        focus: true,
+        user: { name: currentUserName() || account.state().username || 'Yoph' },
+        sync: syncLine(),
+        update: updater.state(),
+        version: app.getVersion(),
+      }, anchor);
+    }
+    if (kind === 'signin') return popover.show({ kind, theme: settings.theme, focus: true }, anchor);
+    if (kind === 'suggest') {
+      return popover.show({
+        kind,
+        theme: settings.theme,
+        focus: false,
+        items: Array.isArray(payload.items) ? payload.items : [],
+        picked: Number.isFinite(payload.picked) ? payload.picked : -1,
+      }, anchor);
+    }
+    if (kind === 'chats') {
+      await chats.refresh();
+      const state = chats.state();
+      return popover.show({
+        kind,
+        theme: settings.theme,
+        focus: true,
+        current: state.current,
+        chats: state.chats.map(chat => ({ fileId: chat.fileId, name: chat.name, sub: ago(chat.at) })),
+      }, anchor);
+    }
+    if (kind === 'bookmark') {
+      const item = actions.bookmarkItem(payload.id);
+      if (!item) return { ok: false, message: 'That bookmark is gone.' };
+      return popover.show({
+        kind,
+        theme: settings.theme,
+        focus: true,
+        item: { id: item.id, title: item.title, url: item.url },
+      }, anchor);
+    }
+    return { ok: false, message: `Unknown menu: ${kind}` };
   }
 
   function showDownload(id) {
@@ -322,7 +488,16 @@ export async function start(electron, options = {}) {
     setSidebar,
     toggleBookmark,
     addBookmark,
+    updateBookmark,
     removeBookmark,
+    bookmarkMenu,
+    bookmarkItem: id => bookmarksStore.items.find(item => item.id === id && !item.deleted) || null,
+    openPopover,
+    notify: () => broadcast(),
+    updatePopover: patch => (popover ? popover.update(patch) : { ok: false }),
+    closePopover: () => (popover ? popover.close() : { ok: false }),
+    popoverSize: height => (popover ? popover.size(height) : { ok: false }),
+    popoverState: () => (popover ? popover.state() : null),
     history: query => {
       const needle = String(query || '').trim().toLowerCase();
       if (!needle) return historyList.slice(0, 300);
@@ -381,7 +556,20 @@ export async function start(electron, options = {}) {
 
   tabs.attachTo(win);
 
-  registerActions({ electron, ipcMain, context: { tabs, account, sync, ai, window: win, shell, actions } });
+  popover = createPopover({ electron, win, onInput: shortcut });
+  popover.onClose(() => send(EVENT, { type: 'popover-closed' }));
+
+  /* A click anywhere outside a menu closes it: in the chrome, in a page, or on
+     the window itself. The page views report their own clicks through the
+     preload, because a view that is not focused still gets the mouse. */
+  ipcMain.on('yoph:page-click', () => { if (popover) popover.close(); });
+  win.on('blur', () => { if (popover) popover.close(); });
+
+  registerActions({
+    electron,
+    ipcMain,
+    context: { tabs, account, sync, ai, chats, popover, window: win, shell, actions },
+  });
 
   /* -------------------------------------------------------------- restore */
   const last = readJson(paths.session, null) || {};
@@ -390,6 +578,7 @@ export async function start(electron, options = {}) {
   const activeIndex = restore ? Math.min(Math.max(0, Number(last.activeIndex) || 0), urls.length - 1) : 0;
   urls.forEach((url, index) => tabs.open(url, { index, background: index !== activeIndex }));
 
+  applyTheme();
   layout();
   win.on('resize', layout);
   win.on('maximize', layout);

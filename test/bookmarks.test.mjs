@@ -100,3 +100,32 @@ test('moving and renaming keep the tree sane', () => {
   assert.equal(store.folders.find(f => f.id === made.folder.id).name, 'Later');
   assert.equal(b.tree(store).children[0].items.length, 1);
 });
+
+test('a bookmark can be given a new name and a new address', () => {
+  const added = b.add(b.empty(), { url: 'https://old.test/page', title: 'Old' });
+  const store = b.update(added.store, added.item.id, { title: 'New name', url: 'https://new.test/' });
+  const item = store.items.find(row => row.id === added.item.id);
+  assert.equal(item.title, 'New name');
+  assert.equal(item.url, 'https://new.test/');
+  assert.equal(store.items.length, 1);
+});
+
+test('an address that is not one leaves the old address alone', () => {
+  const added = b.add(b.empty(), { url: 'https://keep.test/', title: 'Keep' });
+  const store = b.update(added.store, added.item.id, { url: 'javascript:alert(1)' });
+  assert.equal(store.items.find(row => row.id === added.item.id).url, 'https://keep.test/');
+});
+
+test('a bookmark keeps the page icon it was given, and nothing stranger', () => {
+  const icon = b.add(b.empty(), { url: 'https://icon.test/', title: 'Icon', favicon: 'https://icon.test/favicon.ico' });
+  assert.equal(icon.item.favicon, 'https://icon.test/favicon.ico');
+
+  const hostile = b.add(b.empty(), { url: 'https://bad.test/', title: 'Bad', favicon: 'javascript:alert(1)' });
+  assert.equal(hostile.item.favicon, '');
+
+  const later = b.update(icon.store, icon.item.id, { favicon: 'data:image/png;base64,AAAA' });
+  assert.equal(later.items.find(row => row.id === icon.item.id).favicon, 'data:image/png;base64,AAAA');
+
+  const cleared = b.update(later, icon.item.id, { favicon: '' });
+  assert.equal(cleared.items.find(row => row.id === icon.item.id).favicon, '');
+});

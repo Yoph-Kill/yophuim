@@ -3,7 +3,7 @@
 ## Commands
 
 ```
-npm test                  # node --test test/*.test.mjs — 88 tests
+npm test                  # node --test test/*.test.mjs — 111 tests
 npm run bench             # boot budget; fails above 150 ms median
 npm start                 # needs a display
 npm run smoke -- --no-sandbox   # opens, prints boot time, quits (CI uses xvfb)
@@ -22,6 +22,31 @@ whole main process is tested in CI on three operating systems.
   the same commit.
 - `src/main/app.js` takes `electron` as an argument and `main.js` passes the real
   one. Do not import `electron` anywhere else in `src/main/`.
+
+## Where a menu lives
+
+A `WebContentsView` cannot paint over another view from underneath, so a dropdown
+that crosses the toolbar edge used to be cut off where the page began. Everything
+that opens below the chrome (the account menu, the AI menu, bookmark menus) is one
+small view, `src/renderer/popover.html`, placed by `src/main/popover.js`. Its
+placement maths is a pure function, `placeRect`, so it is tested without Electron.
+
+## The sidebar is a chat
+
+`src/main/chats.js` keeps Yoph AI conversations as real chats: a file in
+`/data/chats` that the website's Chats app shows, with the messages in the
+server's own table. A conversation started in the sidebar can be read on the
+website and the other way round, so the sidebar is not a private transcript.
+Ctrl+Shift+A opens it, Ctrl+Shift+N starts a new chat.
+
+## The logo
+
+The logo is `Yophuim.png` at the repository root: 1000×1000, transparent, drawn
+once and used everywhere. The new tab page shows it at 64px; if it is ever
+missing the page shows the name in the accent colour instead, so no page invents
+a mark. The window icon uses the same file, and `win.icon`/`mac.icon` in
+`package.json` point at it, so installers carry it too. Keep it in `files` — the
+renderer loads it from `../../../Yophuim.png`.
 
 ## Style
 
