@@ -5,6 +5,7 @@
 
 import path from 'node:path';
 import { RENDERER, PRELOAD_CHROME } from './paths.js';
+import { EVENT } from './ipc.js';
 
 /** Where a menu of this size goes when it is asked for at an edge of the
     window: inside the window, with an 8px margin, never off the screen. */
@@ -25,7 +26,15 @@ export function createPopover({ electron, win, onInput }) {
   let current = null;
   let rect = null;
   let open = false;
+  let sequence = 0;
   let onClose = () => {};
+
+  /* The menu is told what to draw on the same channel the chrome uses for
+     events, so the preload stays a two-channel bridge. */
+  const tell = payload => {
+    if (!view || view.webContents.isDestroyed()) return;
+    view.webContents.send(EVENT, { type: 'popover', payload });
+  };
 
   function ensure() {
     if (view) return view;
@@ -43,6 +52,10 @@ export function createPopover({ electron, win, onInput }) {
        A shell that ignores it paints the menu's own colour, which is still
        readable, so this is decoration and may fail quietly. */
     try { view.setBackgroundColor('#00000000'); } catch { /* older shells */ }
+    /* A hidden view is a throttled page: timers slow down and animation
+       frames stop. The menu has to be able to measure itself before it is
+       shown, so the throttle is off for this one small surface. */
+    try { view.webContents.setBackgroundThrottling(false); } catch { /* older shells */ }
     view.setVisible(false);
     win.contentView.addChildView(view);
     view.webContents.on('before-input-event', (event, input) => {
@@ -61,6 +74,19 @@ export function createPopover({ electron, win, onInput }) {
 
   const clamp = next => placeRect(next, win.getContentSize());
 
+  /** The renderer measures itself; if it cannot, this does. A menu that
+      never appears is worse than one measured a frame late. */
+  async function measureHere() {
+    if (!view || !open || view.isVisible()) return;
+    try {
+      const height = await view.webContents.executeJavaScript(
+        '(document.getElementById("pop") || document.body).getBoundingClientRect().height',
+        true,
+      );
+      if (Number.isFinite(height) && height > 0) size(height);
+    } catch { /* the menu has gone away */ }
+  }
+
   async function show(payload, anchor) {
     if (!anchor || win.isDestroyed()) return { ok: false };
     const node = ensure();
@@ -69,9 +95,11 @@ export function createPopover({ electron, win, onInput }) {
     current = payload;
     rect = anchor;
     open = true;
+    const token = ++sequence;
     node.setVisible(false);
     node.setBounds(clamp({ ...anchor, height: Math.max(1, anchor.height || 0) }));
-    node.webContents.send('yoph:popover', current);
+    tell(current);
+    setTimeout(() => { if (open && token === sequence) measureHere(); }, 150);
     return { ok: true };
   }
 
@@ -89,7 +117,7 @@ export function createPopover({ electron, win, onInput }) {
   function update(patch) {
     if (!view || !open) return { ok: false };
     current = { ...current, ...patch };
-    view.webContents.send('yoph:popover', current);
+    tell(current);
     return { ok: true };
   }
 
@@ -97,9 +125,10 @@ export function createPopover({ electron, win, onInput }) {
     if (!open) return { ok: true };
     open = false;
     current = null;
+    sequence += 1;
     if (view) {
       view.setVisible(false);
-      view.webContents.send('yoph:popover', { kind: 'none' });
+      tell({ kind: 'none' });
     }
     onClose();
     return { ok: true };
