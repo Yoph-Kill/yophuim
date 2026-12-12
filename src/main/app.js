@@ -745,9 +745,9 @@ export async function start(electron, options = {}) {
     mediaControl,
     setSettings,
     pageData: async () => ({
-      topSites: historyModel.topSites(historyList, 8),
+      topSites: incognito ? [] : historyModel.topSites(historyList, 8),
       bookmarks: bookmarksStore,
-      recent: historyList.slice(0, 12),
+      recent: incognito ? [] : historyList.slice(0, 12),
       settings,
       account: account.state(),
       tabs: tabs.describe(),

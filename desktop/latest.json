@@ -1,10 +1,10 @@
 {
-  "version": "0.5.0",
+  "version": "0.5.1",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.5.0 brings Yoph AI closer to the page with working tab, web, wiki and weather tools, popup windows, incognito mode, new-tab audio and weather widgets, and automatic sign-in for the Yoph suite and Yoph Search. Links dragged to the tab strip open in a new tab, and Yophuim now follows your account session across all three apps.",
+  "notes": "0.5.1 keeps incognito windows from showing earlier history, gives popup windows their own isolated web content, and tidies the account menu so its status entry opens the shared Yoph status page.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.5.0/Yophuim-Setup-0.5.0.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.5.0/Yophuim-0.5.0-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.5.0/Yophuim-0.5.0-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.5.1/Yophuim-Setup-0.5.1.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.5.1/Yophuim-0.5.1-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.5.1/Yophuim-0.5.1-arm64.dmg"
   }
 }
