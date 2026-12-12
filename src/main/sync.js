@@ -22,6 +22,8 @@ const DEFAULT_SETTINGS = {
   sidebar: false,
   restoreSession: true,
   theme: 'system',
+  widgetWeather: true,
+  widgetAudio: true,
 };
 
 export function createSync({ account, dir, now = () => new Date().toISOString(), debounceMs = 1500 } = {}) {

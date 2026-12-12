@@ -1,10 +1,10 @@
 {
-  "version": "0.4.3",
+  "version": "0.5.0",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.4.3 makes Yoph Search the default search engine, with DuckDuckGo, Google and Bing still available in Settings. This build also keeps AI mode in the tab you are using and the existing account sync.",
+  "notes": "0.5.0 brings Yoph AI closer to the page with working tab, web, wiki and weather tools, popup windows, incognito mode, new-tab audio and weather widgets, and automatic sign-in for the Yoph suite and Yoph Search. Links dragged to the tab strip open in a new tab, and Yophuim now follows your account session across all three apps.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.3/Yophuim-Setup-0.4.3.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.3/Yophuim-0.4.3-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.4.3/Yophuim-0.4.3-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.5.0/Yophuim-Setup-0.5.0.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.5.0/Yophuim-0.5.0-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.5.0/Yophuim-0.5.0-arm64.dmg"
   }
 }

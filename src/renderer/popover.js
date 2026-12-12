@@ -82,6 +82,7 @@ function account(root) {
     ['bookmarks', 'Bookmarks', '', 'bookmark'],
     ['cookies', 'Cookies', '', 'cookie'],
     ['sync', 'Sync now', '', 'sync'],
+    ['incognito', data.incognito ? 'Incognito mode on' : 'Incognito mode', data.incognito ? 'On' : 'Off', 'shield'],
     ['signout', 'Sign out', '', 'logout'],
   ];
   for (const [id, label, hint, icon] of rows) row(root, { id, label, hint, icon });
@@ -95,7 +96,7 @@ function account(root) {
     accent: Boolean(update.available),
     icon: 'update',
   });
-  row(root, { id: 'about', label: 'About Yophuim', hint: 'v' + (data.version || ''), icon: 'info' });
+  row(root, { id: 'about', label: 'Status', hint: 'v' + (data.version || ''), icon: 'info' });
 
   root.addEventListener('click', async event => {
     const button = event.target.closest('button[data-id]');
@@ -113,6 +114,7 @@ function account(root) {
       return;
     }
     if (id === 'signout') { await invoke('account.signout'); close(); return; }
+    if (id === 'incognito') { await invoke('incognito.toggle'); close(); return; }
     if (id === 'about') {
       /* The status page, with the browser's own changes already chosen: this
          menu is about Yophuim, so the list opens on the app. */
@@ -201,7 +203,7 @@ function signin(root) {
   /* Cookies and settings belong to the browser, not to the account, so they
      stay within reach before signing in. */
   root.append(el('hr'));
-  for (const [id, label, icon] of [['settings', 'Settings', 'settings'], ['cookies', 'Cookies', 'cookie']]) {
+  for (const [id, label, icon] of [['settings', 'Settings', 'settings'], ['cookies', 'Cookies', 'cookie'], ['incognito', data.incognito ? 'Incognito mode on' : 'Incognito mode', 'shield']]) {
     row(root, { id, label, icon });
   }
   root.addEventListener('click', async event => {
@@ -215,6 +217,7 @@ function signin(root) {
     }
     if (id === 'settings') { await invoke('tab.new', { url: 'yoph://settings' }); close(); }
     if (id === 'cookies') { await invoke('tab.new', { url: 'yoph://cookies' }); close(); }
+    if (id === 'incognito') { await invoke('incognito.toggle'); close(); }
   });
 
   setTimeout(() => username.focus(), 30);

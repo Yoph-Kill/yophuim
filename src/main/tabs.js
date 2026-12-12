@@ -8,7 +8,7 @@ import { cleanText } from '../shared/aicontext.js';
 import * as model from '../shared/tabs.js';
 import { stepZoom } from '../shared/zoom.js';
 
-export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty, background }) {
+export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty, background, sessionFor }) {
   const views = new Map();
   /* A page view is white until its page paints, which flashes a light
      rectangle over a dark window every time a tab opens. Painting the view in
@@ -47,13 +47,46 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     return { url, file: '', internal: '' };
   }
 
+  /* Sizes from a window.open feature string, clamped to something a person can
+     use. A popup never gets Node or a preload of ours: it is a web page. */
+  function popupWindowOptions(features) {
+    const number = name => {
+      const match = String(features || '').match(new RegExp(name + '\\s*=\\s*(\\d+)', 'i'));
+      return match ? Number(match[1]) : 0;
+    };
+    const width = Math.min(1400, Math.max(320, number('width') || 520));
+    const height = Math.min(1200, Math.max(240, number('height') || 640));
+    return {
+      width,
+      height,
+      show: true,
+      autoHideMenuBar: true,
+      parent: host || undefined,
+      backgroundColor: pageColour() || undefined,
+      webPreferences: {
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        spellcheck: true,
+        webviewTag: false,
+      },
+    };
+  }
+
   function attach(view, tab) {
     const contents = view.webContents;
 
-    contents.setWindowOpenHandler(({ url, disposition }) => {
+    contents.setWindowOpenHandler(({ url, disposition, features }) => {
       if (url.startsWith('yoph://')) {
         open(url, { background: disposition === 'background-tab' });
         return { action: 'deny' };
+      }
+      /* A page that asks for a small window (sign-in, a share sheet, a media
+         player) gets one, with the opener intact so the page that opened it
+         can hear back. Plain window.open() calls and target=_blank links stay
+         tabs. */
+      if (url === 'about:blank' || (disposition === 'new-window' && String(features || '').trim())) {
+        return { action: 'allow', overrideBrowserWindowOptions: popupWindowOptions(features) };
       }
       if (/^https?:/i.test(url)) {
         open(url, { background: disposition === 'background-tab' });
@@ -173,6 +206,7 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
         nodeIntegration: false,
         spellcheck: true,
         webviewTag: false,
+        ...(sessionFor && sessionFor() ? { session: sessionFor() } : {}),
       },
     });
     views.set(tab.id, view);
@@ -288,6 +322,18 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     return { ok: true, url, title: tab.title || '', text: body };
   }
 
+  /* Run a small script in every open page on one origin. Used to hand a new
+     session to the suite and Yoph Search without asking the reader to reload. */
+  function runOnSite(origin, code) {
+    for (const view of views.values()) {
+      const contents = view.webContents;
+      if (!contents || typeof contents.executeJavaScript !== 'function') continue;
+      const url = String(contents.getURL() || '');
+      if (!url.startsWith(origin)) continue;
+      contents.executeJavaScript(code, true).catch(() => {});
+    }
+  }
+
   function setBounds(rect) {
     const changed = !bounds || rect.width !== bounds.width || rect.height !== bounds.height;
     bounds = rect;
@@ -342,6 +388,7 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     find: id => views.get(id) || null,
     describe: () => model.describe(tabs, activeId),
     readText,
+    runOnSite,
     /** The chrome tells us the strip width so a dropped tab lands where it looks. */
     fileUrlFor: name => fileUrl(PAGES[name] || PAGES.newtab),
   };

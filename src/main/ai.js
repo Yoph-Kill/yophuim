@@ -1,28 +1,151 @@
-/* The assistant itself: one question in, an answer out, with one tool the
-   model may call in between - read_tab, which asks the browser for the text of
-   a page. The request shape is Gemini's, unchanged. */
+/* The assistant itself: one question in, an answer out, with the tools the
+   website's Yoph AI has - read_tab, web_search, web_read, wiki and weather.
+   Web search goes through Yoph Search, so both assistants see the same web. */
 
 import {
-  MODEL, buildRequest, readAnswer, readCalls, readError, resolveTab, toolTurns,
+  MODEL, buildRequest, cleanText, readAnswer, readCalls, readError, resolveTab, toolTurns,
 } from '../shared/aicontext.js';
 
 const MAX_STEPS = 4;
+const SEARCH_API = 'https://yoph-search.yoph-tools.workers.dev';
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-export function createAI({ account, tabs, userName = () => '', steps = MAX_STEPS }) {
+function plainHtml(html) {
+  return String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function weatherWords(code) {
+  const n = Number(code);
+  if (n === 0) return 'clear';
+  if (n <= 2) return 'mostly clear';
+  if (n <= 3) return 'cloudy';
+  if (n <= 48) return 'fog';
+  if (n <= 57) return 'drizzle';
+  if (n <= 67) return 'rain';
+  if (n <= 77) return 'snow';
+  if (n <= 82) return 'showers';
+  if (n <= 86) return 'snow showers';
+  return 'thunderstorm';
+}
+
+export function createAI({ account, tabs, userName = () => '', steps = MAX_STEPS, fetchImpl = globalThis.fetch }) {
   let busy = false;
 
+  async function search(query, tab = 'web') {
+    const params = new URLSearchParams({ q: query, tab, page: '1' });
+    const res = await fetchImpl(SEARCH_API + '/api/search?' + params.toString(), {
+      headers: { Accept: 'application/json', 'User-Agent': UA },
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error((data && data.error) || 'Yoph Search answered ' + res.status + '.');
+    return data || {};
+  }
+
   async function runTool(call) {
-    if (call.name !== 'read_tab') {
-      return { ok: false, text: `Unknown tool: ${call.name}. The only tool is read_tab.` };
+    const args = call.args || {};
+    switch (call.name) {
+      case 'read_tab': {
+        const list = tabs.describe();
+        const tab = resolveTab(list, args.tab);
+        if (!tab) {
+          return { ok: false, text: `Error: No open tab matches ${JSON.stringify(String(args.tab || ''))}.` };
+        }
+        const read = await tabs.readText(tab.id);
+        if (!read.ok) return { ok: false, text: 'Error: ' + read.message };
+        return { ok: true, text: `Page: ${read.title || tab.title}\nAddress: ${read.url}\n\n${read.text}` };
+      }
+      case 'web_search': {
+        const query = String(args.query || '').trim();
+        if (!query) return { ok: false, text: 'Error: missing query.' };
+        try {
+          const data = await search(query, 'web');
+          const rows = Array.isArray(data.results) ? data.results.slice(0, 8) : [];
+          if (!rows.length) return { ok: false, text: `Error: Yoph Search found nothing for "${query}".` };
+          const list = rows.map((row, index) =>
+            (index + 1) + '. ' + (row.title || row.url) + ' - ' + (row.snippet || '') + ' (' + row.url + ')').join('\n');
+          const sources = rows.map((row, index) => (index + 1) + '. ' + (row.title || row.url) + ' - ' + row.url).join('\n');
+          return { ok: true, text: `Yoph Search results for "${query}":\n${list}\n\nSources:\n${sources}` };
+        } catch (error) {
+          return { ok: false, text: 'Error: ' + (error && error.message ? error.message : 'Yoph Search did not answer.') };
+        }
+      }
+      case 'web_read': {
+        const url = String(args.url || '').trim();
+        if (!/^https?:\/\//i.test(url)) return { ok: false, text: 'Error: the address must start with http:// or https://.' };
+        try {
+          const res = await fetchImpl(url, { headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml' } });
+          if (!res.ok) return { ok: false, text: `Error: the page answered ${res.status}.` };
+          const html = await res.text();
+          const title = plainHtml((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || url);
+          return { ok: true, text: `Title: ${title}\nURL: ${url}\n\n${cleanText(plainHtml(html))}` };
+        } catch (error) {
+          return { ok: false, text: 'Error: ' + (error && error.message ? error.message : 'the page could not be read.') };
+        }
+      }
+      case 'wiki': {
+        const query = String(args.query || '').trim();
+        if (!query) return { ok: false, text: 'Error: missing query.' };
+        try {
+          const data = await search(query, 'wiki');
+          const rows = Array.isArray(data.results) ? data.results.slice(0, 4) : [];
+          const answer = data.answer && data.answer.text ? String(data.answer.text) : '';
+          if (!answer && !rows.length) return { ok: false, text: `Error: no Wikipedia article for "${query}".` };
+          const list = rows.map((row, index) =>
+            (index + 1) + '. ' + (row.title || row.url) + ' - ' + (row.snippet || '') + ' (' + row.url + ')').join('\n');
+          return { ok: true, text: (answer ? answer + '\n\n' : '') + list };
+        } catch (error) {
+          return { ok: false, text: 'Error: ' + (error && error.message ? error.message : 'Wikipedia did not answer.') };
+        }
+      }
+      case 'weather': {
+        const place = String(args.place || '').trim();
+        if (!place) return { ok: false, text: 'Error: missing place.' };
+        try {
+          const geoRes = await fetchImpl('https://geocoding-api.open-meteo.com/v1/search?name='
+            + encodeURIComponent(place) + '&count=1&language=en&format=json');
+          const geo = await geoRes.json().catch(() => null);
+          const found = geo && Array.isArray(geo.results) ? geo.results[0] : null;
+          if (!found) return { ok: false, text: `Error: no place called "${place}".` };
+          const forecastRes = await fetchImpl('https://api.open-meteo.com/v1/forecast?latitude=' + found.latitude
+            + '&longitude=' + found.longitude
+            + '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m'
+            + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
+            + '&timezone=auto&forecast_days=4');
+          const out = await forecastRes.json().catch(() => null);
+          if (!out || !out.current) return { ok: false, text: 'Error: the weather service did not answer.' };
+          const now = out.current;
+          const daily = out.daily || {};
+          const days = (daily.time || []).slice(0, 3).map((date, index) => {
+            const rain = daily.precipitation_probability_max ? daily.precipitation_probability_max[index] : null;
+            return date + ': ' + weatherWords(daily.weather_code && daily.weather_code[index])
+              + ', ' + Math.round(daily.temperature_2m_min[index]) + '-' + Math.round(daily.temperature_2m_max[index]) + '°C'
+              + (rain == null ? '' : ', ' + rain + '% chance of rain');
+          }).join('\n');
+          const label = [found.name, found.country].filter(Boolean).join(', ');
+          return {
+            ok: true,
+            text: label + '\nNow: ' + Math.round(now.temperature_2m) + '°C, ' + weatherWords(now.weather_code)
+              + ', feels like ' + Math.round(now.apparent_temperature) + '°C, wind '
+              + Math.round(now.wind_speed_10m) + ' km/h\n' + days,
+          };
+        } catch (error) {
+          return { ok: false, text: 'Error: ' + (error && error.message ? error.message : 'the weather service did not answer.') };
+        }
+      }
+      default:
+        return { ok: false, text: `Error: Unknown tool: ${call.name}. The tools are read_tab, web_search, web_read, wiki and weather.` };
     }
-    const list = tabs.describe();
-    const tab = resolveTab(list, call.args.tab);
-    if (!tab) {
-      return { ok: false, text: `No open tab matches ${JSON.stringify(String(call.args.tab || ''))}.` };
-    }
-    const read = await tabs.readText(tab.id);
-    if (!read.ok) return { ok: false, text: read.message };
-    return { ok: true, text: `Page: ${read.title || tab.title}\nAddress: ${read.url}\n\n${read.text}` };
   }
 
   /**

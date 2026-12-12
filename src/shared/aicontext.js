@@ -13,6 +13,8 @@ export const SYSTEM = [
   'You cannot see a page until you ask for it: call read_tab with the tab number (or part of its',
   "title or address) and you are given that page's visible text, with the markup and scripts removed.",
   'Use read_tab when the question is about what a page says. Do not guess at a page you have not read.',
+  'For the wider web use web_search (Yoph Search powers it), web_read for one address, wiki for',
+  'a Wikipedia summary, and weather for a place. Use the tool names verbatim.',
   'Answer in the language the person writes in. Be brief: two or three short paragraphs at most,',
   'and use a short Markdown list when you are naming several things.',
   'Never invent a page, a link, a price or a fact you were not given.',
@@ -32,6 +34,56 @@ export const TAB_TOOL = {
     required: ['tab'],
   },
 };
+
+export const WEB_SEARCH_TOOL = {
+  name: 'web_search',
+  description: 'Search the web with Yoph Search and return the top results with their addresses. Use it for anything current or outside the open tabs.',
+  parameters: {
+    type: 'object',
+    properties: {
+      query: { type: 'string', description: 'What to find out, in a few words.' },
+    },
+    required: ['query'],
+  },
+};
+
+export const WEB_READ_TOOL = {
+  name: 'web_read',
+  description: 'Read one web page and return its visible text. Use it when the person gives a link, or when a search result needs more than the summary.',
+  parameters: {
+    type: 'object',
+    properties: {
+      url: { type: 'string', description: 'The full address, starting with https://' },
+    },
+    required: ['url'],
+  },
+};
+
+export const WIKI_TOOL = {
+  name: 'wiki',
+  description: 'The first paragraphs of the Wikipedia article about something. Good for people, places, things and history.',
+  parameters: {
+    type: 'object',
+    properties: {
+      query: { type: 'string', description: 'The subject, as a name.' },
+    },
+    required: ['query'],
+  },
+};
+
+export const WEATHER_TOOL = {
+  name: 'weather',
+  description: 'The weather now and for the next three days in a place. Use it for planning questions such as whether it will rain.',
+  parameters: {
+    type: 'object',
+    properties: {
+      place: { type: 'string', description: 'A town or city, such as "Bristol" or "Lisbon, Portugal".' },
+    },
+    required: ['place'],
+  },
+};
+
+export const TOOLS = [TAB_TOOL, WEB_SEARCH_TOOL, WEB_READ_TOOL, WIKI_TOOL, WEATHER_TOOL];
 
 export function tabDigest(tabs, { limit = 25, maxTitle = 90 } = {}) {
   const rows = (tabs || []).slice(0, limit);
@@ -77,7 +129,7 @@ export function buildRequest(input) {
     body: {
       systemInstruction: { parts: [{ text: systemPrompt(input.tabs, input) }] },
       contents,
-      tools: [{ functionDeclarations: [TAB_TOOL] }],
+      tools: [{ functionDeclarations: TOOLS }],
       toolConfig: { functionCallingConfig: { mode: 'AUTO' } },
       generationConfig: {
         temperature: 0.4,

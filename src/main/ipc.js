@@ -138,6 +138,10 @@ export function registerActions({ electron, ipcMain, context }) {
           return actions.signUp(payload.username, payload.password, payload.displayName);
         case 'account.signout':
           return actions.signOut();
+        case 'incognito.toggle':
+          return actions.toggleIncognito(payload.on);
+        case 'media.control':
+          return actions.mediaControl(payload.action);
         case 'account.state':
           return { ok: true, account: account.state() };
 
@@ -150,7 +154,7 @@ export function registerActions({ electron, ipcMain, context }) {
           return actions.setSettings(payload.patch || {});
 
         case 'page.data':
-          return { ok: true, ...actions.pageData() };
+          return { ok: true, ...(await actions.pageData()) };
 
         case 'window.minimise':
           win.minimize();

@@ -14,6 +14,7 @@
   <div class="fill" aria-hidden="true"></div>
   <div class="tabs" id="tabs" role="tablist" aria-label="Tabs"></div>
   <button class="icon plus" id="newtab" title="New tab (Ctrl+T)" aria-label="New tab"></button>
+  <div class="tabspace" id="tabspace" aria-hidden="true"></div>
   <div class="grip"></div>
   <div class="win-controls" id="win-controls" hidden>
     <button class="win-btn" id="win-min" title="Minimise" aria-label="Minimise"></button>
@@ -53,11 +54,7 @@
   </header>
   <div class="side-body" id="side-body">
     <div class="side-empty" id="side-empty">
-      <p>Yoph AI can read the tabs you have open and tell you what is on them.</p>
-      <div class="quick" id="quick">
-        <button type="button" data-q="Which of these tabs should I read first, and why?">What should I read first?</button>
-        <button type="button" data-q="Group these tabs by topic and name each group.">Group my tabs</button>
-      </div>
+      <p class="side-greeting" id="side-greeting">Let's dive in.</p>
     </div>
   </div>
   <form class="side-form" id="side-form">

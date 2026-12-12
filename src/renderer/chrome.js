@@ -43,6 +43,7 @@ function render() {
   renderBookmarks(bookmarks);
   renderSidebar(layout.sidebar);
   renderAvatar(account);
+  paintSideGreeting();
   renderUpdateDot();
 }
 
@@ -244,11 +245,16 @@ function renderSidebar(open) {
    used, so a long answer that read three pages says so. */
 const TOOL_WORDS = {
   read_tab: 'Reading a tab',
+  web_search: 'Searching the web',
+  web_read: 'Reading a page',
+  wiki: 'Reading Wikipedia',
+  weather: 'Checking the weather',
 };
 
 function toolLine(row) {
   const words = TOOL_WORDS[row.name] || String(row.name || 'Working').replace(/_/g, ' ');
-  const target = String((row.args && row.args.tab) || '').trim();
+  const args = row.args || {};
+  const target = String(args.tab || args.query || args.url || args.place || '').trim();
   return target ? `${words} · ${target}` : words;
 }
 
@@ -550,10 +556,14 @@ $('side-body').addEventListener('click', event => {
   if (/^https?:\/\//i.test(href)) invoke('tab.new', { url: href });
 });
 
-$('quick').addEventListener('click', event => {
-  const button = event.target.closest('button[data-q]');
-  if (button) ask(button.dataset.q);
-});
+function paintSideGreeting() {
+  const node = $('side-greeting');
+  if (!node) return;
+  const account = (state && state.account) || {};
+  const user = account.user || {};
+  const name = account.signedIn ? String(user.displayName || account.username || '').trim() : '';
+  node.textContent = name ? `Let's dive in, ${name}.` : "Let's dive in.";
+}
 
 /* Drag a tab to reorder it. The strip reorders under the pointer as the drag
    moves, so the tab never jumps at the end; the others slide out of the way

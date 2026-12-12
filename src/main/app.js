@@ -53,6 +53,29 @@ export async function start(electron, options = {}) {
 
   const defaultBrowser = createDefaultBrowser({ app, shell, platform: process.platform });
 
+  /* The suite and Yoph Search run on this origin; the page preload asks for
+     the account token before those pages boot, so they open signed in. */
+  const SITE_ORIGIN = 'https://yoph-kill.github.io/';
+  const authForSite = url => {
+    if (!String(url || '').startsWith(SITE_ORIGIN)) return null;
+    const state = account.state();
+    return state.signedIn && account.token ? { token: account.token } : null;
+  };
+  ipcMain.on('yoph:auth-for', (event, url) => {
+    event.returnValue = authForSite(url);
+  });
+
+  /* A page that is already open does not ask again, so a sign-in or sign-out
+     is written into the suite and Yoph Search tabs that are already there. */
+  const pushSiteSession = () => {
+    const token = account.state().signedIn ? account.token : '';
+    const quoted = JSON.stringify(token);
+    const code = token
+      ? `try { localStorage.setItem('yoph.token', ${quoted}); document.cookie = 'yoph.token=' + encodeURIComponent(${quoted}) + '; Path=/; Max-Age=31536000; SameSite=Lax; Secure'; window.dispatchEvent(new CustomEvent('yoph:session', { detail: { token: ${quoted} } })); } catch (e) {}`
+      : `try { localStorage.removeItem('yoph.token'); document.cookie = 'yoph.token=; Path=/; Max-Age=0; SameSite=Lax; Secure'; window.dispatchEvent(new CustomEvent('yoph:session', { detail: { token: '' } })); } catch (e) {}`;
+    tabs.runOnSite(SITE_ORIGIN, code);
+  };
+
   const updater = createUpdater({
     dir: userData,
     current: app.getVersion(),
@@ -69,6 +92,8 @@ export async function start(electron, options = {}) {
   let historyList = snapshot.history;
   let sidebarOpen = Boolean(settings.sidebar);
   let tabsState = { tabs: [], activeId: null };
+  let incognito = false;
+  let incognitoSession = null;
   let chromeView = null;
   let popover = null;
   let bootMs = 0;
@@ -168,6 +193,9 @@ export async function start(electron, options = {}) {
     electron,
     preloadPage: PRELOAD_PAGE,
     background: pageBackground,
+    /* Incognito tabs get their own in-memory session, so cookies, cache and
+       storage go when the mode ends. Normal tabs keep the default session. */
+    sessionFor: () => incognitoSession,
     onState: next => {
       tabsState = next;
       recordHistory(next);
@@ -188,6 +216,7 @@ export async function start(electron, options = {}) {
   });
 
   function recordHistory(state) {
+    if (incognito) return;
     for (const tab of state.tabs) {
       if (!tab.url || tab.loading) continue;
       if (!/^https?:/i.test(tab.url)) continue;
@@ -358,7 +387,13 @@ export async function start(electron, options = {}) {
   }
 
   function removeBookmark(id) {
-    bookmarksStore = bookmarkModel.remove(bookmarksStore, id);
+    /* Removing a bookmark removes every copy of that address, not just the
+       one in the folder the menu was opened from. */
+    const item = bookmarksStore.items.find(row => row.id === id && !row.deleted);
+    const ids = item
+      ? bookmarksStore.items.filter(row => row.url === item.url && !row.deleted).map(row => row.id)
+      : [id];
+    for (const rowId of ids) bookmarksStore = bookmarkModel.remove(bookmarksStore, rowId);
     sync.setBookmarks(bookmarksStore);
     broadcast();
     return { ok: true };
@@ -468,10 +503,11 @@ export async function start(electron, options = {}) {
         sync: syncLine(),
         update: updater.state(),
         version: app.getVersion(),
+        incognito,
       }, anchor);
     }
     if (kind === 'signin') {
-      return popover.show({ kind, theme: settings.theme, focus: true, signup: SIGNUP_URL }, anchor);
+      return popover.show({ kind, theme: settings.theme, focus: true, signup: SIGNUP_URL, incognito }, anchor);
     }
     if (kind === 'suggest') {
       return popover.show({
@@ -578,6 +614,74 @@ export async function start(electron, options = {}) {
     return { ok: true };
   }
 
+  /* Incognito is a mode of this window: a fresh in-memory session for every
+     page, no history rows, and a new tab so the old session's pages are gone.
+     It is offered whether or not an account is signed in. */
+  function toggleIncognito(next) {
+    const want = typeof next === 'boolean' ? next : !incognito;
+    if (want === incognito) return { ok: true, incognito };
+    incognito = want;
+    const previous = incognitoSession;
+    incognitoSession = want && session ? session.fromPartition('yoph-incognito-' + Date.now().toString(36)) : null;
+    const fresh = tabs.open('yoph://newtab', { background: true });
+    for (const tab of tabs.list().slice()) {
+      if (tab.id !== fresh) tabs.close(tab.id);
+    }
+    tabs.activate(fresh);
+    if (previous && previous.clearStorageData) previous.clearStorageData().catch(() => {});
+    try { win.setTitle(want ? 'Yophuim (Incognito)' : 'Yophuim'); } catch { /* older shells */ }
+    broadcast();
+    return { ok: true, incognito };
+  }
+
+  /* ------------------------------------------------------------- widgets */
+  /* The new tab page asks for these: the tab making sound, and a weather
+     reading for this connection's rough location. Neither is stored. */
+  function audibleTab() {
+    for (const tab of tabsState.tabs) {
+      const view = tabs.find(tab.id);
+      const contents = view && view.webContents;
+      if (contents && !contents.isDestroyed() && contents.isCurrentlyAudible && contents.isCurrentlyAudible()) {
+        return { tab, contents };
+      }
+    }
+    return null;
+  }
+
+  async function mediaInfo() {
+    if (settings.widgetAudio === false) return null;
+    const hit = audibleTab();
+    if (!hit) return null;
+    let meta = null;
+    try {
+      meta = await Promise.race([
+        hit.contents.executeJavaScript(`(() => {
+        const m = navigator.mediaSession && navigator.mediaSession.metadata;
+        if (!m) return null;
+        const art = Array.isArray(m.artwork) && m.artwork.length ? String(m.artwork[m.artwork.length - 1].src || '') : '';
+        return { title: String(m.title || ''), artist: String(m.artist || ''), album: String(m.album || ''), art };
+      })()`, true),
+        new Promise(resolve => setTimeout(() => resolve(null), 800)),
+      ]);
+    } catch { /* a page can refuse; the title still helps */ }
+    return {
+      title: (meta && meta.title) || hit.tab.title || 'Playing',
+      artist: (meta && meta.artist) || '',
+      album: (meta && meta.album) || '',
+      art: (meta && meta.art) || '',
+    };
+  }
+
+  function mediaControl(action) {
+    const hit = audibleTab();
+    if (!hit) return { ok: false, message: 'Nothing is playing.' };
+    const keyCode = action === 'next' ? 'MediaNextTrack'
+      : action === 'prev' ? 'MediaPreviousTrack' : 'MediaPlayPause';
+    hit.contents.sendInputEvent({ type: 'keyDown', keyCode });
+    hit.contents.sendInputEvent({ type: 'keyUp', keyCode });
+    return { ok: true };
+  }
+
   const actions = {
     info: () => ({
       version: app.getVersion(),
@@ -587,6 +691,7 @@ export async function start(electron, options = {}) {
       platform: process.platform,
       bootMs,
       secretMode: secret.mode(),
+      incognito,
     }),
     resolve: text => toUrl(text, { engine: settings.engine }),
     /* AI mode on the new tab page: the question replaces the new tab with the
@@ -636,8 +741,10 @@ export async function start(electron, options = {}) {
     signIn,
     signUp,
     signOut,
+    toggleIncognito,
+    mediaControl,
     setSettings,
-    pageData: () => ({
+    pageData: async () => ({
       topSites: historyModel.topSites(historyList, 8),
       bookmarks: bookmarksStore,
       recent: historyList.slice(0, 12),
@@ -646,6 +753,8 @@ export async function start(electron, options = {}) {
       tabs: tabs.describe(),
       update: updater.state(),
       version: app.getVersion(),
+      incognito,
+      widgets: { audio: await mediaInfo() },
     }),
     showDownload,
     listCookies,
@@ -785,7 +894,7 @@ export async function start(electron, options = {}) {
     }
     broadcast();
   });
-  account.onChange(() => broadcast());
+  account.onChange(() => { broadcast(); pushSiteSession(); });
 
   /* ------------------------------------------------------------- boot up */
   /* A renderer that never reports in must not hold the window hostage. */

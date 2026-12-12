@@ -12,7 +12,7 @@ npm run bench      # boot budget
 npm run dist       # installers (needs Windows or macOS)
 ```
 
-Status page: <https://yoph-kill.github.io/yophuim/status.html>
+Status page: <https://yoph-kill.github.io/yoph-tools/status.html>
 Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
 
 ## What it does

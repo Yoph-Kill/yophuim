@@ -103,8 +103,7 @@ function paintLogo(node) {
 /* AI mode turns the search bar into a question box for the website's AI page:
    the left glyph becomes the assistant's sparkle, the right button becomes the
    way out, and Enter opens Yoph AI in this tab with the question already sent.
-   The mode is remembered, so a new tab keeps the one you were in. */
-const AI_MODE_KEY = 'yophuim.aimode';
+   Every new page starts in search mode; AI mode is a choice for this page. */
 
 function newtab(root) {
   root.innerHTML = `
@@ -115,6 +114,27 @@ function newtab(root) {
         <input id="q" placeholder="Search or type a web address" spellcheck="false" autocomplete="off" aria-label="Search or type a web address">
         <button type="button" class="mode" id="mode" aria-pressed="false">AI mode</button>
       </form>
+      <div class="widgets" id="widgets">
+        <section class="widget audio" id="w-audio" aria-label="Now playing" hidden>
+          <img class="audio-art" id="audio-art" alt="" hidden>
+          <div class="widget-text">
+            <b id="audio-title"></b>
+            <span id="audio-artist"></span>
+          </div>
+          <div class="widget-controls">
+            <button type="button" id="audio-prev" title="Previous track" aria-label="Previous track">&#9198;</button>
+            <button type="button" id="audio-toggle" title="Play or pause" aria-label="Play or pause">&#9199;</button>
+            <button type="button" id="audio-next" title="Next track" aria-label="Next track">&#9197;</button>
+          </div>
+        </section>
+        <section class="widget weather" id="w-weather" aria-label="Weather" hidden>
+          <span class="weather-glyph" id="weather-glyph" aria-hidden="true"></span>
+          <div class="widget-text">
+            <b id="weather-temp"></b>
+            <span id="weather-city"></span>
+          </div>
+        </section>
+      </div>
     </div>`;
 
   paintLogo(root.querySelector('#mark'));
@@ -123,7 +143,6 @@ function newtab(root) {
   const icon = root.querySelector('#search-icon');
   const mode = root.querySelector('#mode');
   let ai = false;
-  try { ai = localStorage.getItem(AI_MODE_KEY) === '1'; } catch { ai = false; }
 
   function paintMode() {
     icon.innerHTML = iconSvg(ai ? 'sparkle' : 'search', 16);
@@ -139,7 +158,6 @@ function newtab(root) {
 
   mode.addEventListener('click', () => {
     ai = !ai;
-    try { localStorage.setItem(AI_MODE_KEY, ai ? '1' : '0'); } catch { /* private window */ }
     paintMode();
     input.focus();
   });
@@ -153,6 +171,102 @@ function newtab(root) {
     if (ai) invoke('ai.open', { text: question });
     else open(question);
   });
+
+  /* Two widgets under the bar: what is playing, and the weather. Both can be
+     turned off in Settings. The audio one is only drawn while a tab is making
+     sound; the weather is cached for half an hour. */
+  const audioBox = root.querySelector('#w-audio');
+  const weatherBox = root.querySelector('#w-weather');
+  const audioArt = root.querySelector('#audio-art');
+  const WEATHER_KEY = 'yophuim.weather';
+  let weather = null;
+  let weatherTryAt = 0;
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(WEATHER_KEY) || 'null');
+    if (saved && Date.now() - Number(saved.at || 0) < 30 * 60 * 1000) weather = saved;
+  } catch { /* no cache */ }
+
+  function weatherLook(code) {
+    const n = Number(code);
+    if (n === 0) return ['Clear', '\u2600\ufe0f'];
+    if (n <= 2) return ['Mostly clear', '\u26c5'];
+    if (n <= 3) return ['Cloudy', '\u2601\ufe0f'];
+    if (n <= 48) return ['Fog', '\ud83c\udf2b\ufe0f'];
+    if (n <= 67) return ['Rain', '\ud83c\udf27\ufe0f'];
+    if (n <= 77) return ['Snow', '\u2744\ufe0f'];
+    if (n <= 82) return ['Showers', '\ud83c\udf26\ufe0f'];
+    if (n <= 86) return ['Snow', '\ud83c\udf28\ufe0f'];
+    return ['Storm', '\u26c8\ufe0f'];
+  }
+
+  async function loadWeather() {
+    if (weather || Date.now() - weatherTryAt < 10 * 60 * 1000) return;
+    weatherTryAt = Date.now();
+    try {
+      const placeRes = await fetch('https://ipapi.co/json/');
+      if (!placeRes.ok) return;
+      const place = await placeRes.json();
+      const lat = Number(place.latitude);
+      const lon = Number(place.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + lat
+        + '&longitude=' + lon + '&current=temperature_2m,weather_code&timezone=auto');
+      if (!res.ok) return;
+      const body = await res.json();
+      const current = body.current || {};
+      const temp = Math.round(Number(current.temperature_2m));
+      if (!Number.isFinite(temp)) return;
+      weather = {
+        temp,
+        code: Number(current.weather_code),
+        city: String(place.city || place.region || place.country_name || '').slice(0, 60),
+        at: Date.now(),
+      };
+      try { localStorage.setItem(WEATHER_KEY, JSON.stringify(weather)); } catch { /* private */ }
+    } catch { /* hide the widget; try again later */ }
+  }
+
+  function paintWidgets(data) {
+    const prefs = (data && data.settings) || {};
+    const audio = data && data.widgets && data.widgets.audio;
+    const showAudio = prefs.widgetAudio !== false && Boolean(audio);
+    audioBox.hidden = !showAudio;
+    if (showAudio) {
+      root.querySelector('#audio-title').textContent = audio.title || 'Playing';
+      root.querySelector('#audio-artist').textContent = [audio.artist, audio.album].filter(Boolean).join(' · ');
+      const art = /^https:|^data:image\//.test(String(audio.art || '')) ? audio.art : '';
+      audioArt.hidden = !art;
+      if (art) audioArt.src = art;
+      else audioArt.removeAttribute('src');
+    }
+
+    const showWeather = prefs.widgetWeather !== false && Boolean(weather);
+    weatherBox.hidden = !showWeather;
+    if (showWeather) {
+      const [words, glyph] = weatherLook(weather.code);
+      root.querySelector('#weather-glyph').textContent = glyph;
+      root.querySelector('#weather-temp').textContent = `${weather.temp}° · ${words}`;
+      root.querySelector('#weather-city').textContent = weather.city || 'Current location';
+    }
+  }
+
+  async function refreshWidgets() {
+    const data = await invoke('page.data');
+    if (!data || !data.ok) return;
+    paintWidgets(data);
+    if (data.settings && data.settings.widgetWeather !== false) {
+      await loadWeather();
+      paintWidgets(data);
+    }
+  }
+
+  for (const [id, action] of [['audio-prev', 'prev'], ['audio-toggle', 'toggle'], ['audio-next', 'next']]) {
+    root.querySelector('#' + id).addEventListener('click', () => invoke('media.control', { action }));
+  }
+
+  refreshWidgets();
+  setInterval(() => { if (!document.hidden) refreshWidgets(); }, 4000);
   setTimeout(() => input.focus(), 30);
 }
 
@@ -196,6 +310,14 @@ function settings(root) {
         <div class="row">
           <div class="label"><b>Reopen the tabs from last time</b><span>Start where you left off.</span></div>
           <button type="button" class="switch" role="switch" aria-checked="false" id="restoreSession" aria-label="Reopen the tabs from last time"></button>
+        </div>
+        <div class="row">
+          <div class="label"><b>Weather widget</b><span>Current weather under the new tab search bar.</span></div>
+          <button type="button" class="switch" role="switch" aria-checked="false" id="widgetWeather" aria-label="Show the weather widget"></button>
+        </div>
+        <div class="row">
+          <div class="label"><b>Audio widget</b><span>Cover art and playback controls while something is playing.</span></div>
+          <button type="button" class="switch" role="switch" aria-checked="false" id="widgetAudio" aria-label="Show the audio widget"></button>
         </div>
       </section>
       <section class="card"><h2>Browser</h2>
@@ -243,7 +365,7 @@ function settings(root) {
     });
   }
 
-  for (const id of ['bookmarksBar', 'restoreSession']) {
+  for (const id of ['bookmarksBar', 'restoreSession', 'widgetWeather', 'widgetAudio']) {
     root.querySelector('#' + id).addEventListener('click', event => {
       const on = event.currentTarget.getAttribute('aria-checked') !== 'true';
       event.currentTarget.setAttribute('aria-checked', String(on));
@@ -328,6 +450,8 @@ function settings(root) {
       paintGroup(root.querySelector('[aria-label="Theme"]'), data.settings.theme);
       root.querySelector('#bookmarksBar').setAttribute('aria-checked', String(Boolean(data.settings.bookmarksBar)));
       root.querySelector('#restoreSession').setAttribute('aria-checked', String(Boolean(data.settings.restoreSession)));
+      root.querySelector('#widgetWeather').setAttribute('aria-checked', String(data.settings.widgetWeather !== false));
+      root.querySelector('#widgetAudio').setAttribute('aria-checked', String(data.settings.widgetAudio !== false));
       root.querySelector('#history-note').textContent = `${(data.recent || []).length} pages.`;
       paintUpdate({ ...(data.update || {}), ok: true, version: (data.update && data.update.version) || data.version });
 
