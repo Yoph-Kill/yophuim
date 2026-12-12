@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data: file:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
 <title>Yophuim</title>
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="chrome.css">
@@ -43,9 +43,10 @@
 
 <aside class="sidebar" id="sidebar" hidden aria-label="Yoph AI">
   <header class="side-head">
-    <span class="side-mark"></span>
+    <span class="side-mark" id="side-mark" aria-hidden="true"></span>
     <span class="side-title">Yoph AI</span>
-    <span class="chip" id="side-chip">No tabs open</span>
+    <button class="icon" id="chat-new" title="New chat (Ctrl+Shift+N)" aria-label="New chat"></button>
+    <button class="icon" id="chat-pick" title="Your chats" aria-label="Your chats"></button>
     <button class="icon" id="side-close" title="Close (Esc)" aria-label="Close"></button>
   </header>
   <div class="side-body" id="side-body">
@@ -63,7 +64,6 @@
   </form>
 </aside>
 
-<div class="menu" id="menu" hidden></div>
 <div class="toast" id="toast" hidden></div>
 
 <script src="chrome.js"></script>

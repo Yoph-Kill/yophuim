@@ -3,7 +3,7 @@
 ## Commands
 
 ```
-npm test                  # node --test test/*.test.mjs — 88 tests
+npm test                  # node --test test/*.test.mjs — 111 tests
 npm run bench             # boot budget; fails above 150 ms median
 npm start                 # needs a display
 npm run smoke -- --no-sandbox   # opens, prints boot time, quits (CI uses xvfb)
@@ -22,6 +22,30 @@ whole main process is tested in CI on three operating systems.
   the same commit.
 - `src/main/app.js` takes `electron` as an argument and `main.js` passes the real
   one. Do not import `electron` anywhere else in `src/main/`.
+
+## Where a menu lives
+
+A `WebContentsView` cannot paint over another view from underneath, so a dropdown
+that crosses the toolbar edge used to be cut off where the page began. Everything
+that opens below the chrome (the account menu, the AI menu, bookmark menus) is one
+small view, `src/renderer/popover.html`, placed by `src/main/popover.js`. Its
+placement maths is a pure function, `placeRect`, so it is tested without Electron.
+
+## The sidebar is a chat
+
+`src/main/chats.js` keeps Yoph AI conversations as real chats: a file in
+`/data/chats` that the website's Chats app shows, with the messages in the
+server's own table. A conversation started in the sidebar can be read on the
+website and the other way round, so the sidebar is not a private transcript.
+Ctrl+Shift+A opens it, Ctrl+Shift+N starts a new chat.
+
+## The logo
+
+The new tab page shows `assets/logo.png`; until that file exists it shows the
+name in the accent colour, so no page invents a mark. The window icon uses the
+same file when it is there. For installers, drop a 512×512 `assets/logo.png` and
+add `"icon": "assets/logo.png"` to `build` in `package.json` — do not add the
+setting before the picture, because electron-builder fails on a missing icon.
 
 ## Style
 

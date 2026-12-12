@@ -1,6 +1,6 @@
 /* Behaviour for the four pages Yophuim serves itself. One file, switched on
    document.body.dataset.page, so the pages stay small and the shared pieces
-   (escaping, times, empty states) are written once. */
+   (links, times, empty states) are written once. */
 
 const invoke = (type, payload = {}) => window.yoph.invoke(type, payload);
 
@@ -35,23 +35,83 @@ const host = url => {
 
 const open = url => invoke('nav.go', { text: url });
 
-const MARK = `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
-  <circle cx="24" cy="24" r="21" stroke="#dd7e6b" stroke-width="2.4"/>
-  <path d="M24 13v11l8 5" stroke="#dd7e6b" stroke-width="2.4" stroke-linecap="round"/>
-</svg>`;
+/** A real link: it looks and behaves like one, and it opens in this tab, in a
+    new tab with Ctrl, or in a background tab with the middle button. */
+const link = (url, className) => {
+  const node = el('a', className);
+  node.href = url;
+  node.addEventListener('click', event => {
+    event.preventDefault();
+    if (event.metaKey || event.ctrlKey) invoke('tab.new', { url, background: true });
+    else open(url);
+  });
+  node.addEventListener('auxclick', event => {
+    if (event.button !== 1) return;
+    event.preventDefault();
+    invoke('tab.new', { url, background: true });
+  });
+  return node;
+};
+
+const faviconFor = url => {
+  try {
+    return new URL(url).origin + '/favicon.ico';
+  } catch {
+    return '';
+  }
+};
+
+/** A page's icon. The picture is only put in the row once it has loaded, so a
+    missing favicon leaves the site's first letter in place of a broken image. */
+const favicon = (url, stored) => {
+  const box = el('span', 'fav');
+  box.append(el('i', 'letter', firstLetter(url)));
+  const src = stored || faviconFor(url);
+  if (!src) return box;
+  const probe = new Image();
+  probe.alt = '';
+  probe.addEventListener('load', () => {
+    box.classList.add('has-img');
+    box.append(probe);
+  });
+  probe.src = src;
+  return box;
+};
+
+const firstLetter = url => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '').slice(0, 1).toUpperCase();
+  } catch {
+    return '•';
+  }
+};
+
+/** The app's own logo. Until the picture is in the build the name stands in
+    for it, so the page never shows a mark that is not the app's. */
+function paintLogo(node) {
+  const img = el('img');
+  img.alt = 'Yophuim';
+  img.src = '../../../assets/logo.png';
+  img.addEventListener('error', () => {
+    img.remove();
+    node.append(el('span', 'wordmark', 'Yophuim'));
+  });
+  node.append(img);
+}
 
 /* ------------------------------------------------------------------ new tab */
 function newtab(root) {
   root.innerHTML = `
     <div class="wrap">
-      <div class="mark">${MARK}</div>
+      <div class="mark" id="mark"></div>
       <form class="search" id="search">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
         <input id="q" placeholder="Search or type a web address" spellcheck="false" autocomplete="off" aria-label="Search or type a web address">
       </form>
       <div class="tiles" id="tiles"></div>
-      <div class="newtab-foot" id="foot"></div>
     </div>`;
+
+  paintLogo(root.querySelector('#mark'));
 
   const input = root.querySelector('#q');
   root.querySelector('#search').addEventListener('submit', event => {
@@ -65,12 +125,9 @@ function newtab(root) {
     const tiles = root.querySelector('#tiles');
     tiles.textContent = '';
     for (const site of data.topSites || []) {
-      const tile = el('button', 'tile');
+      const tile = link(site.url, 'tile');
       tile.title = site.url;
-      const letter = el('span', 'letter', (site.host || '?').slice(0, 1).toUpperCase());
-      const label = el('span', null, site.host);
-      tile.append(letter, label);
-      tile.addEventListener('click', () => open(site.url));
+      tile.append(el('span', 'letter', (site.host || '?').slice(0, 1).toUpperCase()), el('span', null, site.host));
       tiles.append(tile);
     }
     if (!data.topSites || data.topSites.length === 0) {
@@ -78,17 +135,6 @@ function newtab(root) {
       hint.style.gridColumn = '1 / -1';
       tiles.append(hint);
     }
-
-    const foot = root.querySelector('#foot');
-    foot.textContent = '';
-    const account = data.account || {};
-    foot.append(el('span', null, account.signedIn
-      ? `Signed in as ${(account.user && (account.user.displayName || account.user.username)) || account.username}`
-      : 'Not signed in — use the avatar in the toolbar'));
-    foot.append(el('span', null, '·'));
-    const ask = el('button', null, 'Ask Yoph about these tabs');
-    ask.addEventListener('click', () => invoke('sidebar.set', { open: true }));
-    foot.append(ask);
   });
 }
 
@@ -104,7 +150,6 @@ function settings(root) {
   root.innerHTML = `
     <div class="wrap">
       <h1>Settings</h1>
-      <p class="lede">Yophuim keeps these in your Yoph account, so the browser feels the same on every computer you sign in to.</p>
       <section class="card"><h2>Account</h2><div id="account"></div></section>
       <section class="card"><h2>Search</h2>
         <div class="row">
@@ -140,7 +185,7 @@ function settings(root) {
       </section>
       <section class="card"><h2>Data</h2>
         <div class="row">
-          <div class="label"><b>Saved to your account</b><span id="sync-note">Bookmarks, history and settings.</span></div>
+          <div class="label"><b>Sync now</b><span id="sync-note">Bookmarks, history and settings.</span></div>
           <button class="btn" id="sync">Sync now</button>
         </div>
         <div class="row">
@@ -155,7 +200,6 @@ function settings(root) {
           <button class="btn" id="update">Check for updates</button>
         </div>
       </section>
-      <p class="foot">Bookmarks and history are kept in your account, in a folder the website does not show. Nothing is sent anywhere else.</p>
     </div>`;
 
   const set = patch => invoke('settings.set', { patch });
@@ -233,7 +277,7 @@ function settings(root) {
       root.querySelector('#bookmarksBar').setAttribute('aria-checked', String(Boolean(data.settings.bookmarksBar)));
       root.querySelector('#restoreSession').setAttribute('aria-checked', String(Boolean(data.settings.restoreSession)));
       root.querySelector('#sidebar').setAttribute('aria-checked', String(Boolean(data.settings.sidebar)));
-      root.querySelector('#history-note').textContent = `${(data.recent || []).length} of your recent pages are listed in History.`;
+      root.querySelector('#history-note').textContent = `${(data.recent || []).length} pages.`;
       paintUpdate({ ...(data.update || {}), ok: true, version: (data.update && data.update.version) || data.version });
 
       const account = root.querySelector('#account');
@@ -243,9 +287,7 @@ function settings(root) {
       const name = el('b', null, data.account.signedIn
         ? ((data.account.user && (data.account.user.displayName || data.account.user.username)) || data.account.username)
         : 'Not signed in');
-      const sub = el('span', null, data.account.signedIn
-        ? 'Bookmarks and history are saved to this account.'
-        : 'Sign in from the avatar in the toolbar to save your data.');
+      const sub = el('span', null, data.account.signedIn ? '' : 'Sign in from the avatar in the toolbar.');
       label.append(name, sub);
       row.append(label);
       if (data.account.signedIn) {
@@ -269,7 +311,6 @@ function history(root) {
   root.innerHTML = `
     <div class="wrap">
       <h1>History</h1>
-      <p class="lede">Pages you visited on every computer signed in to your account.</p>
       <div class="searchline">
         <input type="text" id="q" placeholder="Search history" spellcheck="false">
         <button class="btn" id="clear">Clear all</button>
@@ -289,9 +330,9 @@ function history(root) {
     for (const row of rows) {
       const item = el('li');
       const what = el('div', 'what');
-      const title = el('b', null, row.title || row.url);
-      const url = el('span', null, row.url);
-      what.append(title, url);
+      const go = link(row.url);
+      go.append(el('b', null, row.title || row.url), el('span', 'url', row.url));
+      what.append(go);
       const time = el('span', 'when', when(row.at));
       const drop = el('button', 'drop', '×');
       drop.title = 'Remove from history';
@@ -300,8 +341,6 @@ function history(root) {
         item.remove();
       });
       item.append(what, time, drop);
-      item.addEventListener('dblclick', () => open(row.url));
-      item.style.cursor = 'default';
       list.append(item);
     }
   };
@@ -328,22 +367,26 @@ function bookmarks(root) {
   root.innerHTML = `
     <div class="wrap">
       <h1>Bookmarks</h1>
-      <p class="lede">Saved to your Yoph account. Ctrl+D saves the page you are reading.</p>
       <section class="card"><ul class="list" id="list"></ul></section>
     </div>`;
 
   const list = root.querySelector('#list');
-  invoke('bookmark.list').then(result => {
+  const rows = new Map();
+
+  const paint = items => {
     list.textContent = '';
-    const items = result && result.ok ? result.bookmarks.items : [];
+    rows.clear();
     if (items.length === 0) {
       list.append(el('li', 'empty', 'No bookmarks yet. Press Ctrl+D on a page you want to keep.'));
       return;
     }
     for (const item of items) {
       const row = el('li');
+      row.dataset.id = item.id;
       const what = el('div', 'what');
-      what.append(el('b', null, item.title), el('span', null, item.url));
+      const go = link(item.url, 'with-icon');
+      go.append(favicon(item.url, item.favicon), el('b', null, item.title), el('span', 'url', item.url));
+      what.append(go);
       const drop = el('button', 'drop', '×');
       drop.title = 'Remove bookmark';
       drop.addEventListener('click', async () => {
@@ -351,10 +394,59 @@ function bookmarks(root) {
         row.remove();
       });
       row.append(what, drop);
-      row.addEventListener('dblclick', () => open(item.url));
+      row.addEventListener('contextmenu', event => {
+        event.preventDefault();
+        invoke('bookmark.menu', { id: item.id, from: 'page' });
+      });
+      rows.set(item.id, { row, item });
       list.append(row);
     }
+  };
+
+  const edit = id => {
+    const entry = rows.get(id);
+    if (!entry) return;
+    const { row, item } = entry;
+    row.textContent = '';
+    const form = el('form', 'edit');
+    const title = el('input');
+    title.type = 'text';
+    title.value = item.title;
+    title.placeholder = 'Name';
+    const url = el('input');
+    url.type = 'text';
+    url.value = item.url;
+    url.placeholder = 'Address';
+    const buttons = el('div', 'buttons');
+    const save = el('button', 'btn primary', 'Save');
+    save.type = 'submit';
+    const cancel = el('button', 'btn', 'Cancel');
+    cancel.type = 'button';
+    buttons.append(save, cancel);
+    form.append(title, url, buttons);
+    row.append(form);
+    title.focus();
+    title.select();
+
+    cancel.addEventListener('click', () => load());
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const result = await invoke('bookmark.update', { id, title: title.value, url: url.value });
+      if (result.ok) load();
+      else url.focus();
+    });
+  };
+
+  const load = async () => {
+    const result = await invoke('bookmark.list');
+    paint(result && result.ok ? result.bookmarks.items : []);
+  };
+
+  window.yoph.onEvent(event => {
+    if (event && event.type === 'edit-bookmark') edit(event.id);
   });
+
+  load();
 }
 
 /* Every page follows the person's own theme, not only the desktop's. */

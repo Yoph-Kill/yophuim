@@ -7,7 +7,7 @@ export const STATE = 'yoph:state';
 export const EVENT = 'yoph:event';
 
 export function registerActions({ electron, ipcMain, context }) {
-  const { tabs, account, sync, ai, window: win, shell, actions } = context;
+  const { tabs, account, sync, ai, chats, popover, window: win, shell, actions } = context;
 
   ipcMain.handle(CHANNEL, async (_event, message) => {
     const type = String((message && message.type) || '');
@@ -71,12 +71,45 @@ export function registerActions({ electron, ipcMain, context }) {
           ai.reset();
           return { ok: true };
 
+        case 'chats.list':
+          await chats.refresh();
+          return { ok: true, ...chats.state() };
+        case 'chats.open': {
+          const opened = await chats.open(payload.fileId);
+          actions.notify();
+          return opened;
+        }
+        case 'chats.new':
+          chats.start();
+          actions.notify();
+          return { ok: true };
+        case 'chats.ask': {
+          const asked = await chats.ask(payload.text);
+          actions.notify();
+          return asked;
+        }
+
+        case 'popover.open':
+          return actions.openPopover(payload);
+        case 'popover.update':
+          return actions.updatePopover(payload.patch || payload || {});
+        case 'popover.close':
+          return actions.closePopover();
+        case 'popover.size':
+          return actions.popoverSize(payload.height);
+        case 'popover.state':
+          return actions.popoverState();
+
         case 'bookmark.toggle':
-          return actions.toggleBookmark(payload.url, payload.title);
+          return actions.toggleBookmark(payload.url, payload.title, payload.favicon);
         case 'bookmark.add':
           return actions.addBookmark(payload);
+        case 'bookmark.update':
+          return actions.updateBookmark(payload);
         case 'bookmark.remove':
           return actions.removeBookmark(payload.id);
+        case 'bookmark.menu':
+          return actions.bookmarkMenu(payload, payload.from === 'page' ? 'page' : 'chrome', _event);
         case 'bookmark.list':
           return { ok: true, bookmarks: sync.snapshot().bookmarks };
 

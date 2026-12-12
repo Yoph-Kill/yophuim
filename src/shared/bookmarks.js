@@ -34,6 +34,13 @@ function cleanUrl(url) {
   return /^(https?|file|yoph):/i.test(text) ? text : '';
 }
 
+/** Only a picture a browser can load from a page it already trusts. */
+export function cleanIcon(value) {
+  const text = String(value || '').trim();
+  if (text.length > 4096) return '';
+  return /^(https?|data:image\/)/i.test(text) ? text : '';
+}
+
 export function titleFor(url, title) {
   const text = String(title || '').trim();
   if (text) return text.slice(0, 200);
@@ -47,22 +54,31 @@ export function titleFor(url, title) {
 
 /** Adding the same URL to the same folder twice keeps one bookmark; adding
     back something deleted revives it under its old id. */
-export function add(store, { url, title, folder = ROOT, at = new Date().toISOString() } = {}) {
+export function add(store, { url, title, folder = ROOT, favicon = '', at = new Date().toISOString() } = {}) {
   const clean = cleanUrl(url);
   if (!clean) return { store, item: null, added: false };
   const parent = exists(store, folder) ? folder : ROOT;
+  const icon = cleanIcon(favicon);
   const twin = store.items.find(item => item.url === clean && item.folder === parent && live(item));
   if (twin) return { store, item: twin, added: false };
   const revived = store.items.find(item => item.url === clean && item.folder === parent && item.deleted);
   if (revived) {
-    const item = { ...revived, title: titleFor(clean, title || revived.title), deleted: false, updatedAt: at };
+    const item = {
+      ...revived,
+      title: titleFor(clean, title || revived.title),
+      favicon: icon || revived.favicon || '',
+      deleted: false,
+      updatedAt: at,
+    };
     return {
       store: { ...store, items: store.items.map(row => (row.id === item.id ? item : row)) },
       item,
       added: true,
     };
   }
-  const item = { id: nextId(), url: clean, title: titleFor(clean, title), folder: parent, at, updatedAt: at };
+  const item = {
+    id: nextId(), url: clean, title: titleFor(clean, title), folder: parent, favicon: icon, at, updatedAt: at,
+  };
   return { store: { ...store, items: store.items.concat(item) }, item, added: true };
 }
 
@@ -98,6 +114,7 @@ export function update(store, id, patch = {}, at = new Date().toISOString()) {
         ...item,
         title: titleFor(item.url, patch.title ?? item.title),
         url: cleanUrl(patch.url) || item.url,
+        favicon: patch.favicon !== undefined ? cleanIcon(patch.favicon) : (item.favicon || ''),
         updatedAt: at,
       }
       : item)),

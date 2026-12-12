@@ -1,0 +1,279 @@
+/* The menus that hang over the page. Each kind is drawn from the payload the
+   main process sends, and every choice goes back through the same IPC channel
+   the chrome uses, so a menu needs no state of its own. */
+
+const $ = id => document.getElementById(id);
+const invoke = (type, payload = {}) => window.yoph.invoke(type, payload);
+
+const SPARKLE = '<svg viewBox="0 0 24 24"><path d="M11 3l1.7 4.4L17 9l-4.3 1.6L11 15l-1.7-4.4L5 9l4.3-1.6z"/><path d="M17.5 14l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg>';
+
+let data = { kind: 'none' };
+
+const el = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+};
+
+const close = () => invoke('popover.close');
+
+function measure() {
+  requestAnimationFrame(() => {
+    const height = Math.ceil($('pop').getBoundingClientRect().height);
+    invoke('popover.size', { height });
+  });
+}
+
+function row(root, { label, hint, accent, sub, id, picked }) {
+  const button = el('button', 'row' + (accent ? ' accent' : '') + (picked ? ' picked' : ''));
+  button.type = 'button';
+  const text = el('span', 'label', label);
+  if (sub) text.append(el('span', 'sub', sub));
+  button.append(text);
+  if (hint) button.append(el('span', 'hint', hint));
+  if (id) button.dataset.id = id;
+  root.append(button);
+  return button;
+}
+
+/* --------------------------------------------------------------- account */
+function account(root) {
+  const user = data.user || {};
+  const who = el('div', 'who');
+  who.append(el('div', 'avatar', String(user.name || 'Y').slice(0, 1).toUpperCase()));
+  const text = el('div');
+  text.append(el('b', null, user.name || 'Signed in'), el('span', null, data.sync || 'Signed in'));
+  who.append(text);
+  root.append(who, el('hr'));
+
+  const rows = [
+    ['settings', 'Settings', 'Ctrl+,'],
+    ['history', 'History', 'Ctrl+H'],
+    ['bookmarks', 'Bookmarks', ''],
+    ['sync', 'Sync now', ''],
+    ['signout', 'Sign out', ''],
+  ];
+  for (const [id, label, hint] of rows) row(root, { id, label, hint });
+  root.append(el('hr'));
+
+  const update = data.update || {};
+  row(root, {
+    id: 'update',
+    label: update.checking ? 'Checking for updates…' : update.available ? `Update to ${update.version}` : 'Check for updates',
+    hint: update.available ? 'Download' : '',
+    accent: Boolean(update.available),
+  });
+  row(root, { id: 'about', label: 'About Yophuim', hint: 'v' + (data.version || '') });
+
+  root.addEventListener('click', async event => {
+    const button = event.target.closest('button[data-id]');
+    if (!button) return;
+    const id = button.dataset.id;
+    if (id === 'settings') { await invoke('tab.new', { url: 'yoph://settings' }); close(); return; }
+    if (id === 'history') { await invoke('tab.new', { url: 'yoph://history' }); close(); return; }
+    if (id === 'bookmarks') { await invoke('tab.new', { url: 'yoph://bookmarks' }); close(); return; }
+    if (id === 'sync') {
+      button.querySelector('.hint').textContent = 'Saving…';
+      const result = await invoke('sync.now');
+      if (result && result.ok) close();
+      else button.querySelector('.hint').textContent = (result && result.message) || 'Could not save';
+      return;
+    }
+    if (id === 'signout') { await invoke('account.signout'); close(); return; }
+    if (id === 'about') { await invoke('shell.openExternal', { url: 'https://github.com/Yoph-Kill/yophuim' }); close(); return; }
+    if (id === 'update') {
+      const update = data.update || {};
+      if (update.available) {
+        await invoke('update.open');
+        close();
+        return;
+      }
+      button.querySelector('.label').textContent = 'Checking for updates…';
+      const result = await invoke('update.check', { force: true });
+      close();
+      return result;
+    }
+  });
+}
+
+/* ---------------------------------------------------------------- sign in */
+function signin(root) {
+  root.append(el('p', 'note', 'Sign in to keep bookmarks, history, settings and chats in your Yoph account.'));
+
+  const form = el('form');
+  const username = el('input');
+  username.name = 'username';
+  username.placeholder = 'Username';
+  username.autocomplete = 'username';
+  username.spellcheck = false;
+  const password = el('input');
+  password.name = 'password';
+  password.type = 'password';
+  password.placeholder = 'Password';
+  password.autocomplete = 'current-password';
+  const displayName = el('input');
+  displayName.name = 'displayName';
+  displayName.placeholder = 'Your name (optional)';
+  displayName.hidden = true;
+  const submit = el('button', 'primary', 'Sign in');
+  submit.type = 'submit';
+  const toggle = el('button', 'row', 'Create an account');
+  toggle.type = 'button';
+  toggle.dataset.id = 'toggle';
+  const error = el('p', 'note bad');
+  error.hidden = true;
+  form.append(username, password, displayName, submit, toggle, error);
+  root.append(form);
+
+  let mode = 'signin';
+  toggle.addEventListener('click', () => {
+    mode = mode === 'signin' ? 'signup' : 'signin';
+    displayName.hidden = mode === 'signin';
+    submit.textContent = mode === 'signin' ? 'Sign in' : 'Create account';
+    toggle.textContent = mode === 'signin' ? 'Create an account' : 'I already have an account';
+    measure();
+  });
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    error.hidden = true;
+    const result = mode === 'signin'
+      ? await invoke('account.signin', { username: username.value.trim(), password: password.value })
+      : await invoke('account.signup', {
+        username: username.value.trim(), password: password.value, displayName: displayName.value.trim(),
+      });
+    submit.disabled = false;
+    if (result && result.ok) {
+      close();
+      return;
+    }
+    error.textContent = (result && result.message) || 'That did not work.';
+    error.hidden = false;
+    measure();
+  });
+
+  setTimeout(() => username.focus(), 30);
+}
+
+/* ------------------------------------------------------------- suggestions */
+function suggest(root) {
+  const items = Array.isArray(data.items) ? data.items : [];
+  items.forEach((item, index) => {
+    const button = el('button', 'srow' + (index === data.picked ? ' picked' : ''));
+    button.type = 'button';
+    button.append(el('span', 'kind', item.kind === 'bookmark' ? 'Bookmark' : 'History'));
+    const body = el('span', 'body');
+    body.append(el('b', null, item.title || item.url), el('span', 'url', item.url));
+    button.append(body);
+    button.addEventListener('mousedown', event => {
+      event.preventDefault();
+      invoke('nav.go', { text: item.url });
+      close();
+    });
+    root.append(button);
+  });
+}
+
+/* ------------------------------------------------------------------ chats */
+function chats(root) {
+  const head = el('div', 'head');
+  const mark = el('span', 'sparkle');
+  mark.innerHTML = SPARKLE;
+  head.append(mark, el('span', null, 'Your chats'), el('span', 'grow'));
+  root.append(head);
+
+  row(root, { id: 'new', label: 'New chat', hint: 'Ctrl+Shift+N', accent: true });
+  const list = Array.isArray(data.chats) ? data.chats : [];
+  if (list.length === 0) {
+    root.append(el('p', 'note', 'No chats yet. Ask something and it is saved to your account.'));
+  }
+  for (const chat of list) {
+    row(root, {
+      id: 'chat:' + chat.fileId,
+      label: chat.name || 'Chat',
+      sub: chat.sub || '',
+      picked: chat.fileId === data.current,
+    });
+  }
+  root.addEventListener('click', async event => {
+    const button = event.target.closest('button[data-id]');
+    if (!button) return;
+    const id = button.dataset.id;
+    if (id === 'new') await invoke('chats.new');
+    else if (id.startsWith('chat:')) await invoke('chats.open', { fileId: id.slice(5) });
+    close();
+  });
+}
+
+/* --------------------------------------------------------------- bookmark */
+function bookmark(root) {
+  const item = data.item || {};
+  const form = el('form');
+  const title = el('input');
+  title.name = 'title';
+  title.placeholder = 'Name';
+  title.value = item.title || '';
+  const url = el('input');
+  url.name = 'url';
+  url.placeholder = 'Address';
+  url.value = item.url || '';
+  url.spellcheck = false;
+  const buttons = el('div', 'buttons');
+  const save = el('button', 'primary', 'Save');
+  save.type = 'submit';
+  const remove = el('button', 'ghost', 'Remove');
+  remove.type = 'button';
+  buttons.append(save, remove);
+  const error = el('p', 'note bad');
+  error.hidden = true;
+  form.append(title, url, buttons, error);
+  root.append(form);
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const result = await invoke('bookmark.update', { id: item.id, title: title.value, url: url.value });
+    if (result && result.ok) close();
+    else {
+      error.textContent = (result && result.message) || 'That address cannot be saved.';
+      error.hidden = false;
+      measure();
+    }
+  });
+
+  remove.addEventListener('click', async () => {
+    await invoke('bookmark.remove', { id: item.id });
+    close();
+  });
+
+  setTimeout(() => { title.focus(); title.select(); }, 30);
+}
+
+/* ------------------------------------------------------------------ paint */
+function paint() {
+  const root = $('pop');
+  root.textContent = '';
+  root.onclick = null;
+  if (window.yophTheme) window.yophTheme.apply(data.theme);
+  const kind = data.kind;
+  if (kind === 'account') account(root);
+  else if (kind === 'signin') signin(root);
+  else if (kind === 'suggest') suggest(root);
+  else if (kind === 'chats') chats(root);
+  else if (kind === 'bookmark') bookmark(root);
+  measure();
+}
+
+window.yoph.onEvent(event => {
+  if (!event || event.type !== 'popover') return;
+  data = event.payload || { kind: 'none' };
+  paint();
+});
+
+invoke('popover.state').then(payload => {
+  if (payload && payload.kind && payload.kind !== 'none') {
+    data = payload;
+    paint();
+  }
+});

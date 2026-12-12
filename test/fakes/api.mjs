@@ -4,7 +4,9 @@
 export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName: 'Ada' }, manifest = null } = {}) {
   const files = [];
   const calls = [];
+  const chats = new Map();
   let seq = 0;
+  let messageSeq = 0;
 
   const nextId = prefix => prefix + (++seq);
   const pathOf = file => file.path;
@@ -19,6 +21,23 @@ export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName:
 
   const fail = (code, message) => reply({ error: { code, message } }, code);
 
+  function chatMeta(file) {
+    let parsed = {};
+    try { parsed = JSON.parse(String(file.content || '{}')); } catch { parsed = {}; }
+    return {
+      id: String(parsed.id || file.id),
+      fileId: String(file.id),
+      path: String(file.path || ''),
+      name: String(parsed.name || file.name || 'Chat').slice(0, 80),
+      icon: parsed.icon || { color: '#dd7e6b', emoji: 'G', image: '' },
+      adminId: String(parsed.adminId || ''),
+      adminName: String(parsed.adminName || 'Admin'),
+      createdAt: Number(parsed.createdAt) || Date.now(),
+      updatedAt: Number(parsed.updatedAt) || Date.now(),
+      access: 'owner',
+    };
+  }
+
   function meta(file) {
     return {
       id: file.id, name: file.name, path: file.path, type: file.type,
@@ -26,7 +45,10 @@ export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName:
     };
   }
 
+  const state = { down: false };
+
   async function handle(action, body) {
+    if (state.down) return fail(500, 'The server is busy.');
     switch (action) {
       case 'auth.login':
         if (body.password !== 'password') return fail(403, 'That username and password do not match.');
@@ -92,6 +114,50 @@ export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName:
         }
         return reply({ files: out });
       }
+      case 'chats.list': {
+        const rows = files
+          .filter(file => file.type === 'file' && file.path.startsWith('/data/chats/'))
+          .map(file => {
+            const stored = chats.get(file.id) || [];
+            const last = stored[stored.length - 1] || null;
+            const meta = chatMeta(file);
+            return { ...meta, lastMessage: last ? { ...last } : null };
+          })
+          .sort((a, b) => b.updatedAt - a.updatedAt);
+        return reply({ chats: rows });
+      }
+      case 'chats.messages': {
+        const file = files.find(entry => entry.id === body.fileId);
+        if (!file) return fail(404, 'That chat is gone.');
+        return reply({
+          chat: chatMeta(file),
+          messages: (chats.get(file.id) || []).slice(),
+          removed: [],
+          seq: (chats.get(file.id) || []).length,
+          hasMore: false,
+        });
+      }
+      case 'chats.send':
+      case 'chats.ai': {
+        const file = files.find(entry => entry.id === body.fileId);
+        if (!file) return fail(404, 'That chat is gone.');
+        const kind = action === 'chats.ai' ? 'ai' : 'text';
+        const row = {
+          id: 'm' + (++messageSeq),
+          clientId: String(body.clientId || ''),
+          seq: messageSeq,
+          at: Date.now(),
+          authorId: kind === 'ai' ? 'ai' : user.id,
+          authorName: kind === 'ai' ? 'Yoph AI' : (user.displayName || user.username),
+          kind,
+          text: String(body.text || ''),
+          file: null,
+        };
+        const list = chats.get(file.id) || [];
+        list.push(row);
+        chats.set(file.id, list);
+        return reply({ message: { ...row } });
+      }
       case 'ai.generate':
         return reply({
           candidates: [{
@@ -109,8 +175,11 @@ export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName:
 
   return {
     files,
+    chats,
     calls,
     urls,
+    get down() { return state.down; },
+    set down(value) { state.down = Boolean(value); },
     fetch: async (url, init) => {
       urls.push(String(url));
       if (manifest && String(url).includes('latest.json')) {
