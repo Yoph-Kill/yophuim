@@ -110,3 +110,40 @@ test('signing out leaves the local copy in place', async () => {
   assert.equal(again.signedIn, false);
   assert.ok(fs.existsSync(path.join(dir, 'bookmarks.json')));
 });
+
+test('widget switches survive a restart and stay in the account document', async () => {
+  const api = createFakeApi();
+  const dir = temp();
+  const { account, sync } = await signedIn(api, dir);
+  await sync.sync();
+  sync.setSettings({ widgetAudio: false, widgetWeather: false });
+  const pushed = await sync.push();
+  assert.equal(pushed.ok, true);
+  const stored = JSON.parse(api.readRemote('settings.json'));
+  assert.equal(stored.data.values.widgetAudio, false);
+  assert.ok(stored.data.keyTimes.widgetAudio, 'the choice carries its own stamp');
+
+  const again = createSync({ account, dir, debounceMs: 5 });
+  const loaded = again.load();
+  assert.equal(loaded.settings.widgetAudio, false);
+  assert.equal(loaded.settings.widgetWeather, false);
+  await again.sync();
+  assert.equal(again.settings().widgetAudio, false);
+});
+
+test('an older settings document cannot switch a widget back on', async () => {
+  const api = createFakeApi();
+  const { sync } = await signedIn(api, temp());
+  await sync.sync();
+  api.writeRemote('settings.json', JSON.stringify({
+    version: 1,
+    updatedAt: '2026-12-10T14:00:00.000Z',
+    device: 'other',
+    data: { values: { widgetAudio: true, widgetWeather: true }, updatedAt: '2026-12-10T14:00:00.000Z' },
+  }));
+  sync.setSettings({ widgetAudio: false, widgetWeather: false });
+  const pushed = await sync.push();
+  assert.equal(pushed.ok, true);
+  assert.equal(sync.settings().widgetAudio, false);
+  assert.equal(sync.settings().widgetWeather, false);
+});

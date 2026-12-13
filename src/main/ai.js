@@ -53,6 +53,29 @@ export function createAI({ account, tabs, userName = () => '', steps = MAX_STEPS
     return data || {};
   }
 
+  async function currentPlace() {
+    for (const url of ['https://ipwho.is/', 'https://ipapi.co/json/']) {
+      try {
+        const res = await fetchImpl(url, {
+          headers: { 'User-Agent': UA, Accept: 'application/json' },
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!res.ok) continue;
+        const place = await res.json().catch(() => null);
+        const latitude = Number(place && place.latitude);
+        const longitude = Number(place && place.longitude);
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
+        return {
+          latitude,
+          longitude,
+          name: String(place.city || place.region || place.country_name || place.country || 'Current location'),
+          country: '',
+        };
+      } catch { /* try the next lookup */ }
+    }
+    return null;
+  }
+
   async function runTool(call) {
     const args = call.args || {};
     switch (call.name) {
@@ -114,19 +137,23 @@ export function createAI({ account, tabs, userName = () => '', steps = MAX_STEPS
       }
       case 'weather': {
         const place = String(args.place || '').trim();
-        if (!place) return { ok: false, text: 'Error: missing place.' };
         try {
-          const geoRes = await fetchImpl('https://geocoding-api.open-meteo.com/v1/search?name='
-            + encodeURIComponent(place) + '&count=1&language=en&format=json',
-          { signal: AbortSignal.timeout(15000) });
-          const geo = await geoRes.json().catch(() => null);
-          const found = geo && Array.isArray(geo.results) ? geo.results[0] : null;
-          if (!found) return { ok: false, text: `Error: no place called "${place}".` };
+          const found = place
+            ? await (async () => {
+              const geoRes = await fetchImpl('https://geocoding-api.open-meteo.com/v1/search?name='
+                + encodeURIComponent(place) + '&count=1&language=en&format=json',
+              { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) });
+              const geo = await geoRes.json().catch(() => null);
+              return geo && Array.isArray(geo.results) ? geo.results[0] : null;
+            })()
+            : await currentPlace();
+          if (!found) return { ok: false, text: place ? `Error: no place called "${place}".` : 'Error: could not find the current location.' };
           const forecastRes = await fetchImpl('https://api.open-meteo.com/v1/forecast?latitude=' + found.latitude
             + '&longitude=' + found.longitude
             + '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m'
             + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
-            + '&timezone=auto&forecast_days=4', { signal: AbortSignal.timeout(15000) });
+            + '&timezone=auto&forecast_days=4',
+          { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) });
           const out = await forecastRes.json().catch(() => null);
           if (!out || !out.current) return { ok: false, text: 'Error: the weather service did not answer.' };
           const now = out.current;

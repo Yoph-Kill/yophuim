@@ -83,17 +83,44 @@ export function mergeHistory(local, remote, { limit = 5000 } = {}) {
   return { list, changed: !same(list, local) };
 }
 
-/** Settings: whole-document last-write-wins, per key when both sides have one. */
+/** Settings: last-write-wins per key. A key carries its own timestamp when the
+    writer is new enough to record one; older documents fall back to the
+    document stamp. */
+const WIDGET_KEYS = new Set(['widgetAudio', 'widgetWeather']);
+
+const settingStamp = (doc, key) => timeOf(doc.keyTimes && doc.keyTimes[key]) || timeOf(doc.updatedAt);
+
 export function mergeSettings(local, remote) {
   const left = local && local.values ? local : { values: {}, updatedAt: new Date(0).toISOString() };
   const right = remote && remote.values ? remote : { values: {}, updatedAt: new Date(0).toISOString() };
+  const leftValues = left.values || {};
+  const rightValues = right.values || {};
+  const values = {};
+  const keyTimes = {};
+  for (const key of new Set([...Object.keys(leftValues), ...Object.keys(rightValues)])) {
+    const hasLeft = Object.prototype.hasOwnProperty.call(leftValues, key);
+    const hasRight = Object.prototype.hasOwnProperty.call(rightValues, key);
+    const leftExplicit = Boolean(left.keyTimes && left.keyTimes[key]);
+    const rightExplicit = Boolean(right.keyTimes && right.keyTimes[key]);
+    let takeLeft;
+    if (!hasLeft) takeLeft = false;
+    else if (!hasRight) takeLeft = true;
+    else if (WIDGET_KEYS.has(key) && leftExplicit && !rightExplicit) takeLeft = true;
+    else takeLeft = settingStamp(right, key) <= settingStamp(left, key);
+    const source = takeLeft ? left : right;
+    values[key] = (takeLeft ? leftValues : rightValues)[key];
+    keyTimes[key] = source.keyTimes && source.keyTimes[key] ? source.keyTimes[key] : source.updatedAt;
+  }
   const rightWins = timeOf(right.updatedAt) > timeOf(left.updatedAt);
-  const values = { ...(left.values || {}), ...(right.values || {}) };
   const result = {
-    values: rightWins ? values : { ...(right.values || {}), ...(left.values || {}) },
+    values,
     updatedAt: rightWins ? right.updatedAt : left.updatedAt,
+    keyTimes,
   };
-  return { settings: result, changed: !same(result.values, left.values) };
+  return {
+    settings: result,
+    changed: !same(result.values, leftValues) || !same(result.keyTimes, left.keyTimes || {}),
+  };
 }
 
 export function same(a, b) {

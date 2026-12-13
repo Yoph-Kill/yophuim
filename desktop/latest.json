@@ -1,10 +1,10 @@
 {
-  "version": "0.6.3",
+  "version": "0.6.4",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.6.3 is the audio hotfix: the widget follows whatever is playing on the computer, the transport buttons work, and they use Material icons.",
+  "notes": "0.6.4 is a hotfix: widget settings survive restarts, weather answers for where you are, incognito shows a shield, and tab dragging no longer clips.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.3/Yophuim-Setup-0.6.3.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.3/Yophuim-0.6.3-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.3/Yophuim-0.6.3-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.4/Yophuim-Setup-0.6.4.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.4/Yophuim-0.6.4-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.4/Yophuim-0.6.4-arm64.dmg"
   }
 }

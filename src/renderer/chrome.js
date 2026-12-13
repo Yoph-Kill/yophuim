@@ -300,15 +300,32 @@ function renderThread() {
 function renderUpdateDot() {
   const update = state.update || {};
   $('avatar').classList.toggle('has-update', Boolean(update.available));
-  $('avatar').title = update.available
-    ? `Update to ${update.version} is ready`
-    : state.account.signedIn ? 'Your account' : 'Sign in to Yoph';
+  $('avatar').title = state.incognito ? 'Incognito mode'
+    : update.available ? `Update to ${update.version} is ready`
+      : state.account.signedIn ? 'Your account' : 'Sign in to Yoph';
 }
 
 /* The chip in the corner is the person, not a letter Y: their picture if the
    account has one, else their emoji, else their initial. Signed out, it asks. */
 function renderAvatar(account) {
   const node = $('avatar');
+  node.classList.toggle('incognito', Boolean(state.incognito));
+  if (state.incognito) {
+    node.classList.remove('off');
+    node.dataset.picture = '';
+    node.dataset.label = '';
+    if (node.dataset.icon !== 'shield') {
+      node.dataset.icon = 'shield';
+      node.textContent = '';
+      node.innerHTML = iconSvg('shield');
+    }
+    return;
+  }
+  if (node.dataset.icon) {
+    node.dataset.icon = '';
+    node.dataset.label = '';
+    node.textContent = '';
+  }
   const user = account.user || {};
   const name = user.displayName || account.username || '';
   node.classList.toggle('off', !account.signedIn);
@@ -610,6 +627,7 @@ $('tabs').addEventListener('pointerdown', event => {
     startX: event.clientX,
   };
   tab.classList.add('dragging');
+  $('tabs').classList.add('dragging');
   tab.style.transition = 'none';
   try { tab.setPointerCapture(event.pointerId); } catch { /* older shells */ }
 });
@@ -639,6 +657,7 @@ function endDrag(event) {
   const moved = Math.abs(event.clientX - startX) > 3;
   drag = null;
   node.classList.remove('dragging');
+  $('tabs').classList.remove('dragging');
   node.style.transform = '';
   node.style.transition = '';
   try { node.releasePointerCapture(pointerId); } catch { /* already released */ }

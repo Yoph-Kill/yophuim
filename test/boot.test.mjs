@@ -381,3 +381,46 @@ test('the edit choice on a page bookmark comes back to that page', async () => {
     payload: { type: 'edit-bookmark', id },
   }, 'the page that asked for the menu is the one that gets the edit form');
 });
+
+test('widget switches survive a restart', async () => {
+  const dir = temp();
+  const first = await boot({ dir });
+  await first.ipcMain.invoke('yoph:action', { type: 'settings.set', patch: { widgetAudio: false, widgetWeather: false } });
+  first.result.win.close();
+  await wait(10);
+
+  const second = await boot({ dir });
+  const data = await second.ipcMain.invoke('yoph:action', { type: 'page.data' });
+  assert.equal(data.settings.widgetAudio, false);
+  assert.equal(data.settings.widgetWeather, false);
+});
+
+test('incognito reaches the chrome so the new tab and account slot can show a shield', async () => {
+  const { ipcMain, chrome } = await boot();
+  const opened = await ipcMain.invoke('yoph:action', { type: 'incognito.toggle', on: true });
+  assert.equal(opened.ok, true);
+  const state = chrome.webContents.sent.filter(message => message.channel === 'yoph:state').at(-1);
+  assert.equal(state.payload.incognito, true);
+  const data = await ipcMain.invoke('yoph:action', { type: 'page.data' });
+  assert.equal(data.incognito, true);
+  await ipcMain.invoke('yoph:action', { type: 'incognito.toggle', on: false });
+});
+
+test('settings move out of the cache folder on first boot after the fix', async () => {
+  const dir = temp();
+  const legacy = path.join(dir, 'cache', 'data');
+  fs.mkdirSync(legacy, { recursive: true });
+  fs.writeFileSync(path.join(legacy, 'settings.json'), JSON.stringify({
+    version: 1,
+    updatedAt: '2026-12-13T00:00:00.000Z',
+    data: {
+      values: { engine: 'yoph', widgetAudio: false, widgetWeather: false },
+      updatedAt: '2026-12-13T00:00:00.000Z',
+      keyTimes: { widgetAudio: '2026-12-13T00:00:00.000Z', widgetWeather: '2026-12-13T00:00:00.000Z' },
+    },
+  }));
+  const { ipcMain } = await boot({ dir });
+  const data = await ipcMain.invoke('yoph:action', { type: 'page.data' });
+  assert.equal(data.settings.widgetAudio, false);
+  assert.ok(fs.existsSync(path.join(dir, 'data', 'settings.json')), 'the copy lives outside the cache');
+});

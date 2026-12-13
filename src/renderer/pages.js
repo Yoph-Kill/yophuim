@@ -154,10 +154,11 @@ function newtab(root) {
   const icon = root.querySelector('#search-icon');
   const mode = root.querySelector('#mode');
   let ai = false;
+  let incognito = false;
 
   function paintMode() {
-    icon.innerHTML = iconSvg(ai ? 'sparkle' : 'search', 16);
-    icon.title = ai ? 'Yoph AI' : 'Search';
+    icon.innerHTML = iconSvg(ai ? 'sparkle' : incognito ? 'shield' : 'search', 16);
+    icon.title = ai ? 'Yoph AI' : incognito ? 'Incognito mode' : 'Search';
     mode.classList.toggle('on', ai);
     mode.setAttribute('aria-pressed', String(ai));
     mode.title = ai ? 'Exit AI mode' : 'Ask Yoph AI instead of searching';
@@ -255,6 +256,11 @@ function newtab(root) {
   }
 
   function paintWidgets(data) {
+    const privateMode = Boolean(data && data.incognito);
+    if (privateMode !== incognito) {
+      incognito = privateMode;
+      paintMode();
+    }
     const prefs = (data && data.settings) || {};
     const audio = data && data.widgets && data.widgets.audio;
     const showAudio = prefs.widgetAudio !== false && Boolean(audio);

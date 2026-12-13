@@ -14,7 +14,8 @@ export const SYSTEM = [
   "title or address) and you are given that page's visible text, with the markup and scripts removed.",
   'Use read_tab when the question is about what a page says. Do not guess at a page you have not read.',
   'For the wider web use web_search (Yoph Search powers it), web_read for one address, wiki for',
-  'a Wikipedia summary, and weather for a place. Use the tool names verbatim.',
+  'a Wikipedia summary, and weather for a place or for the current location when no place is named.',
+  'Use the tool names verbatim.',
   'Answer in the language the person writes in. Be brief: two or three short paragraphs at most,',
   'and use a short Markdown list when you are naming several things.',
   'Never invent a page, a link, a price or a fact you were not given.',
@@ -73,13 +74,13 @@ export const WIKI_TOOL = {
 
 export const WEATHER_TOOL = {
   name: 'weather',
-  description: 'The weather now and for the next three days in a place. Use it for planning questions such as whether it will rain.',
+  description: 'The weather now and for the next three days in a place, or where the person is when no place is given. Use it for planning questions such as whether it will rain.',
   parameters: {
     type: 'object',
     properties: {
-      place: { type: 'string', description: 'A town or city, such as "Bristol" or "Lisbon, Portugal".' },
+      place: { type: 'string', description: 'A town or city, such as "Bristol" or "Lisbon, Portugal". Leave it out for the current location.' },
     },
-    required: ['place'],
+    required: [],
   },
 };
 

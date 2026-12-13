@@ -75,6 +75,20 @@ export function createSync({ account, dir, now = () => new Date().toISOString(),
     if (!local.settings.data || typeof local.settings.data !== 'object') {
       local.settings.data = { values: { ...DEFAULT_SETTINGS }, updatedAt: now() };
     }
+    if (!local.settings.data.values || typeof local.settings.data.values !== 'object') {
+      local.settings.data.values = { ...DEFAULT_SETTINGS };
+    }
+    /* Older settings documents have one stamp for every key. Give each key a
+       stamp now so a later change to one widget cannot be undone by an older
+       document that still carries the defaults. */
+    if (!local.settings.data.keyTimes || typeof local.settings.data.keyTimes !== 'object') {
+      const stamp = local.settings.data.updatedAt || local.settings.updatedAt || now();
+      local.settings.data.keyTimes = {};
+      for (const key of Object.keys(local.settings.data.values)) {
+        local.settings.data.keyTimes[key] = stamp;
+      }
+      writeLocal('settings', local.settings);
+    }
     /* Write the copy on first run, so a boot with no network still has one. */
     for (const key of Object.keys(DOCS)) {
       if (!fs.existsSync(fileFor(key))) writeLocal(key, local[key]);
@@ -276,7 +290,10 @@ export function createSync({ account, dir, now = () => new Date().toISOString(),
     setBookmarks(data) { markDirty('bookmarks', data); },
     setHistory(data) { markDirty('history', data); },
     setSettings(values) {
-      const merged = { values: { ...settings(), ...values }, updatedAt: now() };
+      const stamp = now();
+      const keyTimes = { ...(local.settings.data.keyTimes || {}) };
+      for (const key of Object.keys(values || {})) keyTimes[key] = stamp;
+      const merged = { values: { ...settings(), ...values }, updatedAt: stamp, keyTimes };
       markDirty('settings', merged);
     },
     pull,

@@ -30,3 +30,16 @@ test('audio controls use Material icons rather than emoji', () => {
   assert.match(block, /mediaIcon\('skip_next'\)/);
   assert.match(css, /\.widget-controls button svg \{[^}]*width: 18px/);
 });
+
+test('incognito turns the new tab magnifier into the shield', () => {
+  assert.match(pages, /iconSvg\(ai \? 'sparkle' : incognito \? 'shield' : 'search'/);
+  assert.match(pages, /data\.incognito/);
+});
+
+test('a dragged tab has a solid background and is not clipped by the strip', () => {
+  const chrome = fs.readFileSync(new URL('../src/renderer/chrome.css', import.meta.url), 'utf8');
+  const dragged = chrome.match(/\.tab\.dragging \{[^}]*\}/);
+  assert.ok(dragged, 'the dragged tab is styled');
+  assert.match(dragged[0], /background: var\(--surface\)/);
+  assert.match(chrome, /\.tabs\.dragging \{[^}]*overflow: visible/);
+});

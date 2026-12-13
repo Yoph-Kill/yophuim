@@ -75,3 +75,18 @@ test('a document without timestamps still merges, and does not grow a stamp', ()
   assert.equal(merged.store.items[0].updatedAt, undefined);
   assert.equal(merged.changed, false);
 });
+
+test('a widget choice keeps its own timestamp when another setting moves later', () => {
+  const local = {
+    values: { widgetAudio: false, theme: 'light' },
+    updatedAt: '2026-01-01T00:00:00Z',
+    keyTimes: { widgetAudio: '2026-01-03T00:00:00Z', theme: '2026-01-01T00:00:00Z' },
+  };
+  const remote = {
+    values: { widgetAudio: true, theme: 'dark' },
+    updatedAt: '2026-01-04T00:00:00Z',
+  };
+  const merged = mergeSettings(local, remote);
+  assert.equal(merged.settings.values.widgetAudio, false, 'the later widget choice survives an older document');
+  assert.equal(merged.settings.values.theme, 'dark', 'other settings still take the newer document');
+});

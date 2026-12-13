@@ -46,9 +46,19 @@ export async function start(electron, options = {}) {
     fetchImpl: options.fetch,
     endpoint: options.endpoint,
   });
+  /* Settings and bookmarks do not belong in the folder Chromium uses for its
+     cache. On Windows that folder is the same path with different casing, and
+     a cache clear would take the account's local copy with it. Move the old
+     copy once, then keep the documents beside the rest of the app data. */
+  const syncDir = path.join(userData, 'data');
+  const legacySyncDir = path.join(paths.cache, 'data');
+  if (!fs.existsSync(syncDir) && fs.existsSync(legacySyncDir)) {
+    try { fs.renameSync(legacySyncDir, syncDir); }
+    catch { try { fs.cpSync(legacySyncDir, syncDir, { recursive: true }); } catch { /* start clean */ } }
+  }
   const sync = createSync({
     account,
-    dir: path.join(paths.cache, 'data'),
+    dir: syncDir,
     now: options.now,
     debounceMs: options.debounceMs ?? 1500,
   });
@@ -193,6 +203,7 @@ export async function start(electron, options = {}) {
       bookmarks: bookmarkModel.itemsIn(bookmarksStore, bookmarkModel.ROOT).slice(0, 40),
       bookmarked: Boolean(activeTab && bookmarkModel.itemsIn(bookmarksStore).some(item => item.url === activeTab.url)),
       chats: chats.state(),
+      incognito,
       bootMs,
       version: app.getVersion(),
       update: updater.state(),
@@ -723,7 +734,9 @@ export async function start(electron, options = {}) {
     incognito = want;
     chats.setEphemeral(want);
     const previous = incognitoSession;
-    incognitoSession = want && session ? session.fromPartition('yoph-incognito-' + Date.now().toString(36)) : null;
+    incognitoSession = want && session && typeof session.fromPartition === 'function'
+      ? session.fromPartition('yoph-incognito-' + Date.now().toString(36))
+      : null;
     if (incognitoSession) {
       guardPermissions(incognitoSession);
       trackDownloads(incognitoSession);
