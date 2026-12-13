@@ -43,6 +43,17 @@
   <div class="suggest" id="suggest" hidden></div>
 </div>
 
+<div class="find" id="find" role="search" aria-label="Find in page" hidden>
+  <div class="find-box">
+    <span class="find-glyph" id="find-glyph" aria-hidden="true"></span>
+    <input id="find-input" type="text" spellcheck="false" autocomplete="off" placeholder="Find in page" aria-label="Find in page">
+    <span class="find-count" id="find-count" aria-live="polite"></span>
+    <button class="find-btn prev" id="find-prev" type="button" title="Previous match (Shift+Enter)" aria-label="Previous match"></button>
+    <button class="find-btn" id="find-next" type="button" title="Next match (Enter)" aria-label="Next match"></button>
+    <button class="find-btn" id="find-close" type="button" title="Close find bar (Esc)" aria-label="Close find bar"></button>
+  </div>
+</div>
+
 <div class="bookmarks" id="bookmarks" hidden></div>
 
 <aside class="sidebar" id="sidebar" hidden aria-label="Yoph AI">

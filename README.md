@@ -46,6 +46,10 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
   finished file has not been looked at, and the menu opens, shows, pauses,
   resumes, retries, cancels and clears. The update installer is fetched by the
   browser too, so it shows its progress there and offers Install when it lands.
+- Find in page, the way a browser does it: `Ctrl/Cmd+F` opens a bar under the
+  toolbar with a live match count, previous and next, and Escape closes it. The
+  query follows the active tab, so switching tabs or following a link searches
+  the page now on screen.
 - An updater that treats a published release as the update: the tag is the
   version, the attached installers are the downloads, the release body is the
   notes. `desktop/latest.json` still supplies the API address and answers when
@@ -66,6 +70,7 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
 | `Ctrl/Cmd+L` | Focus the address bar |
 | `Ctrl/Cmd+R`, `F5` | Reload; `Shift` for a hard reload |
 | `Ctrl/Cmd+D` | Bookmark this page |
+| `Ctrl/Cmd+F` | Find in page; `Enter` / `Shift+Enter` next and previous, `Esc` closes |
 | `Ctrl/Cmd+H` | History |
 | `Ctrl/Cmd+1…8`, `Ctrl/Cmd+9` | Tab by number, `9` is the last |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | Next and previous tab |
@@ -100,8 +105,8 @@ docs/           architecture, security, updates, releasing
 
 ## Limits, said plainly
 
-- No extensions, no profiles, no downloads manager — the five internal pages
-  (new tab, history, bookmarks, settings, cookies) are the whole surface.
+- No extensions and no profiles — the five internal pages (new tab, history,
+  bookmarks, settings, cookies) are the whole surface.
 - History is capped at 5,000 rows per account; bookmarks keep tombstones for 90
   days so a delete can travel between machines.
 - Installers are unsigned. Windows shows SmartScreen and macOS needs the

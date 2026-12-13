@@ -11,6 +11,7 @@
   --strip-h: 40px;
   --bar-h: 40px;
   --bookmarks-h: 30px;
+  --find-h: 0px;
   --side-w: 360px;
 }
 
@@ -204,6 +205,89 @@ html[data-platform="darwin"] .strip .fill { width: 70px; }
    bar, not above it. With no bookmarks bar there is nothing below, so the
    toolbar carries it instead. */
 body:not(.has-bookmarks) .toolbar { border-bottom: 1px solid var(--line); }
+
+/* ----------------------------------------------------------------- find bar */
+/* Find gets its own row rather than floating over the page: the page view is
+   drawn above the chrome, so anything below the chrome's height would be
+   covered. The main process adds FIND_BAR to that height while it is open. */
+.find {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: var(--find-h);
+  padding: 0 8px;
+  background: var(--bar);
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.find[hidden] { display: none; }
+body.has-find .toolbar { border-bottom: 0; }
+body.has-find.has-bookmarks .find { border-bottom: 0; }
+
+.find-box {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: min(420px, 100%);
+  height: 30px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  transition: background .12s ease, border-color .12s ease;
+}
+
+.find-box:focus-within {
+  background: var(--surface);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.find-glyph { display: grid; place-items: center; color: var(--dim); flex: none; }
+.find-glyph svg { width: 14px; height: 14px; fill: currentColor; }
+
+.find-box input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  user-select: text;
+}
+
+.find-box input::placeholder { color: var(--dim); }
+
+.find-count {
+  flex: none;
+  min-width: 38px;
+  padding: 0 4px;
+  color: var(--dim);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.find-count.none { color: var(--accent); font-weight: 600; }
+
+.find-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+  flex: none;
+}
+
+.find-btn:hover { background: var(--hover); color: var(--text); }
+.find-btn:disabled { opacity: .35; }
+.find-btn:disabled:hover { background: none; }
+.find-btn svg { width: 16px; height: 16px; fill: currentColor; }
+.find-btn.prev svg { transform: rotate(180deg); }
 
 .icon {
   width: 32px;
@@ -407,7 +491,7 @@ body:not(.has-bookmarks) .toolbar { border-bottom: 1px solid var(--line); }
   z-index: 10;
   /* Under the bookmarks bar as well as the toolbar, or a narrow window hides
      the bar's overflow button behind the sidebar. */
-  top: calc(var(--strip-h) + var(--bar-h) + var(--bookmarks-h));
+  top: calc(var(--strip-h) + var(--bar-h) + var(--bookmarks-h) + var(--find-h));
   right: 0;
   bottom: 0;
   width: var(--side-w);

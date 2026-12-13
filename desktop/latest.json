@@ -1,10 +1,10 @@
 {
-  "version": "0.7.1",
+  "version": "0.8.0",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.7.1 keeps a download started in incognito out of the normal profile's list. Leaving incognito stops a file that is still moving and forgets its row.",
+  "notes": "0.8.0 adds find in page. Ctrl/Cmd+F opens a bar under the toolbar with a live match count, previous and next, and Escape closes it; the search follows the tab you switch to.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.7.1/Yophuim-Setup-0.7.1.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.7.1/Yophuim-0.7.1-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.7.1/Yophuim-0.7.1-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.8.0/Yophuim-Setup-0.8.0.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.8.0/Yophuim-0.8.0-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.8.0/Yophuim-0.8.0-arm64.dmg"
   }
 }

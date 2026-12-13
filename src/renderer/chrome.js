@@ -44,12 +44,44 @@ function render() {
 
   renderTabs();
   renderToolbar();
+  renderFind(layout.find);
   renderBookmarks(bookmarks);
   renderSidebar(layout.sidebar);
   renderAvatar(account);
   renderDownloads(state.downloads);
   paintSideGreeting();
   renderUpdateDot();
+}
+
+/* The find bar is a row in the chrome, so the page view starts below it. The
+   main process owns the height; the renderer only says whether it is open. */
+function renderFind(open) {
+  $('find').hidden = !open;
+  document.body.classList.toggle('has-find', Boolean(open));
+  document.documentElement.style.setProperty('--find-h', open ? '40px' : '0px');
+  if (!open && document.activeElement && document.activeElement.id === 'find-input') $('find-input').blur();
+  paintFindButtons();
+}
+
+function paintFindButtons() {
+  const empty = !$('find-input').value;
+  $('find-prev').disabled = empty;
+  $('find-next').disabled = empty;
+}
+
+/* Chromium reports the active match and the total. With no match the bar says
+   0/0 rather than keeping the last count, which would look like an answer. */
+function paintFindCount(result) {
+  const count = $('find-count');
+  if (!$('find-input').value) {
+    count.textContent = '';
+    count.classList.remove('none');
+    return;
+  }
+  const matches = Number(result.matches) || 0;
+  const active = Math.max(0, Math.min(Number(result.active) || 0, matches));
+  count.textContent = matches ? `${active}/${matches}` : '0/0';
+  count.classList.toggle('none', matches === 0);
 }
 
 function renderTabs() {
@@ -112,6 +144,10 @@ function renderToolbar() {
   setIcon($('star'), 'star');
   setIcon($('ai-btn'), 'sparkle');
   setIcon($('downloads'), 'download');
+  setIcon($('find-glyph'), 'search');
+  setIcon($('find-prev'), 'expand');
+  setIcon($('find-next'), 'expand');
+  setIcon($('find-close'), 'close');
   setIcon($('side-close'), 'close');
   setIcon($('side-send'), 'send');
   setIcon($('chat-new'), 'plus');
@@ -740,6 +776,28 @@ $('strip').addEventListener('drop', event => {
   invoke('tab.new', { url });
 });
 
+/* ---------------------------------------------------------------- find bar */
+$('find-input').addEventListener('input', event => {
+  $('find-count').textContent = '';
+  $('find-count').classList.remove('none');
+  paintFindButtons();
+  invoke('find.query', { text: event.target.value });
+});
+
+$('find-input').addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    invoke(event.shiftKey ? 'find.prev' : 'find.next');
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    invoke('find.close');
+  }
+});
+
+$('find-prev').addEventListener('click', () => invoke('find.prev'));
+$('find-next').addEventListener('click', () => invoke('find.next'));
+$('find-close').addEventListener('click', () => invoke('find.close'));
+
 /* State in, events in. */
 window.yoph.onState(next => {
   state = next;
@@ -781,6 +839,14 @@ window.yoph.onEvent(event => {
   if (event.type === 'update') {
     showToast(`Yophuim ${event.version} is ready — open the menu to get it.`);
   }
+  if (event.type === 'find-focus') {
+    const box = $('find-input');
+    box.focus();
+    box.select();
+    paintFindButtons();
+  }
+  if (event.type === 'find-result') paintFindCount(event);
+  if (event.type === 'find-closed') $('find-input').blur();
   if (event.type === 'open-downloads') openDownloads();
   if (event.type === 'download-start') showToast(`Downloading ${event.name}.`);
   if (event.type === 'download') {

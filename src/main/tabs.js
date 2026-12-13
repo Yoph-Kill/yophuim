@@ -8,7 +8,7 @@ import { cleanText } from '../shared/aicontext.js';
 import * as model from '../shared/tabs.js';
 import { stepZoom } from '../shared/zoom.js';
 
-export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty, background, sessionFor }) {
+export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty, onFind, background, sessionFor }) {
   const views = new Map();
   /* A page view is white until its page paints, which flashes a light
      rectangle over a dark window every time a tab opens. Painting the view in
@@ -99,6 +99,12 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     });
 
     if (onInput) contents.on('before-input-event', (event, input) => onInput(event, input));
+    /* Chromium reports every step of a find here: the first search, each
+       next/previous move and the final count. The app decides whether the
+       chrome should hear it; a background tab's answer is not on screen. */
+    contents.on('found-in-page', (_event, result) => {
+      if (onFind) onFind(tab.id, result || {});
+    });
 
     /* Ctrl+wheel and a trackpad pinch arrive as a request, not as a change:
        nothing moves unless this handler moves it. */
@@ -287,6 +293,28 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     else if (action === 'stop') contents.stop();
   }
 
+  /* Find in page belongs to one tab's webContents. Starting a search replaces
+     the previous one, so a query typed over another never leaves two
+     highlights behind; findNext walks the matches of the search already
+     running. Closing clears the selection as well as the highlights. */
+  function findInPage(id, text, { forward = true, findNext = false } = {}) {
+    const view = views.get(id || activeId);
+    const contents = view && view.webContents;
+    const query = String(text || '');
+    if (!contents || typeof contents.findInPage !== 'function') return null;
+    if (!query) {
+      stopFind(id);
+      return null;
+    }
+    return contents.findInPage(query, { forward: Boolean(forward), findNext: Boolean(findNext) });
+  }
+
+  function stopFind(id) {
+    const view = views.get(id || activeId);
+    const contents = view && view.webContents;
+    if (contents && typeof contents.stopFindInPage === 'function') contents.stopFindInPage('clearSelection');
+  }
+
   /* A page that measured itself once keeps the width it was loaded at unless it
      hears that the window moved under it. This is the cheapest way to say so
      without reloading anything. */
@@ -388,6 +416,8 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
       emit();
     },
     find: id => views.get(id) || null,
+    findInPage,
+    stopFind,
     describe: () => model.describe(tabs, activeId),
     readText,
     runOnSite,

@@ -23,6 +23,7 @@ import { stepZoom, zoomPercent } from '../shared/zoom.js';
 
 export const CHROME_TOP = 80;
 export const BOOKMARKS_BAR = 30;
+export const FIND_BAR = 40;
 export const SIDEBAR_WIDTH = 360;
 
 const nowMs = () => (globalThis.performance && globalThis.performance.now
@@ -108,6 +109,15 @@ export async function start(electron, options = {}) {
   const syncSettings = patch => { if (!incognito) sync.setSettings(patch); };
   let historyList = snapshot.history;
   let sidebarOpen = Boolean(settings.sidebar);
+  /* Find belongs to the window, not to one tab: the query follows the active
+     tab, and the bar takes its own row so the page is never covered. */
+  let findOpen = false;
+  let findText = '';
+  let findTabId = null;
+  let findRanFor = '';
+  /* Chromium numbers each search. A slow answer from an old query must not
+     overwrite the count of the query that replaced it. */
+  let findRequestId = 0;
   let tabsState = { tabs: [], activeId: null };
   let incognito = false;
   let incognitoSession = null;
@@ -180,7 +190,7 @@ export async function start(electron, options = {}) {
     try { if (chromeView && !chromeView.webContents.isDestroyed()) chromeView.setBackgroundColor(colour); } catch { /* older shells */ }
   }
 
-  const chromeHeight = () => CHROME_TOP + (settings.bookmarksBar ? BOOKMARKS_BAR : 0);
+  const chromeHeight = () => CHROME_TOP + (settings.bookmarksBar ? BOOKMARKS_BAR : 0) + (findOpen ? FIND_BAR : 0);
 
   function layout() {
     if (!chromeView || win.isDestroyed()) return;
@@ -210,6 +220,7 @@ export async function start(electron, options = {}) {
         chromeTop: chromeHeight(),
         sidebar: sidebarOpen,
         sidebarWidth: SIDEBAR_WIDTH,
+        find: findOpen,
       },
       account: account.state(),
       sync: sync.state(),
@@ -235,7 +246,18 @@ export async function start(electron, options = {}) {
     onState: next => {
       tabsState = next;
       recordHistory(next);
+      followFind();
       broadcast();
+    },
+    onFind: (tabId, result) => {
+      if (!findOpen || tabId !== tabsState.activeId) return;
+      if (result.requestId != null && findRequestId && result.requestId !== findRequestId) return;
+      send(EVENT, {
+        type: 'find-result',
+        active: Number(result.activeMatchOrdinal) || 0,
+        matches: Number(result.matches) || 0,
+        final: Boolean(result.finalUpdate),
+      });
     },
     onInput: (event, input) => shortcut(event, input),
     onEmpty: () => { if (win && !win.isDestroyed()) win.close(); },
@@ -274,7 +296,12 @@ export async function start(electron, options = {}) {
       return;
     }
     if (!mod) {
-      if (key === 'escape' && sidebarOpen) {
+      /* Escape closes the find bar before the sidebar: the bar is the nearer
+         thing, and a person pressing it twice gets both. */
+      if (key === 'escape' && findOpen) {
+        closeFind();
+        event.preventDefault();
+      } else if (key === 'escape' && sidebarOpen) {
         setSidebar(false);
         event.preventDefault();
       }
@@ -292,6 +319,7 @@ export async function start(electron, options = {}) {
       h: () => tabs.open(URL_PAGES.history),
       j: () => send(EVENT, { type: 'open-downloads' }),
       l: () => send(EVENT, { type: 'focus-omnibox' }),
+      f: () => openFind(),
       r: () => tabs.act(tabsState.activeId, 'reload'),
       tab: () => tabs.step(input.shift ? -1 : 1),
       pageup: () => tabs.step(-1),
@@ -336,6 +364,84 @@ export async function start(electron, options = {}) {
   }
 
   const activeTab = () => tabsState.tabs.find(tab => tab.id === tabsState.activeId) || null;
+
+  /* The bar stays open across tabs and navigations. A tab switch resets the
+     count at once; the query runs again once the page has stopped loading, so
+     a search is never run against the page being left. */
+  function followFind() {
+    if (!findOpen) return;
+    const active = activeTab();
+    if (!active) return;
+    if (active.id !== findTabId) {
+      findTabId = active.id;
+      findRanFor = '';
+      send(EVENT, { type: 'find-result', active: 0, matches: 0, final: false });
+    }
+    if (active.loading || !findText) return;
+    const marker = active.id + '|' + active.url;
+    if (findRanFor === marker) return;
+    findRanFor = marker;
+    findRequestId = tabs.findInPage(active.id, findText) || findRequestId;
+  }
+
+  function openFind() {
+    if (!findOpen) {
+      findOpen = true;
+      findTabId = tabsState.activeId;
+      findRanFor = '';
+      layout();
+      broadcast();
+    }
+    /* The find box lives in the chrome view, so the chrome has to hold the
+       keyboard before the box can take the caret. */
+    if (chromeView && !chromeView.webContents.isDestroyed()) chromeView.webContents.focus();
+    send(EVENT, { type: 'find-focus' });
+    if (findText) followFind();
+    return { ok: true, open: true };
+  }
+
+  function setFindText(text) {
+    findText = String(text || '');
+    findRanFor = '';
+    if (!findOpen) return { ok: true };
+    const active = activeTab();
+    if (!findText) {
+      findRequestId = 0;
+      tabs.stopFind(active && active.id);
+      send(EVENT, { type: 'find-result', active: 0, matches: 0, final: true });
+      return { ok: true };
+    }
+    if (active && !active.loading) {
+      findRanFor = active.id + '|' + active.url;
+      findRequestId = tabs.findInPage(active.id, findText) || findRequestId;
+    }
+    return { ok: true };
+  }
+
+  function findStep(forward) {
+    if (!findOpen || !findText) return { ok: false, message: 'There is nothing to find yet.' };
+    const active = activeTab();
+    if (!active) return { ok: false, message: 'There is no page to search.' };
+    if (active.loading) return { ok: false, message: 'The page is still loading.' };
+    findRanFor = active.id + '|' + active.url;
+    findRequestId = tabs.findInPage(active.id, findText, { forward: Boolean(forward), findNext: true }) || findRequestId;
+    return { ok: true };
+  }
+
+  function closeFind() {
+    if (!findOpen) return { ok: true };
+    findOpen = false;
+    findTabId = null;
+    findRanFor = '';
+    findRequestId = 0;
+    tabs.stopFind(tabsState.activeId);
+    layout();
+    broadcast();
+    send(EVENT, { type: 'find-closed' });
+    const active = tabs.activeView();
+    if (active) active.webContents.focus();
+    return { ok: true };
+  }
 
   function zoomBy(direction) {
     const tab = activeTab();
@@ -909,6 +1015,10 @@ export async function start(electron, options = {}) {
       return { ok: true, id };
     },
     suggest: text => historyModel.suggest(incognito ? [] : historyList, bookmarksStore.items, text),
+    openFind,
+    findText: setFindText,
+    findStep,
+    closeFind,
     zoom: direction => zoomBy(direction),
     setSidebar,
     toggleBookmark,

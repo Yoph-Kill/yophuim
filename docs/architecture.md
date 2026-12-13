@@ -8,7 +8,7 @@
 ┌──────────────────────────────────────────────┐
 │ chrome view (our HTML, full window)          │
 │  ┌────────────────────────────────────────┐  │
-│  │ tab strip + toolbar + bookmarks bar    │  │ 80 + 30 px
+│  │ tab strip + toolbar (+ find) + bookmarks│  │ 80 + 30 px, +40 with find
 │  ├──────────────────────────────────┬─────┤  │
 │  │ page view (WebContentsView)      │ AI  │  │ sidebar 360 px
 │  │                                  │     │  │
@@ -20,7 +20,10 @@ The chrome view covers the whole window and sits *underneath*. Page views are
 added after it and sized to the area below the toolbar and left of the sidebar,
 so they cover the chrome where the page should be and leave the sidebar and the
 top strip visible. `layout()` in `app.js` is the only place that does the
-arithmetic; `sidebar.set` and `settings.set` both end by calling it.
+arithmetic; `sidebar.set`, `settings.set`, `find.open` and `find.close` all end
+by calling it. The find bar gets a row of its own (40 px) rather than floating
+over the page, because anything drawn below the chrome's height would be
+covered by the page view.
 
 ## Tabs
 

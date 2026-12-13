@@ -112,6 +112,17 @@ export function registerActions({ electron, ipcMain, context }) {
 
         case 'zoom':
           return actions.zoom(payload.direction || 'reset');
+
+        case 'find.open':
+          return actions.openFind();
+        case 'find.query':
+          return actions.findText(payload.text);
+        case 'find.next':
+          return actions.findStep(true);
+        case 'find.prev':
+          return actions.findStep(false);
+        case 'find.close':
+          return actions.closeFind();
         case 'bookmark.toggle':
           return actions.toggleBookmark(payload.url, payload.title, payload.favicon);
         case 'bookmark.add':

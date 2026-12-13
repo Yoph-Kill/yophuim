@@ -13,6 +13,8 @@ class FakeWebContents extends EventEmitter {
     this.destroyed = false;
     this.windowOpenHandler = null;
     this.zoomLevel = 0;
+    this.findCalls = [];
+    this.stopFindCalls = [];
     this.navigationHistory = {
       canGoBack: () => false,
       canGoForward: () => false,
@@ -54,6 +56,21 @@ class FakeWebContents extends EventEmitter {
 
   getZoomLevel() {
     return this.zoomLevel;
+  }
+
+  /* Find in page: the fake records the request and returns an id, the way
+     Electron does. A test drives the answer by emitting 'found-in-page'. */
+  findInPage(text, options = {}) {
+    this.findCalls.push({ text: String(text), options: { ...options } });
+    return this.findCalls.length;
+  }
+
+  stopFindInPage(action) {
+    this.stopFindCalls.push(String(action));
+  }
+
+  emitFound(result) {
+    this.emit('found-in-page', {}, result);
   }
 
 
