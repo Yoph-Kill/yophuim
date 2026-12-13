@@ -4,6 +4,10 @@
    view (see popover.js); this file only says where and what. */
 
 const $ = id => document.getElementById(id);
+const displayUrl = url => {
+  const text = String(url || '');
+  return text === 'yoph://newtab' ? '' : text;
+};
 const invoke = (type, payload = {}) => window.yoph.invoke(type, payload);
 
 /* Every glyph comes from icons.js (Material Symbols); the assistant keeps its
@@ -56,7 +60,6 @@ function renderTabs() {
     el.dataset.id = tab.id;
     el.setAttribute('role', 'tab');
     el.setAttribute('aria-selected', tab.id === state.activeId ? 'true' : 'false');
-    el.draggable = true;
 
     const favicon = document.createElement('span');
     favicon.className = 'favicon';
@@ -129,7 +132,7 @@ function renderToolbar() {
   $('ai-btn').classList.toggle('on', Boolean(state.layout.sidebar));
 
   const input = $('omnibox');
-  if (!omniboxEditing) input.value = tab ? tab.url : '';
+  if (!omniboxEditing) input.value = tab ? displayUrl(tab.url) : '';
   const icon = $('omni-icon');
   icon.innerHTML = tab && String(tab.url).startsWith('https://') ? iconSvg('lock', 14)
     : tab && String(tab.url).startsWith('yoph://') ? iconSvg('page', 14)
@@ -486,7 +489,7 @@ $('omnibox').addEventListener('blur', () => {
   setTimeout(() => {
     if (!document.activeElement || document.activeElement.id !== 'omnibox') {
       const tab = state && state.tabs.find(item => item.id === state.activeId);
-      $('omnibox').value = tab ? tab.url : '';
+      $('omnibox').value = tab ? displayUrl(tab.url) : '';
     }
   }, 0);
 });
@@ -570,12 +573,10 @@ function paintSideGreeting() {
   node.textContent = name ? `Let's dive in, ${name}.` : "Let's dive in.";
 }
 
-/* Drag a tab to reorder it. The strip reorders under the pointer as the drag
-   moves, so the tab never jumps at the end; the others slide out of the way
-   with a FLIP animation (measure, invert, play). The main process is told
-   once, on drop, so a drag that is cancelled costs nothing. */
-let dragId = null;
-let dragNode = null;
+/* Drag a tab with the pointer, the way Chrome does: the tab keeps the exact
+   place the pointer picked it up and stays on the strip while the other tabs
+   move around it. The main process is told once, on release. */
+let drag = null;
 
 function flip(nodes) {
   const before = new Map(nodes.map(node => [node, node.getBoundingClientRect()]));
@@ -596,49 +597,59 @@ function tabNodes() {
   return [...$('tabs').querySelectorAll('.tab')];
 }
 
-function placeDraggedTab(clientX) {
-  if (!dragNode) return false;
-  const others = tabNodes().filter(node => node !== dragNode);
+$('tabs').addEventListener('pointerdown', event => {
+  const tab = event.target.closest('.tab');
+  if (!tab || event.button !== 0 || event.target.closest('.close')) return;
+  const box = tab.getBoundingClientRect();
+  drag = {
+    node: tab,
+    id: tab.dataset.id,
+    pointerId: event.pointerId,
+    grabX: event.clientX - box.left,
+    x: 0,
+    startX: event.clientX,
+  };
+  tab.classList.add('dragging');
+  tab.style.transition = 'none';
+  try { tab.setPointerCapture(event.pointerId); } catch { /* older shells */ }
+});
+
+window.addEventListener('pointermove', event => {
+  if (!drag || event.pointerId !== drag.pointerId) return;
+  event.preventDefault();
+  const others = tabNodes().filter(node => node !== drag.node);
   const before = others.find(node => {
     const box = node.getBoundingClientRect();
-    return clientX < box.left + box.width / 2;
+    return event.clientX < box.left + box.width / 2;
   });
-  const target = before || null;
-  if (dragNode.nextElementSibling === target && target !== null) return false;
-  if (target === null && dragNode.nextElementSibling === null) return false;
-  const play = flip(tabNodes());
-  $('tabs').insertBefore(dragNode, target);
-  play();
-  return true;
+  if (before !== drag.node.nextElementSibling) {
+    const play = flip(others);
+    $('tabs').insertBefore(drag.node, before || null);
+    play();
+  }
+  const desired = event.clientX - drag.grabX;
+  const layoutLeft = drag.node.getBoundingClientRect().left - drag.x;
+  drag.x = desired - layoutLeft;
+  drag.node.style.transform = `translateX(${drag.x}px)`;
+});
+
+function endDrag(event) {
+  if (!drag || event.pointerId !== drag.pointerId) return;
+  const { node, id, pointerId, startX } = drag;
+  const moved = Math.abs(event.clientX - startX) > 3;
+  drag = null;
+  node.classList.remove('dragging');
+  node.style.transform = '';
+  node.style.transition = '';
+  try { node.releasePointerCapture(pointerId); } catch { /* already released */ }
+  if (moved) {
+    const index = tabNodes().indexOf(node);
+    if (index >= 0) invoke('tab.move', { id, index });
+  }
 }
 
-$('tabs').addEventListener('dragstart', event => {
-  const tab = event.target.closest('.tab');
-  if (!tab) return;
-  dragId = tab.dataset.id;
-  dragNode = tab;
-  tab.classList.add('dragging');
-  event.dataTransfer.effectAllowed = 'move';
-  event.dataTransfer.setData('application/x-yoph-tab', tab.dataset.id);
-});
-$('tabs').addEventListener('dragend', () => {
-  if (dragNode) dragNode.classList.remove('dragging');
-  dragNode = null;
-  dragId = null;
-});
-$('tabs').addEventListener('dragover', event => {
-  if (!dragId) return;
-  event.preventDefault();
-  event.dataTransfer.dropEffect = 'move';
-  placeDraggedTab(event.clientX);
-});
-$('tabs').addEventListener('drop', event => {
-  if (!dragId) return;
-  event.preventDefault();
-  const index = tabNodes().indexOf(dragNode);
-  if (index >= 0) invoke('tab.move', { id: dragId, index });
-  dragId = null;
-});
+window.addEventListener('pointerup', endDrag);
+window.addEventListener('pointercancel', endDrag);
 
 /* A link dragged from a page onto the strip opens in a new tab, the way every
    other browser treats it. The strip is not a window-drag region for this
@@ -652,18 +663,11 @@ const linkFrom = transfer => {
 };
 
 $('strip').addEventListener('dragover', event => {
-  if (dragId) return;
   if (!event.dataTransfer || ![...event.dataTransfer.types].some(type => /text\/(uri-list|plain)/.test(type))) return;
   event.preventDefault();
   event.dataTransfer.dropEffect = 'copy';
-  $('strip').classList.add('drop-link');
-});
-$('strip').addEventListener('dragleave', event => {
-  if (event.target === $('strip')) $('strip').classList.remove('drop-link');
 });
 $('strip').addEventListener('drop', event => {
-  $('strip').classList.remove('drop-link');
-  if (dragId) return;
   const url = linkFrom(event.dataTransfer);
   if (!url) return;
   event.preventDefault();

@@ -110,7 +110,7 @@ export function hostOf(url) {
 /** What the address bar shows once the page is loaded. */
 export function displayUrl(url) {
   const text = String(url || '');
-  if (isInternal(text)) return text;
+  if (isInternal(text)) return internalName(text) === 'newtab' ? '' : text;
   try {
     const parsed = new URL(text);
     if (parsed.protocol === 'file:') return decodeURIComponent(parsed.pathname).split('/').pop() || 'file';

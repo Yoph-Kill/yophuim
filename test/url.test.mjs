@@ -49,7 +49,8 @@ test('a word with a full stop is a host only when the ending looks like one', ()
 test('what the address bar shows is shorter than the url', () => {
   assert.equal(displayUrl('https://www.example.com/'), 'example.com');
   assert.equal(displayUrl('https://example.com/a/b?c=1'), 'example.com/a/b?c=1');
-  assert.equal(displayUrl('yoph://newtab'), 'yoph://newtab');
+  assert.equal(displayUrl('yoph://newtab'), '');
+  assert.equal(displayUrl('yoph://settings'), 'yoph://settings');
 });
 
 test('internal pages are recognised by name', () => {

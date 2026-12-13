@@ -28,8 +28,18 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
   weather, so "summarise this" and "what is the forecast" both work. Chats are
   saved as `.yophchat` files in `/chats`, the folder the website's AI page uses,
   so a conversation started in one opens in the other.
-- A new tab page with a question box: AI mode turns the address bar into a
-  question for Yoph AI, which opens the full AI page in the current tab.
+- A new tab page with a question box and two cards under it: system audio with
+  cover art, play/pause and previous/next, and the current weather with wind
+  speed. Both can be turned off in Settings. AI mode turns the question box into
+  a prompt for Yoph AI, which opens the full AI page in the current tab; every
+  new page starts with AI mode off.
+- Tabs drag with the pointer the way Chrome's do: the tab keeps the spot the
+  pointer picked it up and stays on the strip while the others move aside. A
+  link dragged onto the strip opens in a new tab. The new tab page leaves the
+  address bar empty instead of showing `yoph://newtab`.
+- Websites can ask for notification permission; the first request from a site
+  shows a native Allow/Block prompt and the answer is remembered for the
+  session.
 - An updater that treats a published release as the update: the tag is the
   version, the attached installers are the downloads, the release body is the
   notes. `desktop/latest.json` still supplies the API address and answers when

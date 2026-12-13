@@ -92,14 +92,14 @@ body[data-page="newtab"] .wrap { padding-top: 12vh; text-align: center; }
 body.ai-mode .search,
 body.ai-mode .search:focus-within {
   border-color: transparent;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, .08), 0 0 16px color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, .08), 0 0 20px color-mix(in srgb, var(--accent) 14%, transparent);
 }
 body.ai-mode .search::before {
   content: "";
   position: absolute;
-  inset: -1px;
+  inset: -2px;
   border-radius: inherit;
-  padding: 1px;
+  padding: 2px;
   background: linear-gradient(110deg,
     color-mix(in srgb, var(--accent) 42%, transparent) 0%,
     color-mix(in srgb, var(--accent) 100%, transparent) 16%,

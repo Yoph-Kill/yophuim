@@ -178,7 +178,7 @@ function newtab(root) {
   const audioBox = root.querySelector('#w-audio');
   const weatherBox = root.querySelector('#w-weather');
   const audioArt = root.querySelector('#audio-art');
-  const WEATHER_KEY = 'yophuim.weather';
+  const WEATHER_KEY = 'yophuim.weather.v2';
   let weather = null;
   let weatherTryAt = 0;
 
@@ -226,7 +226,7 @@ function newtab(root) {
       const place = await roughPlace();
       if (!place) return;
       const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + place.lat
-        + '&longitude=' + place.lon + '&current=temperature_2m,weather_code&timezone=auto');
+        + '&longitude=' + place.lon + '&current=temperature_2m,weather_code,wind_speed_10m&wind_speed_unit=kmh&timezone=auto');
       if (!res.ok) return;
       const body = await res.json();
       const current = body.current || {};
@@ -234,6 +234,7 @@ function newtab(root) {
       if (!Number.isFinite(temp)) return;
       weather = {
         temp,
+        wind: Math.round(Number(current.wind_speed_10m)),
         code: Number(current.weather_code),
         city: place.city,
         at: Date.now(),
@@ -254,6 +255,10 @@ function newtab(root) {
       audioArt.hidden = !art;
       if (art) audioArt.src = art;
       else audioArt.removeAttribute('src');
+      const toggle = root.querySelector('#audio-toggle');
+      toggle.textContent = audio.paused ? '\u25b6' : '\u23f8';
+      toggle.title = audio.paused ? 'Play' : 'Pause';
+      toggle.setAttribute('aria-label', toggle.title);
     }
 
     const showWeather = prefs.widgetWeather !== false && Boolean(weather);
@@ -262,7 +267,8 @@ function newtab(root) {
       const [words, glyph] = weatherLook(weather.code);
       root.querySelector('#weather-glyph').textContent = glyph;
       root.querySelector('#weather-temp').textContent = `${weather.temp}° · ${words}`;
-      root.querySelector('#weather-city').textContent = weather.city || 'Current location';
+      const wind = Number.isFinite(weather.wind) ? `Wind ${weather.wind} km/h · ` : '';
+      root.querySelector('#weather-city').textContent = wind + (weather.city || 'Current location');
     }
   }
 

@@ -29,7 +29,7 @@ const nowMs = () => (globalThis.performance && globalThis.performance.now
 
 export async function start(electron, options = {}) {
   const startedAt = options.startedAt ?? nowMs();
-  const { app, ipcMain, safeStorage, shell, Menu, session, nativeTheme } = electron;
+  const { app, ipcMain, safeStorage, shell, Menu, session, nativeTheme, dialog } = electron;
   const Window = electron.BaseWindow || electron.BrowserWindow;
 
   app.setName('Yophuim');
@@ -636,14 +636,69 @@ export async function start(electron, options = {}) {
      allowlist. */
   function guardPermissions(ses) {
     if (!ses || !ses.setPermissionRequestHandler) return;
+    const notificationAllowed = new Set();
+    const notificationDenied = new Set();
+    const notificationPrompts = new Map();
+
+    const originOf = url => {
+      try { return new URL(url).origin; } catch { return ''; }
+    };
+    const trustedOrigin = url => {
+      const text = String(url || '');
+      return text.startsWith('file://')
+        || /^https:\/\/yoph-kill\.github\.io(?:\/|$)/.test(text)
+        || /^https:\/\/yoph\.yoph-tools\.workers\.dev(?:\/|$)/.test(text);
+    };
+
+    const askNotifications = origin => {
+      if (notificationAllowed.has(origin)) return Promise.resolve(true);
+      if (notificationDenied.has(origin)) return Promise.resolve(false);
+      if (notificationPrompts.has(origin)) return notificationPrompts.get(origin);
+      if (!dialog || !dialog.showMessageBox) return Promise.resolve(false);
+      const prompt = dialog.showMessageBox({
+        type: 'question',
+        buttons: ['Allow', 'Block'],
+        defaultId: 1,
+        cancelId: 1,
+        title: 'Notifications',
+        message: 'Allow notifications from ' + origin + '?',
+        detail: 'The site will be able to show system notifications while Yophuim is running.',
+      }).then(result => {
+        const allowed = result && result.response === 0;
+        (allowed ? notificationAllowed : notificationDenied).add(origin);
+        notificationPrompts.delete(origin);
+        return allowed;
+      }).catch(() => {
+        notificationPrompts.delete(origin);
+        return false;
+      });
+      notificationPrompts.set(origin, prompt);
+      return prompt;
+    };
+
     ses.setPermissionRequestHandler((_contents, permission, callback, details) => {
       const url = String((details && details.requestingUrl) || '');
-      const trusted = url.startsWith('file://')
-        || /^https:\/\/yoph-kill\.github\.io\//.test(url)
-        || /^https:\/\/yoph\.yoph-tools\.workers\.dev\//.test(url);
-      const allowed = ['clipboard-sanitized-write', 'clipboard-read', 'fullscreen', 'geolocation', 'media', 'notifications'];
+      const trusted = trustedOrigin(url);
+      if (permission === 'notifications') {
+        if (trusted) return callback(true);
+        const origin = originOf(url);
+        if (!origin || !/^https:\/\//i.test(url)) return callback(false);
+        askNotifications(origin).then(callback);
+        return;
+      }
+      const allowed = ['clipboard-sanitized-write', 'clipboard-read', 'fullscreen', 'geolocation', 'media'];
       callback(Boolean(trusted) && allowed.includes(permission));
     });
+    if (ses.setPermissionCheckHandler) {
+      ses.setPermissionCheckHandler((_contents, permission, requestingOrigin) => {
+        if (permission !== 'notifications') {
+          return trustedOrigin(requestingOrigin)
+            && ['clipboard-sanitized-write', 'clipboard-read', 'fullscreen', 'geolocation', 'media'].includes(permission);
+        }
+        const origin = originOf(requestingOrigin);
+        return trustedOrigin(requestingOrigin) || Boolean(origin && notificationAllowed.has(origin));
+      });
+    }
   }
 
   /* Incognito is a mode of this window: a fresh in-memory session for every
@@ -693,13 +748,27 @@ export async function start(electron, options = {}) {
   /* ------------------------------------------------------------- widgets */
   /* The new tab page asks for these: the tab making sound, and a weather
      reading for this connection's rough location. Neither is stored. */
+  let lastAudioId = '';
+  let lastAudioAt = 0;
+
   function audibleTab() {
     for (const tab of tabsState.tabs) {
       const view = tabs.find(tab.id);
       const contents = view && view.webContents;
       if (contents && !contents.isDestroyed() && contents.isCurrentlyAudible && contents.isCurrentlyAudible()) {
+        lastAudioId = tab.id;
+        lastAudioAt = Date.now();
         return { tab, contents };
       }
+    }
+    /* Pausing makes a tab stop being audible. Keep its controls for a while
+       so the same button can start it again. */
+    if (lastAudioId && Date.now() - lastAudioAt < 30 * 60 * 1000) {
+      const tab = tabsState.tabs.find(item => item.id === lastAudioId);
+      const view = tab && tabs.find(tab.id);
+      const contents = view && view.webContents;
+      if (contents && !contents.isDestroyed()) return { tab, contents };
+      lastAudioId = '';
     }
     return null;
   }
@@ -715,16 +784,22 @@ export async function start(electron, options = {}) {
         const m = navigator.mediaSession && navigator.mediaSession.metadata;
         if (!m) return null;
         const art = Array.isArray(m.artwork) && m.artwork.length ? String(m.artwork[m.artwork.length - 1].src || '') : '';
-        return { title: String(m.title || ''), artist: String(m.artist || ''), album: String(m.album || ''), art };
+        const media = document.querySelector('audio, video');
+        const state = navigator.mediaSession && navigator.mediaSession.playbackState;
+        return { title: String(m.title || ''), artist: String(m.artist || ''), album: String(m.album || ''), art,
+          paused: state === 'paused' || Boolean(media && media.paused) };
       })()`, true),
         new Promise(resolve => setTimeout(() => resolve(null), 800)),
       ]);
     } catch { /* a page can refuse; the title still helps */ }
+    const audible = hit.contents.isCurrentlyAudible && hit.contents.isCurrentlyAudible();
+    if (!meta && !audible) { lastAudioId = ''; return null; }
     return {
       title: (meta && meta.title) || hit.tab.title || 'Playing',
       artist: (meta && meta.artist) || '',
       album: (meta && meta.album) || '',
       art: (meta && meta.art) || '',
+      paused: Boolean(meta && meta.paused),
     };
   }
 
