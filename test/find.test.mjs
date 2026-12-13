@@ -27,6 +27,9 @@ const invoke = (ipcMain, payload) => ipcMain.invoke('yoph:action', payload);
 const states = chrome => chrome.webContents.sent.filter(message => message.channel === 'yoph:state').map(message => message.payload);
 const lastState = chrome => states(chrome).at(-1);
 const events = chrome => chrome.webContents.sent.filter(message => message.channel === 'yoph:event').map(message => message.payload);
+/* The shortcut modifier is Control everywhere except macOS, where it is
+   Command. The CI matrix runs this file on all three platforms. */
+const MOD = process.platform === 'darwin' ? { meta: true } : { control: true };
 const key = (view, input) => {
   const event = { prevented: false, preventDefault() { this.prevented = true; } };
   view.webContents.emit('before-input-event', event, { type: 'keyDown', ...input });
@@ -36,7 +39,7 @@ const key = (view, input) => {
 test('Ctrl+F opens the find bar in its own row and focuses the box', async () => {
   const { ipcMain, chrome, result } = await boot();
   const before = result.tabs.activeView().bounds;
-  const event = key(result.tabs.activeView(), { key: 'f', control: true });
+  const event = key(result.tabs.activeView(), { key: 'f', ...MOD });
 
   assert.equal(event.prevented, true, 'the page does not see the shortcut');
   const state = lastState(chrome);
