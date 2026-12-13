@@ -175,7 +175,7 @@ export function createDownloads({
     return problem ? { ok: false, message: problem } : { ok: true };
   }
 
-  function start(url, { kind = 'file', name = '' } = {}) {
+  function start(url, { kind = 'file' } = {}) {
     const target = String(url || '');
     if (!/^https:\/\//i.test(target)) return { ok: false, message: 'That address cannot be downloaded.' };
     const ses = typeof session === 'function' ? session() : session;
@@ -185,13 +185,13 @@ export function createDownloads({
     } catch (error) {
       return { ok: false, message: String((error && error.message) || 'The download did not start.') };
     }
-    return { ok: true, started: true, url: target, kind, name };
+    return { ok: true, started: true, url: target, kind };
   }
 
   function retry(id) {
     const row = find(id);
     if (!row || !row.url) return { ok: false, message: 'There is nothing to retry.' };
-    const started = start(row.url, { kind: row.kind, name: row.name });
+    const started = start(row.url, { kind: row.kind });
     if (!started.ok) return started;
     rows = removeRow(rows, id);
     changed(true);

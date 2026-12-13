@@ -124,12 +124,13 @@ export async function start(electron, options = {}) {
   /* Every file the browser fetches, plus the update installer, in one list:
      the toolbar badge and the downloads menu both read this. */
   const downloads = createDownloads({
-    /* A file a page fetches belongs to the profile it was fetched in: incognito
-       downloads leave nothing behind on disk. */
+    /* A file a page fetches belongs to the profile it was fetched in: an
+       incognito download is listed while the mode lasts, but its name is not
+       written to the normal profile's list. */
     session: () => (incognito && incognitoSession ? incognitoSession : session && session.defaultSession),
     shell,
     load: () => readJson(paths.downloads, []),
-    save: rows => writeJson(paths.downloads, rows),
+    save: rows => { if (!incognito) writeJson(paths.downloads, rows); },
     onChange: () => broadcast(),
     onEvent: event => send(EVENT, event),
     kindOf: url => (updater.state().url && url === updater.state().url ? 'update' : 'file'),
