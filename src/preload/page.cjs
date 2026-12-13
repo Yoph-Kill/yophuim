@@ -9,11 +9,24 @@ try {
   if (/^https:\/\/yoph-kill\.github\.io\//i.test(String(location.href || ''))) {
     const auth = ipcRenderer.sendSync('yoph:auth-for', location.href);
     if (auth && auth.token) {
-      try { localStorage.setItem('yoph.token', auth.token); } catch { /* private mode */ }
+      try {
+        localStorage.setItem('yoph.token', auth.token);
+        /* A marker, so signing out of Yophuim clears the token it put here
+           without touching a session the person started on the site itself. */
+        localStorage.setItem('yoph.uimtoken', '1');
+      } catch { /* private mode */ }
       try {
         document.cookie = 'yoph.token=' + encodeURIComponent(auth.token)
           + '; Path=/; Max-Age=31536000; SameSite=Lax; Secure';
       } catch { /* cookies off */ }
+    } else {
+      try {
+        if (localStorage.getItem('yoph.uimtoken')) {
+          localStorage.removeItem('yoph.token');
+          localStorage.removeItem('yoph.uimtoken');
+          document.cookie = 'yoph.token=; Path=/; Max-Age=0; SameSite=Lax; Secure';
+        }
+      } catch { /* private mode */ }
     }
   }
 } catch { /* no bridge, no token */ }

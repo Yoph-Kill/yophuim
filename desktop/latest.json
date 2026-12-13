@@ -1,10 +1,10 @@
 {
-  "version": "0.5.2",
+  "version": "0.5.3",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.5.2 keeps incognito private: it does not show earlier history, does not save incognito tabs for the next launch, and does not sign the Yoph suite or Yoph Search in while incognito is on.",
+  "notes": "0.5.3 adds popup windows, new-tab music and weather widgets, a private incognito mode, drag-a-link-to-open, and Yoph AI tools that search through Yoph Search. Signing in here also signs in the Yoph suite and Yoph Search.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.5.2/Yophuim-Setup-0.5.2.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.5.2/Yophuim-0.5.2-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.5.2/Yophuim-0.5.2-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.5.3/Yophuim-Setup-0.5.3.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.5.3/Yophuim-0.5.3-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.5.3/Yophuim-0.5.3-arm64.dmg"
   }
 }

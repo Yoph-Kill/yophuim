@@ -7,7 +7,7 @@ the account rather than in one machine's profile folder.
 ```
 npm install
 npm start          # open the window
-npm test           # 193 tests: the shared rules, the sync engine, the assistant, a full boot
+npm test           # the shared rules, the sync engine, the assistant, a full boot
 npm run bench      # boot budget
 npm run dist       # installers (needs Windows or macOS)
 ```
@@ -23,10 +23,11 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
   `/data/yophuim/*.json` in the account — the folder the website already hides
   from the Files app — and merged with a copy on disk, so it works signed out.
 - A sidebar that asks Yoph AI about the tabs you have open. The assistant is
-  given each tab's title and address, and one tool: it can ask to read a page,
-  and the browser reads that tab's text and hands it back, so "summarise this"
-  works. Chats are saved as `.yophchat` files in `/chats`, the folder the
-  website's AI page uses, so a conversation started in one opens in the other.
+  given each tab's title and address, and tools to read a tab, search the web
+  through Yoph Search, read one page, fetch a Wikipedia summary and check the
+  weather, so "summarise this" and "what is the forecast" both work. Chats are
+  saved as `.yophchat` files in `/chats`, the folder the website's AI page uses,
+  so a conversation started in one opens in the other.
 - A new tab page with a question box: AI mode turns the address bar into a
   question for Yoph AI, which opens the full AI page in the current tab.
 - An updater that treats a published release as the update: the tag is the
@@ -64,9 +65,9 @@ src/main/       the Electron process: window, tabs, account, sync, AI, updates
 src/preload/    the two bridges (chrome and internal pages), CommonJS
 src/renderer/   the chrome (index.html), the internal pages, their CSS, icons.js
 src/shared/     everything with no Electron in it: urls, tabs, bookmarks,
-                history, merging, the AI prompt, versions, the status model
+                history, merging, the AI prompt, versions
 test/           node --test; fakes for Electron and for the Yoph API
-tools/          status.mjs (the probe), boot-bench.mjs, build_icons.py (icons.js)
+tools/          boot-bench.mjs, build_icons.py (icons.js)
 desktop/        latest.json, the fallback manifest and the API address
 docs/           architecture, security, updates, releasing
 ```

@@ -3,11 +3,10 @@
 ## Commands
 
 ```
-npm test                  # node --test test/*.test.mjs — 193 tests
+npm test                  # node --test test/*.test.mjs — 190 tests
 npm run bench             # boot budget; fails above 150 ms median
 npm start                 # needs a display
 npm run smoke -- --no-sandbox   # opens, prints boot time, quits (CI uses xvfb)
-node tools/status.mjs     # rewrites status.json from live probes
 ```
 
 `npm test` runs on Node 24 with no Electron installed: `test/fakes/electron.mjs`

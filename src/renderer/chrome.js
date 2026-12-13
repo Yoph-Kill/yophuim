@@ -405,13 +405,18 @@ async function ask(question) {
   if (!text || thinking) return;
   thinking = true;
   renderThread();
-  const result = await invoke('chats.ask', { text });
-  thinking = false;
-  if (result && !result.ok) showToast(result.message || 'The assistant did not answer.');
-  /* An answer can arrive and still not be kept: say so instead of letting the
-     chat look saved. */
-  else if (result && result.message) showToast(result.message);
-  renderThread();
+  try {
+    const result = await invoke('chats.ask', { text });
+    if (result && !result.ok) showToast(result.message || 'The assistant did not answer.');
+    /* An answer can arrive and still not be kept: say so instead of letting the
+       chat look saved. */
+    else if (result && result.message) showToast(result.message);
+  } catch {
+    showToast('The assistant did not answer.');
+  } finally {
+    thinking = false;
+    renderThread();
+  }
 }
 
 function showToast(text) {

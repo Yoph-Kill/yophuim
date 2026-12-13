@@ -46,6 +46,7 @@ export function createAI({ account, tabs, userName = () => '', steps = MAX_STEPS
     const params = new URLSearchParams({ q: query, tab, page: '1' });
     const res = await fetchImpl(SEARCH_API + '/api/search?' + params.toString(), {
       headers: { Accept: 'application/json', 'User-Agent': UA },
+      signal: AbortSignal.timeout(15000),
     });
     const data = await res.json().catch(() => null);
     if (!res.ok) throw new Error((data && data.error) || 'Yoph Search answered ' + res.status + '.');
@@ -84,7 +85,10 @@ export function createAI({ account, tabs, userName = () => '', steps = MAX_STEPS
         const url = String(args.url || '').trim();
         if (!/^https?:\/\//i.test(url)) return { ok: false, text: 'Error: the address must start with http:// or https://.' };
         try {
-          const res = await fetchImpl(url, { headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml' } });
+          const res = await fetchImpl(url, {
+            headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml' },
+            signal: AbortSignal.timeout(15000),
+          });
           if (!res.ok) return { ok: false, text: `Error: the page answered ${res.status}.` };
           const html = await res.text();
           const title = plainHtml((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || url);
@@ -113,7 +117,8 @@ export function createAI({ account, tabs, userName = () => '', steps = MAX_STEPS
         if (!place) return { ok: false, text: 'Error: missing place.' };
         try {
           const geoRes = await fetchImpl('https://geocoding-api.open-meteo.com/v1/search?name='
-            + encodeURIComponent(place) + '&count=1&language=en&format=json');
+            + encodeURIComponent(place) + '&count=1&language=en&format=json',
+          { signal: AbortSignal.timeout(15000) });
           const geo = await geoRes.json().catch(() => null);
           const found = geo && Array.isArray(geo.results) ? geo.results[0] : null;
           if (!found) return { ok: false, text: `Error: no place called "${place}".` };
@@ -121,7 +126,7 @@ export function createAI({ account, tabs, userName = () => '', steps = MAX_STEPS
             + '&longitude=' + found.longitude
             + '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m'
             + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
-            + '&timezone=auto&forecast_days=4');
+            + '&timezone=auto&forecast_days=4', { signal: AbortSignal.timeout(15000) });
           const out = await forecastRes.json().catch(() => null);
           if (!out || !out.current) return { ok: false, text: 'Error: the weather service did not answer.' };
           const now = out.current;

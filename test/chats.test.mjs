@@ -232,3 +232,13 @@ test('a second chat with the same title gets its own file, and the first is left
     'the first chat was not written over');
   assert.deepEqual(first, ['/chats/which-tab-first.yophchat']);
 });
+
+test('incognito chats stay in memory and never reach the account', async () => {
+  const api = createFakeApi();
+  const { chats } = await signedIn(api);
+  chats.setEphemeral(true);
+  const result = await chats.ask('What is open?');
+  assert.equal(result.ok, true);
+  assert.equal(chatFiles(api).length, 0, 'nothing is written to /chats');
+  assert.equal(chats.state().chats.length, 0, 'earlier chats are not listed');
+});

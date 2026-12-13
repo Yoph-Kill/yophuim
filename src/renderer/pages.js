@@ -200,18 +200,33 @@ function newtab(root) {
     return ['Storm', '\u26c8\ufe0f'];
   }
 
+  async function roughPlace() {
+    for (const url of ['https://ipwho.is/', 'https://ipapi.co/json/']) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const place = await res.json();
+        const lat = Number(place.latitude);
+        const lon = Number(place.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+        return {
+          lat,
+          lon,
+          city: String(place.city || place.region || place.country || place.country_name || '').slice(0, 60),
+        };
+      } catch { /* try the next one */ }
+    }
+    return null;
+  }
+
   async function loadWeather() {
     if (weather || Date.now() - weatherTryAt < 10 * 60 * 1000) return;
     weatherTryAt = Date.now();
     try {
-      const placeRes = await fetch('https://ipapi.co/json/');
-      if (!placeRes.ok) return;
-      const place = await placeRes.json();
-      const lat = Number(place.latitude);
-      const lon = Number(place.longitude);
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-      const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + lat
-        + '&longitude=' + lon + '&current=temperature_2m,weather_code&timezone=auto');
+      const place = await roughPlace();
+      if (!place) return;
+      const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + place.lat
+        + '&longitude=' + place.lon + '&current=temperature_2m,weather_code&timezone=auto');
       if (!res.ok) return;
       const body = await res.json();
       const current = body.current || {};
@@ -220,7 +235,7 @@ function newtab(root) {
       weather = {
         temp,
         code: Number(current.weather_code),
-        city: String(place.city || place.region || place.country_name || '').slice(0, 60),
+        city: place.city,
         at: Date.now(),
       };
       try { localStorage.setItem(WEATHER_KEY, JSON.stringify(weather)); } catch { /* private */ }
@@ -252,13 +267,15 @@ function newtab(root) {
   }
 
   async function refreshWidgets() {
-    const data = await invoke('page.data');
-    if (!data || !data.ok) return;
-    paintWidgets(data);
-    if (data.settings && data.settings.widgetWeather !== false) {
-      await loadWeather();
+    try {
+      const data = await invoke('page.data');
+      if (!data || !data.ok) return;
       paintWidgets(data);
-    }
+      if (data.settings && data.settings.widgetWeather !== false) {
+        await loadWeather();
+        paintWidgets(data);
+      }
+    } catch { /* the page is closing, or the main process is busy */ }
   }
 
   for (const [id, action] of [['audio-prev', 'prev'], ['audio-toggle', 'toggle'], ['audio-next', 'next']]) {
@@ -569,12 +586,14 @@ function bookmarks(root) {
       drop.title = 'Remove bookmark';
       drop.addEventListener('click', async () => {
         await invoke('bookmark.remove', { id: item.id });
-        row.remove();
+        load();
       });
       row.append(what, drop);
       row.addEventListener('contextmenu', event => {
         event.preventDefault();
         invoke('bookmark.menu', { id: item.id, from: 'page' });
+        /* The native menu has no callback; refresh once it has gone. */
+        setTimeout(load, 600);
       });
       rows.set(item.id, { row, item });
       list.append(row);

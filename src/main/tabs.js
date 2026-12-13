@@ -49,7 +49,7 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
 
   /* Sizes from a window.open feature string, clamped to something a person can
      use. A popup never gets Node or a preload of ours: it is a web page. */
-  function popupWindowOptions(features) {
+  function popupWindowOptions(features, session) {
     const number = name => {
       const match = String(features || '').match(new RegExp(name + '\\s*=\\s*(\\d+)', 'i'));
       return match ? Number(match[1]) : 0;
@@ -64,6 +64,8 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
       parent: host || undefined,
       backgroundColor: pageColour() || undefined,
       webPreferences: {
+        session,
+        preload: '',
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -86,7 +88,7 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
          can hear back. Plain window.open() calls and target=_blank links stay
          tabs. */
       if (url === 'about:blank' || (disposition === 'new-window' && String(features || '').trim())) {
-        return { action: 'allow', overrideBrowserWindowOptions: popupWindowOptions(features) };
+        return { action: 'allow', overrideBrowserWindowOptions: popupWindowOptions(features, contents.session) };
       }
       if (/^https?:/i.test(url)) {
         open(url, { background: disposition === 'background-tab' });

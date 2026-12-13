@@ -17,6 +17,7 @@ export function createChats({ account, ai, userName = () => '', now = () => Date
   let open = null;
   let error = '';
   let busy = false;
+  let ephemeral = false;
 
   const call = (action, body) => account.call(action, body);
   const reason = (result, fallback) => {
@@ -56,6 +57,11 @@ export function createChats({ account, ai, userName = () => '', now = () => Date
   }
 
   async function refresh() {
+    if (ephemeral) {
+      list = [];
+      error = '';
+      return { ok: true };
+    }
     if (!account.state().signedIn) {
       list = [];
       return { ok: false, message: 'Sign in to see your chats.' };
@@ -110,6 +116,7 @@ export function createChats({ account, ai, userName = () => '', now = () => Date
 
   async function save() {
     if (!open) return { ok: false };
+    if (ephemeral) return { ok: true };
     const content = JSON.stringify(chatFile(open.chat), null, 2);
     let result;
     if (open.fileId) {
@@ -188,6 +195,12 @@ export function createChats({ account, ai, userName = () => '', now = () => Date
   return {
     refresh,
     open: openChat,
+    setEphemeral(value) {
+      ephemeral = Boolean(value);
+      open = null;
+      list = [];
+      error = '';
+    },
     start,
     ask,
     state,

@@ -90,11 +90,19 @@ export async function start(electron, options = {}) {
   let snapshot = sync.load();
   let settings = snapshot.settings;
   let bookmarksStore = snapshot.bookmarks;
+  /* Incognito leaves the account's bookmarks and settings alone. */
+  const syncBookmarks = () => { if (!incognito) sync.setBookmarks(bookmarksStore); };
+  const syncSettings = patch => { if (!incognito) sync.setSettings(patch); };
   let historyList = snapshot.history;
   let sidebarOpen = Boolean(settings.sidebar);
   let tabsState = { tabs: [], activeId: null };
   let incognito = false;
   let incognitoSession = null;
+  /* What the normal profile looked like before incognito: the mode may read
+     the account's bookmarks and settings, but changes made inside it must not
+     leak back out when the mode ends. */
+  let normalBookmarks = null;
+  let normalSettings = null;
   let chromeView = null;
   let popover = null;
   let bootMs = 0;
@@ -312,7 +320,7 @@ export async function start(electron, options = {}) {
   function setSidebar(open, focus) {
     sidebarOpen = Boolean(open);
     settings = { ...settings, sidebar: sidebarOpen };
-    sync.setSettings({ sidebar: sidebarOpen });
+    syncSettings({ sidebar: sidebarOpen });
     layout();
     broadcast();
     if (focus) send(EVENT, { type: 'focus-ai' });
@@ -324,13 +332,13 @@ export async function start(electron, options = {}) {
     const existing = bookmarksStore.items.find(item => item.url === clean);
     if (existing) {
       bookmarksStore = bookmarkModel.remove(bookmarksStore, existing.id);
-      sync.setBookmarks(bookmarksStore);
+      syncBookmarks();
       broadcast();
       return { ok: true, added: false };
     }
     const result = bookmarkModel.add(bookmarksStore, { url: clean, title, favicon });
     bookmarksStore = result.store;
-    sync.setBookmarks(bookmarksStore);
+    syncBookmarks();
     broadcast();
     return { ok: true, added: true };
   }
@@ -343,7 +351,7 @@ export async function start(electron, options = {}) {
       folder: payload.folder || bookmarkModel.ROOT,
     });
     bookmarksStore = result.store;
-    sync.setBookmarks(bookmarksStore);
+    syncBookmarks();
     broadcast();
     return { ok: true, added: result.added, item: result.item };
   }
@@ -354,7 +362,7 @@ export async function start(electron, options = {}) {
     const url = String(payload.url == null ? item.url : payload.url).trim();
     if (!/^(https?|file|yoph):/i.test(url)) return { ok: false, message: 'That is not a web address.' };
     bookmarksStore = bookmarkModel.update(bookmarksStore, item.id, { title: payload.title, url });
-    sync.setBookmarks(bookmarksStore);
+    syncBookmarks();
     broadcast();
     return { ok: true };
   }
@@ -395,14 +403,14 @@ export async function start(electron, options = {}) {
       ? bookmarksStore.items.filter(row => row.url === item.url && !row.deleted).map(row => row.id)
       : [id];
     for (const rowId of ids) bookmarksStore = bookmarkModel.remove(bookmarksStore, rowId);
-    sync.setBookmarks(bookmarksStore);
+    syncBookmarks();
     broadcast();
     return { ok: true };
   }
 
   function setSettings(patch) {
     settings = { ...settings, ...patch };
-    sync.setSettings(patch);
+    syncSettings(patch);
     applyTheme();
     layout();
     broadcast();
@@ -456,6 +464,12 @@ export async function start(electron, options = {}) {
 
   function refreshFromSync() {
     const next = sync.snapshot();
+    /* Incognito may read the account's history, but its bookmarks and settings
+       belong to this mode until the person leaves it. */
+    if (incognito) {
+      historyList = next.history;
+      return;
+    }
     bookmarksStore = next.bookmarks;
     historyList = next.history;
     settings = next.settings;
@@ -558,7 +572,9 @@ export async function start(electron, options = {}) {
   /* ----------------------------------------------------------- cookies */
   /* The page's own view of what sites stored. Reading is free; removing is
      one cookie at a time or all of them, and never touches anything else. */
-  const cookieJar = () => (session && session.defaultSession ? session.defaultSession.cookies : null);
+  const cookieJar = () => (incognitoSession
+    ? incognitoSession.cookies
+    : (session && session.defaultSession ? session.defaultSession.cookies : null));
 
   const cookieRows = list => list.map(cookie => ({
     name: String(cookie.name || ''),
@@ -615,21 +631,60 @@ export async function start(electron, options = {}) {
     return { ok: true };
   }
 
+  /* Electron approves every permission when no handler is set, so each
+     session — including the in-memory incognito one — gets the same narrow
+     allowlist. */
+  function guardPermissions(ses) {
+    if (!ses || !ses.setPermissionRequestHandler) return;
+    ses.setPermissionRequestHandler((_contents, permission, callback, details) => {
+      const url = String((details && details.requestingUrl) || '');
+      const trusted = url.startsWith('file://')
+        || /^https:\/\/yoph-kill\.github\.io\//.test(url)
+        || /^https:\/\/yoph\.yoph-tools\.workers\.dev\//.test(url);
+      const allowed = ['clipboard-sanitized-write', 'clipboard-read', 'fullscreen', 'geolocation', 'media', 'notifications'];
+      callback(Boolean(trusted) && allowed.includes(permission));
+    });
+  }
+
   /* Incognito is a mode of this window: a fresh in-memory session for every
      page, no history rows, and a new tab so the old session's pages are gone.
      It is offered whether or not an account is signed in. */
   function toggleIncognito(next) {
     const want = typeof next === 'boolean' ? next : !incognito;
     if (want === incognito) return { ok: true, incognito };
+    if (want) {
+      /* Snapshot by value: the mode may edit its own copies, and those edits
+         must not reach the normal profile through a shared object. */
+      const copy = value => (typeof structuredClone === 'function'
+        ? structuredClone(value)
+        : JSON.parse(JSON.stringify(value)));
+      normalBookmarks = copy(bookmarksStore);
+      normalSettings = copy(settings);
+    }
     incognito = want;
+    chats.setEphemeral(want);
     const previous = incognitoSession;
     incognitoSession = want && session ? session.fromPartition('yoph-incognito-' + Date.now().toString(36)) : null;
+    if (incognitoSession) {
+      guardPermissions(incognitoSession);
+      trackDownloads(incognitoSession);
+    }
     const fresh = tabs.open('yoph://newtab', { background: true });
     for (const tab of tabs.list().slice()) {
       if (tab.id !== fresh) tabs.close(tab.id);
     }
     tabs.activate(fresh);
     if (previous && previous.clearStorageData) previous.clearStorageData().catch(() => {});
+    if (!want && normalBookmarks) {
+      bookmarksStore = normalBookmarks;
+      settings = normalSettings;
+      sidebarOpen = Boolean(settings.sidebar);
+      normalBookmarks = null;
+      normalSettings = null;
+      applyTheme();
+      layout();
+    }
+    if (!want) { chats.refresh().then(() => broadcast()).catch(() => {}); pushSiteSession(); }
     try { win.setTitle(want ? 'Yophuim (Incognito)' : 'Yophuim'); } catch { /* older shells */ }
     broadcast();
     return { ok: true, incognito };
@@ -706,7 +761,7 @@ export async function start(electron, options = {}) {
       tabs.navigate(id, 'https://yoph-kill.github.io/yoph-tools/ai.html?ask=' + encodeURIComponent(text));
       return { ok: true, id };
     },
-    suggest: text => historyModel.suggest(historyList, bookmarksStore.items, text),
+    suggest: text => historyModel.suggest(incognito ? [] : historyList, bookmarksStore.items, text),
     zoom: direction => zoomBy(direction),
     setSidebar,
     toggleBookmark,
@@ -722,18 +777,21 @@ export async function start(electron, options = {}) {
     popoverSize: height => (popover ? popover.size(height) : { ok: false }),
     popoverState: () => (popover ? popover.state() : null),
     history: query => {
+      if (incognito) return [];
       const needle = String(query || '').trim().toLowerCase();
       if (!needle) return historyList.slice(0, 300);
       return historyList.filter(row =>
         row.url.toLowerCase().includes(needle) || String(row.title || '').toLowerCase().includes(needle)).slice(0, 300);
     },
     removeHistory: url => {
+      if (incognito) return { ok: true };
       historyList = historyModel.remove(historyList, url);
       sync.setHistory(historyList);
       broadcast();
       return { ok: true };
     },
     clearHistory: () => {
+      if (incognito) return { ok: true };
       historyList = historyModel.clear();
       sync.setHistory(historyList);
       broadcast();
@@ -842,8 +900,9 @@ export async function start(electron, options = {}) {
   });
 
   /* ------------------------------------------------------------ downloads */
-  if (session && session.defaultSession) {
-    session.defaultSession.on('will-download', (_event, item) => {
+  function trackDownloads(ses) {
+    if (!ses || !ses.on) return;
+    ses.on('will-download', (_event, item) => {
       const row = {
         id: 'd' + (++downloadSeq),
         name: item.getFilename(),
@@ -866,14 +925,11 @@ export async function start(electron, options = {}) {
         broadcast();
       });
     });
-    session.defaultSession.setPermissionRequestHandler((_contents, permission, callback, details) => {
-      const url = String((details && details.requestingUrl) || '');
-      const trusted = url.startsWith('file://')
-        || /^https:\/\/yoph-kill\.github\.io\/yoph-tools\//.test(url)
-        || /^https:\/\/yoph\.yoph-tools\.workers\.dev\//.test(url);
-      const allowed = ['clipboard-sanitized-write', 'clipboard-read', 'fullscreen', 'media', 'notifications'];
-      callback(Boolean(trusted) && allowed.includes(permission));
-    });
+  }
+
+  if (session && session.defaultSession) {
+    trackDownloads(session.defaultSession);
+    guardPermissions(session.defaultSession);
   }
 
   /* ---------------------------------------------------------------- menus */
