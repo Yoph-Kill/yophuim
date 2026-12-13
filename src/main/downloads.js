@@ -60,6 +60,10 @@ export function createDownloads({
     onChange();
   }
 
+  /* An object session can be watched at once; a function is a profile that
+     changes (incognito), so the app calls track() on each one it opens. */
+  if (session && typeof session !== 'function') track(session);
+
   const find = id => rows.find(row => row.id === id) || null;
   const state = () => summary(rows);
 
@@ -111,15 +115,14 @@ export function createDownloads({
           /* A file the person removed themselves is not news. */
           seen: final === 'cancelled',
         });
-        onEvent({ type: 'download', name: row.name, state: final, kind: row.kind });
+        /* Cancelling is the person's own doing: no toast for it. */
+        if (final !== 'cancelled') onEvent({ type: 'download', name: row.name, state: final, kind: row.kind });
         changed(true);
       });
 
       changed(true);
     });
   }
-
-  if (session) track(session);
 
   function pause(id) {
     const item = items.get(id);
