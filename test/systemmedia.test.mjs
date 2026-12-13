@@ -44,3 +44,12 @@ test('Windows media JSON becomes widget data', async () => {
   assert.equal(info.art, 'data:image/png;base64,AA==');
   assert.equal(info.paused, false);
 });
+
+test('the Windows now-playing script runs without a PowerShell error', { skip: process.platform !== 'win32' }, async () => {
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const { WINDOWS_MEDIA_SCRIPT, windowsMediaArgs } = await import('../src/main/systemmedia.js');
+  const { stdout } = await promisify(execFile)('powershell.exe', windowsMediaArgs(WINDOWS_MEDIA_SCRIPT), { timeout: 10000, windowsHide: true });
+  const out = stdout.replace(/^\uFEFF/, '').trim();
+  assert.ok(!out || out === 'null' || JSON.parse(out));
+});

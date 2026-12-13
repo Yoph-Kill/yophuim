@@ -44,7 +44,7 @@ export function parseAppleScript(output) {
   };
 }
 
-const POWERSHELL = `
+export const WINDOWS_MEDIA_SCRIPT = `
 $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -153,6 +153,8 @@ else
 end if
 `;
 
+export const windowsMediaArgs = script => psArgs(script);
+
 export function createSystemMedia({ platform = process.platform, execute = execFileAsync } = {}) {
   let cache = { at: 0, value: null };
   let pending = null;
@@ -164,7 +166,7 @@ export function createSystemMedia({ platform = process.platform, execute = execF
 
   async function read() {
     if (platform === 'win32') {
-      const out = await run('powershell.exe', psArgs(POWERSHELL));
+      const out = await run('powershell.exe', psArgs(WINDOWS_MEDIA_SCRIPT));
       const data = JSON.parse(out.replace(/^\uFEFF/, '').trim() || 'null');
       if (!data || (!data.title && !data.artist)) return null;
       return {
