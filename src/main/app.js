@@ -826,20 +826,21 @@ export async function start(electron, options = {}) {
   }
 
   async function mediaControl(action) {
+    const command = action === 'next' || action === 'prev' ? action : 'toggle';
     const system = await systemMedia.info();
     const hit = audibleTab();
     if (system && (!hit || !system.paused)) {
-      const result = await systemMedia.control(action);
+      const result = await systemMedia.control(command);
       if (result.ok) return result;
     }
     if (hit) {
-      const keyCode = action === 'next' ? 'MediaNextTrack'
-        : action === 'prev' ? 'MediaPreviousTrack' : 'MediaPlayPause';
+      const keyCode = command === 'next' ? 'MediaNextTrack'
+        : command === 'prev' ? 'MediaPreviousTrack' : 'MediaPlayPause';
       hit.contents.sendInputEvent({ type: 'keyDown', keyCode });
       hit.contents.sendInputEvent({ type: 'keyUp', keyCode });
       return { ok: true };
     }
-    if (system) return systemMedia.control(action);
+    if (system) return systemMedia.control(command);
     return { ok: false, message: 'Nothing is playing.' };
   }
 

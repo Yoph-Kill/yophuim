@@ -115,7 +115,7 @@ else { Await ($session.TryPlayAsync()) ([bool]) | Out-Null }
 
 const APPLESCRIPT_INFO = `
 set tabChar to character id 9
-set runningApps to name of every process
+tell application "System Events" to set runningApps to name of every process
 set out to ""
 if runningApps contains "Spotify" then
   tell application "Spotify"
@@ -124,6 +124,7 @@ if runningApps contains "Spotify" then
       try
         set artUrl to artwork url of current track
       end try
+      if artUrl is missing value then set artUrl to ""
       set out to "Spotify" & tabChar & (player state as text) & tabChar & name of current track & tabChar & artist of current track & tabChar & album of current track & tabChar & artUrl
     end if
   end tell
@@ -139,7 +140,7 @@ return out
 `;
 
 const APPLESCRIPT_CONTROL = action => `
-set runningApps to name of every process
+tell application "System Events" to set runningApps to name of every process
 if runningApps contains "Spotify" then
   tell application "Spotify"
     ${action === 'next' ? 'next track' : action === 'prev' ? 'previous track' : 'playpause'}
@@ -204,10 +205,11 @@ export function createSystemMedia({ platform = process.platform, execute = execF
   }
 
   async function control(action) {
+    const command = action === 'next' || action === 'prev' ? action : 'toggle';
     cache = { at: 0, value: null };
     try {
       if (platform === 'win32') {
-        await run('powershell.exe', psArgs(POWERSHELL_CONTROL(action)));
+        await run('powershell.exe', psArgs(POWERSHELL_CONTROL(command)));
         return { ok: true };
       }
       if (platform === 'linux') {
@@ -216,7 +218,7 @@ export function createSystemMedia({ platform = process.platform, execute = execF
         return { ok: true };
       }
       if (platform === 'darwin') {
-        await run('osascript', ['-e', APPLESCRIPT_CONTROL(action)]);
+        await run('osascript', ['-e', APPLESCRIPT_CONTROL(command)]);
         return { ok: true };
       }
     } catch { /* fall through to the tab controls */ }

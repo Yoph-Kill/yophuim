@@ -1,10 +1,10 @@
 {
-  "version": "0.6.2",
+  "version": "0.6.3",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.6.2 makes the audio widget follow whatever is playing on the computer, adds working play, pause and skip controls, and uses Material icons.",
+  "notes": "0.6.3 is the audio hotfix: the widget follows whatever is playing on the computer, the transport buttons work, and they use Material icons.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.2/Yophuim-Setup-0.6.2.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.2/Yophuim-0.6.2-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.2/Yophuim-0.6.2-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.3/Yophuim-Setup-0.6.3.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.3/Yophuim-0.6.3-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.3/Yophuim-0.6.3-arm64.dmg"
   }
 }
