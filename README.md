@@ -40,6 +40,12 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
 - Websites can ask for notification permission; the first request from a site
   shows a native Allow/Block prompt and the answer is remembered for the
   session.
+- Downloads the way Chrome keeps them: every file a page fetches goes to the
+  system Downloads folder and lands in one list behind the toolbar's download
+  button. The button carries the progress ring, turns the Yoph accent when a
+  finished file has not been looked at, and the menu opens, shows, pauses,
+  resumes, retries, cancels and clears. The update installer is fetched by the
+  browser too, so it shows its progress there and offers Install when it lands.
 - An updater that treats a published release as the update: the tag is the
   version, the attached installers are the downloads, the release body is the
   notes. `desktop/latest.json` still supplies the API address and answers when

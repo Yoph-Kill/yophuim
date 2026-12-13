@@ -107,6 +107,21 @@ A chat is a `.yophchat` file in `/chats` (`src/main/chats.js`,
 so the conversation can be sent back as it was). The website can open a chat
 started here and the other way round.
 
+## Downloads
+
+`src/shared/downloads.js` is the list as data: rows, their state, the line under
+a name, the buttons each row can offer and what survives a restart.
+`src/main/downloads.js` owns the `DownloadItem`s from `session`'s
+`will-download`, starts a download (a page's file, or the update installer),
+and writes `<userData>/downloads.json` - throttled while bytes move, at once
+when a file finishes. A file that was moving at quit comes back interrupted, so
+Retry is there rather than a row that claims to be running.
+
+The chrome draws the button (a ring at `--dl` percent, the accent while a
+finished file is unseen) and opens the menu, which is one more kind in
+`src/renderer/popover.js`; every press goes back through the same IPC channel.
+`download.seen` is sent when the menu opens, which is what clears the accent.
+
 ## Updates
 
 `src/main/update.js` reads `desktop/latest.json`, at most every six hours, and

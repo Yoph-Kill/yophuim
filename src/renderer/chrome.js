@@ -47,6 +47,7 @@ function render() {
   renderBookmarks(bookmarks);
   renderSidebar(layout.sidebar);
   renderAvatar(account);
+  renderDownloads(state.downloads);
   paintSideGreeting();
   renderUpdateDot();
 }
@@ -110,6 +111,7 @@ function renderToolbar() {
   setIcon($('home'), 'home');
   setIcon($('star'), 'star');
   setIcon($('ai-btn'), 'sparkle');
+  setIcon($('downloads'), 'download');
   setIcon($('side-close'), 'close');
   setIcon($('side-send'), 'send');
   setIcon($('chat-new'), 'plus');
@@ -305,6 +307,50 @@ function renderUpdateDot() {
       : state.account.signedIn ? 'Your account' : 'Sign in to Yoph';
 }
 
+/* The download button is its own status line: a ring while a file moves, the
+   accent while a finished file has not been looked at, quiet otherwise. A
+   server that never sent a length gets a pulsing ring instead of a number. */
+function renderDownloads(downloads) {
+  const node = $('downloads');
+  const info = downloads || {};
+  const active = Number(info.active) || 0;
+  const unseen = Number(info.unseen) || 0;
+  const progress = Number(info.progress);
+  node.classList.toggle('active', active > 0);
+  node.classList.toggle('paused', active > 0 && Boolean(info.paused));
+  node.classList.toggle('has-new', unseen > 0);
+  node.classList.toggle('unknown', active > 0 && progress < 0);
+  if (active > 0 && progress >= 0) node.style.setProperty('--dl', String(progress));
+  else node.style.removeProperty('--dl');
+  node.title = active > 0
+    ? (info.paused ? 'Downloads paused'
+      : `Downloading ${active} file${active === 1 ? '' : 's'}${progress >= 0 ? ` · ${progress}%` : ''}`)
+    : unseen > 0 ? `${unseen} new download${unseen === 1 ? '' : 's'}`
+      : 'Downloads (Ctrl+J)';
+}
+
+/** What the downloads menu draws, straight from the state the app broadcasts. */
+function downloadsPayload() {
+  const info = (state && state.downloads) || {};
+  return {
+    items: Array.isArray(info.items) ? info.items : [],
+    active: Number(info.active) || 0,
+    unseen: Number(info.unseen) || 0,
+    progress: Number(info.progress) || 0,
+    paused: Boolean(info.paused),
+  };
+}
+
+function openDownloads() {
+  if (popoverFor === 'downloads') {
+    closePopover();
+    return;
+  }
+  popoverAt('downloads', $('downloads'), { width: 344, payload: downloadsPayload() });
+  /* Looking at the list is what makes it not news. */
+  invoke('download.seen');
+}
+
 /* The chip in the corner is the person, not a letter Y: their picture if the
    account has one, else their emoji, else their initial. Signed out, it asks. */
 function renderAvatar(account) {
@@ -463,6 +509,7 @@ $('star').addEventListener('click', async () => {
   if (!result.ok) showToast(result.message || 'Could not bookmark this page.');
 });
 $('ai-btn').addEventListener('click', () => invoke('sidebar.set', { open: !state.layout.sidebar }));
+$('downloads').addEventListener('click', openDownloads);
 $('zoom').addEventListener('click', () => invoke('zoom', { direction: 'reset' }));
 $('side-close').addEventListener('click', () => invoke('sidebar.set', { open: false }));
 $('chat-new').addEventListener('click', async () => {
@@ -476,7 +523,7 @@ $('win-close').addEventListener('click', () => invoke('window.close'));
 
 /* A second click on the button that opened a menu closes it again, so the
    button has to be left alone while the menu it owns is open. */
-const OPENERS = new Set(['avatar', 'chat-pick']);
+const OPENERS = new Set(['avatar', 'chat-pick', 'downloads']);
 function isOpener(node) {
   const button = node && node.closest ? node.closest('button') : null;
   return Boolean(button && OPENERS.has(button.id));
@@ -697,6 +744,7 @@ $('strip').addEventListener('drop', event => {
 window.yoph.onState(next => {
   state = next;
   render();
+  if (popoverFor === 'downloads') invoke('popover.update', { patch: downloadsPayload() });
 });
 
 window.yoph.onEvent(event => {
@@ -733,8 +781,10 @@ window.yoph.onEvent(event => {
   if (event.type === 'update') {
     showToast(`Yophuim ${event.version} is ready — open the menu to get it.`);
   }
+  if (event.type === 'open-downloads') openDownloads();
+  if (event.type === 'download-start') showToast(`Downloading ${event.name}.`);
   if (event.type === 'download') {
-    showToast(event.state === 'completed' ? `Downloaded ${event.name}.` : `${event.name}: ${event.state}.`);
+    showToast(event.state === 'completed' ? `Downloaded ${event.name}.` : `${event.name} did not finish.`);
   }
 });
 

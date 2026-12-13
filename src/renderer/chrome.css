@@ -265,6 +265,51 @@ body:not(.has-bookmarks) .toolbar { border-bottom: 1px solid var(--line); }
 
 .ai.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 
+/* Downloads sit between the assistant and the account, the way Chrome puts
+   them: the ring around the glyph is how far the first file has come, and the
+   accent means a finished file has not been looked at yet. */
+.dl { position: relative; }
+.dl.active { color: var(--accent); }
+
+.dl.active::before,
+.dl.has-new::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.dl.active::before {
+  inset: 1px;
+  background: conic-gradient(var(--accent) calc(var(--dl, 0) * 1%), transparent 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
+}
+
+.dl.active:hover::before { opacity: .9; }
+
+/* No length from the server: a ring that turns instead of a number. */
+.dl.active.unknown::before {
+  background: conic-gradient(var(--accent) 25%, transparent 0);
+  animation: dl-spin 1.1s linear infinite;
+}
+
+.dl.paused::before {
+  background: none;
+  border: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.dl.has-new::after {
+  right: 4px;
+  bottom: 4px;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bar);
+}
+
+@keyframes dl-spin { to { transform: rotate(360deg); } }
+
 .avatar {
   flex: none;
   width: 28px;

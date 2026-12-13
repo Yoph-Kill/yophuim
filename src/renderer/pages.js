@@ -472,8 +472,10 @@ function settings(root) {
 
   updateButton.addEventListener('click', async () => {
     if (updateButton.classList.contains('primary')) {
-      const opened = await invoke('update.open');
-      if (!opened.ok) updateNote.textContent = opened.message || 'Could not open the download.';
+      const started = await invoke('download.update');
+      updateNote.textContent = started.ok
+        ? 'Downloading. The download button in the toolbar shows the progress.'
+        : started.message || 'Could not start the download.';
       return;
     }
     updateButton.disabled = true;

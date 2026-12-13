@@ -25,6 +25,7 @@ export function localPaths(userData) {
     window: path.join(userData, 'window.json'),
     session: path.join(userData, 'session.json'),
     secret: path.join(userData, 'account.json'),
+    downloads: path.join(userData, 'downloads.json'),
     cache: path.join(userData, 'cache'),
   };
 }

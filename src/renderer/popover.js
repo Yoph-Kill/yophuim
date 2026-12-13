@@ -125,8 +125,11 @@ function account(root) {
     if (id === 'update') {
       const update = data.update || {};
       if (update.available) {
-        await invoke('update.open');
-        close();
+        /* The installer is fetched by the browser itself, so its progress is
+           on the download button and it waits in the downloads menu. */
+        const started = await invoke('download.update');
+        if (started && started.ok) close();
+        else hintOf(button).textContent = (started && started.message) || 'Could not start the download.';
         return;
       }
       /* The menu stays open while the check runs. It used to close the moment
@@ -335,6 +338,142 @@ function bookmark(root) {
   setTimeout(() => { title.focus(); title.select(); }, 30);
 }
 
+/* --------------------------------------------------------------- downloads */
+const DOWNLOAD_ACTIONS = {
+  open: 'download.open',
+  install: 'download.open',
+  show: 'download.show',
+  pause: 'download.pause',
+  resume: 'download.resume',
+  cancel: 'download.cancel',
+  retry: 'download.retry',
+  remove: 'download.remove',
+  clear: 'download.clear',
+};
+
+function downloads(root) {
+  root.className = 'pop downloads';
+  const items = Array.isArray(data.items) ? data.items : [];
+
+  const head = el('div', 'head');
+  const mark = el('span', 'sparkle');
+  mark.innerHTML = iconSvg('download', 14);
+  head.append(mark, el('span', null, 'Downloads'), el('span', 'grow'));
+  if (items.some(item => !item.pause && !item.resume)) {
+    const clear = el('button', 'link', 'Clear all');
+    clear.type = 'button';
+    clear.dataset.id = 'clear';
+    head.append(clear);
+  }
+  root.append(head);
+
+  if (data.error) root.append(el('p', 'note bad', data.error));
+
+  if (items.length === 0) {
+    const empty = el('div', 'dl-empty');
+    const glyph = el('span', 'dl-glyph');
+    glyph.innerHTML = iconSvg('download', 26);
+    empty.append(glyph, el('p', 'note', 'Files you download appear here.'));
+    root.append(empty);
+    return;
+  }
+
+  for (const item of items) {
+    const card = el('div', 'dl-row' + (item.state === 'completed' ? ' done' : ''));
+    const glyph = el('span', 'dl-glyph');
+    const icon = item.kind === 'update' ? 'update'
+      : item.state === 'failed' || item.state === 'interrupted' ? 'warning'
+        : item.state === 'cancelled' ? 'delete' : 'page';
+    glyph.innerHTML = iconSvg(icon, 18);
+    if (item.state === 'failed' || item.state === 'interrupted') glyph.classList.add('bad');
+
+    const body = el('div', 'dl-body');
+    const name = el('b', 'dl-name', item.name);
+    name.title = item.name;
+    body.append(name, el('span', 'dl-detail', item.detail));
+    if (item.state === 'progress' || item.state === 'paused') {
+      const bar = el('div', 'dl-bar');
+      const fill = el('i');
+      if (item.percent >= 0) fill.style.width = item.percent + '%';
+      else fill.className = 'unknown';
+      bar.append(fill);
+      body.append(bar);
+    }
+    card.append(glyph, body);
+
+    const actions = el('div', 'dl-actions');
+    const add = (id, iconName, title) => {
+      const button = el('button', 'dl-btn');
+      button.type = 'button';
+      button.dataset.id = id;
+      button.dataset.row = item.id;
+      button.title = title;
+      button.setAttribute('aria-label', title);
+      button.innerHTML = iconSvg(iconName, 14);
+      actions.append(button);
+    };
+    if (item.install) add('install', 'update', 'Install');
+    else if (item.open) add('open', 'external', 'Open');
+    if (item.pause) add('pause', 'pause', 'Pause');
+    if (item.resume) add('resume', 'play', 'Resume');
+    if (item.cancel) add('cancel', 'close', 'Cancel');
+    if (item.retry) add('retry', 'reload', 'Retry');
+    if (item.open || item.install) add('show', 'folder', 'Show in folder');
+    if (item.remove) add('remove', 'delete', 'Remove from list');
+    card.append(actions);
+
+    /* A finished file opens when the row itself is pressed, the way a browser
+       does it; the buttons stay for everything else. */
+    if (item.open || item.install) {
+      card.classList.add('clickable');
+      card.addEventListener('click', event => {
+        if (event.target.closest('button')) return;
+        runDownload('open', item.id);
+      });
+    }
+    root.append(card);
+  }
+
+  const foot = el('div', 'dl-foot');
+  const folder = el('button', 'link', 'Open downloads folder');
+  folder.type = 'button';
+  folder.dataset.id = 'folder';
+  foot.append(folder);
+  root.append(foot);
+
+  root.addEventListener('click', event => {
+    const button = event.target.closest('button[data-id]');
+    if (!button) return;
+    const id = button.dataset.id;
+    if (id === 'clear') { runDownload('clear'); return; }
+    if (id === 'folder') { invoke('download.folder'); close(); return; }
+    runDownload(id, button.dataset.row);
+  });
+}
+
+async function runDownload(action, id) {
+  const type = DOWNLOAD_ACTIONS[action];
+  if (!type) return;
+  const result = await invoke(type, id ? { id } : {});
+  if (result && result.ok === false) {
+    data = { ...data, error: result.message || 'That did not work.' };
+    paint();
+    return;
+  }
+  if (result && Array.isArray(result.items)) {
+    data = {
+      ...data,
+      items: result.items,
+      active: result.active,
+      unseen: result.unseen,
+      progress: result.progress,
+      paused: result.paused,
+      error: '',
+    };
+    paint();
+  }
+}
+
 /* ------------------------------------------------------------------ paint */
 function paint() {
   /* A fresh root every time: the painters below attach their click handler to
@@ -352,6 +491,7 @@ function paint() {
   else if (kind === 'chats') chats(root);
   else if (kind === 'bookmark') bookmark(root);
   else if (kind === 'bookmarks') bookmarks(root);
+  else if (kind === 'downloads') downloads(root);
   measure();
 }
 

@@ -142,9 +142,9 @@ test('a found update turns the row into the download, still inside the menu', as
   update.click();
   await menu.settle();
   assert.deepEqual(
-    menu.calls.filter(call => call.type === 'update.open').map(call => call.type),
-    ['update.open'],
-    'the second press opens the download, not another check',
+    menu.calls.filter(call => call.type === 'download.update').map(call => call.type),
+    ['download.update'],
+    'the second press downloads the installer, not another check',
   );
   assert.ok(menu.calls.some(call => call.type === 'popover.close'), 'and then the menu may go');
 });
@@ -166,4 +166,96 @@ test('a failed check says why, and the row can be pressed again', async () => {
   assert.equal(textIn(update, 'hint'), 'Could not reach the server.');
   assert.equal(update.disabled, false, 'the row is pressable again');
   assert.equal(menu.calls.filter(call => call.type === 'popover.close').length, 0);
+});
+
+/* ------------------------------------------------------------- downloads */
+const moving = {
+  id: 'd1', name: 'report.pdf', state: 'progress', kind: 'file', percent: 42,
+  detail: '4.20 MB of 10.0 MB · 1.20 MB/s', pause: true, cancel: true,
+};
+
+test('the downloads menu lists a file with the buttons that can act on it', async () => {
+  const menu = mount();
+  menu.draw({ kind: 'downloads', items: [moving], active: 1, unseen: 0 });
+  await menu.settle();
+
+  const row = menu.body.querySelector('.dl-row');
+  assert.ok(row, 'one row per file');
+  assert.equal(textIn(row, 'dl-name'), 'report.pdf');
+  assert.equal(textIn(row, 'dl-detail'), '4.20 MB of 10.0 MB · 1.20 MB/s');
+  assert.ok(row.querySelector('.dl-bar'), 'a moving file has a bar');
+  assert.ok(findById(menu.body, 'pause'), 'pause is offered');
+  assert.ok(findById(menu.body, 'cancel'), 'cancel is offered');
+  assert.equal(findById(menu.body, 'open'), null, 'nothing to open yet');
+  assert.equal(findById(menu.body, 'clear'), null, 'nothing finished to clear');
+});
+
+test('a press on pause asks the shell, then draws the answer', async () => {
+  const paused = { ...moving, state: 'paused', detail: 'Paused · 4.20 MB of 10.0 MB', pause: false, resume: true };
+  const menu = mount({
+    answer: type => (type === 'download.pause'
+      ? { ok: true, items: [paused], active: 1, unseen: 0, progress: 42, paused: true }
+      : { ok: true }),
+  });
+  menu.draw({ kind: 'downloads', items: [moving], active: 1, unseen: 0 });
+  await menu.settle();
+
+  findById(menu.body, 'pause').click();
+  await menu.settle();
+
+  const call = menu.calls.find(entry => entry.type === 'download.pause');
+  assert.equal(call.payload.id, 'd1', 'the row is named, not guessed');
+  assert.equal(textIn(menu.body.querySelector('.dl-row'), 'dl-detail'), paused.detail);
+  assert.ok(findById(menu.body, 'resume'), 'the row now offers resume');
+  assert.equal(findById(menu.body, 'pause'), null);
+});
+
+test('a finished file opens from the row, and offers Show in folder', async () => {
+  const done = {
+    id: 'd2', name: 'Yophuim-Setup-0.7.0.exe', state: 'completed', kind: 'update',
+    percent: 100, detail: '86.2 MB', open: true, install: true, remove: true,
+  };
+  const menu = mount();
+  menu.draw({ kind: 'downloads', items: [done], active: 0, unseen: 1 });
+  await menu.settle();
+
+  const row = menu.body.querySelector('.dl-row');
+  assert.match(row.className, /clickable/);
+  assert.ok(findById(menu.body, 'install'), 'an installer says Install');
+  assert.ok(findById(menu.body, 'show'), 'and can be shown in its folder');
+  assert.ok(findById(menu.body, 'clear'), 'and the list can be cleared');
+
+  row.click();
+  await menu.settle();
+  assert.deepEqual(
+    menu.calls.filter(entry => entry.type === 'download.open').map(entry => entry.payload.id),
+    ['d2'],
+    'a press on the row opens the file',
+  );
+});
+
+test('a failed file offers a retry, and Clear all asks for one thing', async () => {
+  const failed = {
+    id: 'd3', name: 'big.iso', state: 'failed', kind: 'file', percent: 12,
+    detail: 'Failed · check your connection', retry: true, remove: true,
+  };
+  const menu = mount({ answer: type => (type === 'download.clear' ? { ok: true, items: [], active: 0, unseen: 0 } : { ok: true }) });
+  menu.draw({ kind: 'downloads', items: [failed], active: 0, unseen: 1 });
+  await menu.settle();
+
+  assert.ok(findById(menu.body, 'retry'));
+  findById(menu.body, 'clear').click();
+  await menu.settle();
+  assert.equal(menu.calls.filter(entry => entry.type === 'download.clear').length, 1);
+  assert.ok(menu.body.querySelector('.dl-empty'), 'the list is empty again');
+});
+
+test('an empty list says what the menu is for, with no text in the skeleton', async () => {
+  const menu = mount();
+  menu.draw({ kind: 'downloads', items: [], active: 0, unseen: 0 });
+  await menu.settle();
+  const empty = menu.body.querySelector('.dl-empty');
+  assert.ok(empty);
+  assert.match(textIn(empty, 'note'), /download/i);
+  assert.ok(!findById(menu.body, 'clear'), 'nothing to clear');
 });

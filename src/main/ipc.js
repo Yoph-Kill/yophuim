@@ -183,8 +183,30 @@ export function registerActions({ electron, ipcMain, context }) {
         case 'default.set':
           return actions.setDefaultBrowser();
 
-        case 'downloads.show':
-          return actions.showDownload(payload.id);
+        case 'download.list':
+          return { ok: true, ...actions.downloadList() };
+        case 'download.open':
+          return actions.downloadOpen(payload.id);
+        case 'download.show':
+          return actions.downloadShow(payload.id);
+        case 'download.pause':
+          return actions.downloadPause(payload.id);
+        case 'download.resume':
+          return actions.downloadResume(payload.id);
+        case 'download.cancel':
+          return actions.downloadCancel(payload.id);
+        case 'download.retry':
+          return actions.downloadRetry(payload.id);
+        case 'download.remove':
+          return actions.downloadRemove(payload.id);
+        case 'download.clear':
+          return actions.downloadClear();
+        case 'download.seen':
+          return actions.downloadSeen();
+        case 'download.folder':
+          return actions.downloadFolder();
+        case 'download.update':
+          return actions.downloadStartUpdate();
 
         case 'app.quit':
           electron.app.quit();

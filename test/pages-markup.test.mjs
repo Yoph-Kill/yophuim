@@ -43,3 +43,19 @@ test('a dragged tab has a solid background and is not clipped by the strip', () 
   assert.match(dragged[0], /background: var\(--surface\)/);
   assert.match(chrome, /\.tabs\.dragging \{[^}]*overflow: visible/);
 });
+
+test('the toolbar puts downloads between the assistant and the account', () => {
+  const html = fs.readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8');
+  const order = ['id="ai-btn"', 'id="downloads"', 'id="avatar"'].map(token => html.indexOf(token));
+  assert.ok(order.every(at => at > -1), 'all three buttons are in the bar');
+  assert.deepEqual([...order].sort((a, b) => a - b), order, 'in the order a browser puts them');
+
+  const chrome = fs.readFileSync(new URL('../src/renderer/chrome.js', import.meta.url), 'utf8');
+  assert.match(chrome, /renderDownloads\(state\.downloads\)/, 'the button reads the broadcast list');
+  assert.match(chrome, /\$\('downloads'\)\.addEventListener\('click', openDownloads\)/);
+  assert.match(chrome, /invoke\('download\.seen'\)/, 'looking at the list clears the accent');
+
+  const css = fs.readFileSync(new URL('../src/renderer/chrome.css', import.meta.url), 'utf8');
+  assert.match(css, /\.dl\.has-new::after \{[^}]*background: var\(--accent\)/, 'a finished file is the accent');
+  assert.match(css, /\.dl\.active::before \{[^}]*conic-gradient\(var\(--accent\) calc\(var\(--dl/, 'the ring is the progress');
+});

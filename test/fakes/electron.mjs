@@ -253,10 +253,17 @@ export function createFakeElectron({ userData = '/tmp/yophuim-test', version = '
       opened: [],
       openExternal(url) { this.opened.push(url); return Promise.resolve(); },
       showItemInFolder(path) { this.shown = path; },
+      openPath(path) { this.openedPaths = [...(this.openedPaths || []), path]; return Promise.resolve(''); },
     },
     clipboard: { writeText() {} },
     Menu: { buildFromTemplate: items => ({ items, popup() {} }), setApplicationMenu() {} },
-    session: { defaultSession: Object.assign(new EventEmitter(), { cookies: createCookieJar() }) },
+    session: {
+      defaultSession: Object.assign(new EventEmitter(), {
+        cookies: createCookieJar(),
+        downloads: [],
+        downloadURL(url) { this.downloads.push(url); },
+      }),
+    },
     nativeTheme: {
       shouldUseDarkColors: false,
       themeSource: 'system',

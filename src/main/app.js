@@ -12,6 +12,7 @@ import { createAI } from './ai.js';
 import { createChats } from './chats.js';
 import { createPopover } from './popover.js';
 import { createUpdater } from './update.js';
+import { createDownloads } from './downloads.js';
 import { createDefaultBrowser } from './defaultbrowser.js';
 import { createSystemMedia } from './systemmedia.js';
 import { registerActions, STATE, EVENT } from './ipc.js';
@@ -120,8 +121,20 @@ export async function start(electron, options = {}) {
   let bootMs = 0;
   let closing = false;
   const lastRecorded = new Map();
-  const downloads = [];
-  let downloadSeq = 0;
+  /* Every file the browser fetches, plus the update installer, in one list:
+     the toolbar badge and the downloads menu both read this. */
+  const downloads = createDownloads({
+    /* A file a page fetches belongs to the profile it was fetched in: incognito
+       downloads leave nothing behind on disk. */
+    session: () => (incognito && incognitoSession ? incognitoSession : session && session.defaultSession),
+    shell,
+    load: () => readJson(paths.downloads, []),
+    save: rows => writeJson(paths.downloads, rows),
+    onChange: () => broadcast(),
+    onEvent: event => send(EVENT, event),
+    kindOf: url => (updater.state().url && url === updater.state().url ? 'update' : 'file'),
+    folder: () => app.getPath('downloads'),
+  });
 
   const saved = readJson(paths.window, null) || {};
   const BG = { light: '#f7f8f9', dark: '#131314' };
@@ -207,7 +220,7 @@ export async function start(electron, options = {}) {
       bootMs,
       version: app.getVersion(),
       update: updater.state(),
-      downloads: downloads.slice(0, 4),
+      downloads: downloads.state(),
     });
   }
 
@@ -276,7 +289,7 @@ export async function start(electron, options = {}) {
         activeTab() && activeTab().favicon,
       ),
       h: () => tabs.open(URL_PAGES.history),
-      j: () => tabs.open('yoph://history'),
+      j: () => send(EVENT, { type: 'open-downloads' }),
       l: () => send(EVENT, { type: 'focus-omnibox' }),
       r: () => tabs.act(tabsState.activeId, 'reload'),
       tab: () => tabs.step(input.shift ? -1 : 1),
@@ -557,6 +570,14 @@ export async function start(electron, options = {}) {
         chats: state.chats.map(chat => ({ fileId: chat.fileId, name: chat.name, sub: ago(chat.at) })),
       }, anchor);
     }
+    if (kind === 'downloads') {
+      return popover.show({
+        kind,
+        theme: settings.theme,
+        focus: false,
+        ...downloads.state(),
+      }, anchor);
+    }
     if (kind === 'bookmarks') {
       return popover.show({
         kind,
@@ -635,13 +656,6 @@ export async function start(electron, options = {}) {
       } catch { /* one stubborn cookie must not stop the rest */ }
     }
     return { ok: true, removed };
-  }
-
-  function showDownload(id) {
-    const row = downloads.find(item => item.id === id);
-    if (!row || !row.path) return { ok: false, message: 'That download is not ready.' };
-    shell.showItemInFolder(row.path);
-    return { ok: true };
   }
 
   /* Electron approves every permission when no handler is set, so each
@@ -739,7 +753,7 @@ export async function start(electron, options = {}) {
       : null;
     if (incognitoSession) {
       guardPermissions(incognitoSession);
-      trackDownloads(incognitoSession);
+      downloads.track(incognitoSession);
     }
     const fresh = tabs.open('yoph://newtab', { background: true });
     for (const tab of tabs.list().slice()) {
@@ -857,6 +871,18 @@ export async function start(electron, options = {}) {
     return { ok: false, message: 'Nothing is playing.' };
   }
 
+  /* The installer is a download like any other: it shows in the toolbar with
+     its own progress and waits in the downloads menu when it is ready. */
+  function downloadStartUpdate() {
+    const update = updater.state();
+    if (!update.url) return { ok: false, message: 'There is no download for this computer yet.' };
+    const running = downloads.list().some(row => row.kind === 'update' && (row.state === 'progress' || row.state === 'paused'));
+    if (running) return { ok: true, already: true, message: `Yophuim ${update.version} is already downloading.` };
+    const started = downloads.start(update.url, { kind: 'update' });
+    if (!started.ok) return started;
+    return { ok: true, version: update.version, message: `Downloading Yophuim ${update.version}.` };
+  }
+
   const actions = {
     info: () => ({
       version: app.getVersion(),
@@ -934,7 +960,18 @@ export async function start(electron, options = {}) {
       incognito,
       widgets: { audio: await mediaInfo() },
     }),
-    showDownload,
+    downloadList: () => downloads.state(),
+    downloadOpen: id => downloads.open(id),
+    downloadShow: id => downloads.show(id),
+    downloadPause: id => downloads.pause(id),
+    downloadResume: id => downloads.resume(id),
+    downloadCancel: id => downloads.cancel(id),
+    downloadRetry: id => downloads.retry(id),
+    downloadRemove: id => downloads.remove(id),
+    downloadClear: () => downloads.clear(),
+    downloadSeen: () => downloads.seen(),
+    downloadFolder: () => downloads.openFolder(),
+    downloadStartUpdate,
     listCookies,
     removeCookie,
     clearCookies,
@@ -1019,35 +1056,8 @@ export async function start(electron, options = {}) {
   });
 
   /* ------------------------------------------------------------ downloads */
-  function trackDownloads(ses) {
-    if (!ses || !ses.on) return;
-    ses.on('will-download', (_event, item) => {
-      const row = {
-        id: 'd' + (++downloadSeq),
-        name: item.getFilename(),
-        state: 'progress',
-        received: 0,
-        total: item.getTotalBytes(),
-        path: '',
-      };
-      downloads.unshift(row);
-      item.on('updated', (_e, state) => {
-        row.received = item.getReceivedBytes();
-        row.total = item.getTotalBytes();
-        row.state = state === 'interrupted' ? 'failed' : 'progress';
-        broadcast();
-      });
-      item.once('done', (_e, state) => {
-        row.state = state;
-        row.path = item.getSavePath();
-        send(EVENT, { type: 'download', name: row.name, state });
-        broadcast();
-      });
-    });
-  }
-
   if (session && session.defaultSession) {
-    trackDownloads(session.defaultSession);
+    downloads.track(session.defaultSession);
     guardPermissions(session.defaultSession);
   }
 

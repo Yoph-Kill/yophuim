@@ -1,10 +1,10 @@
 {
-  "version": "0.6.4",
+  "version": "0.7.0",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.6.4 is a hotfix: widget settings survive restarts, weather answers for where you are, incognito shows a shield, and tab dragging no longer clips.",
+  "notes": "0.7.0 adds downloads: a download button beside the account, a Chrome-style list of files with progress, pause, retry and clear, and updates that download inside the browser instead of a tab.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.4/Yophuim-Setup-0.6.4.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.4/Yophuim-0.6.4-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.4/Yophuim-0.6.4-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.7.0/Yophuim-Setup-0.7.0.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.7.0/Yophuim-0.7.0-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.7.0/Yophuim-0.7.0-arm64.dmg"
   }
 }

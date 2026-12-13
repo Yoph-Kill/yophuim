@@ -14,9 +14,27 @@ export class FakeNode {
     this.textContent = '';
     this.hidden = false;
     this.value = '';
+    this.style = {};
   }
 
   set innerHTML(markup) { this.html = String(markup); }
+
+  /** The same four methods the renderer uses, over the className string. */
+  get classList() {
+    const node = this;
+    const parts = () => String(node.className || '').split(/\s+/).filter(Boolean);
+    const set = list => { node.className = [...new Set(list)].join(' '); };
+    return {
+      add: (...names) => set([...parts(), ...names]),
+      remove: (...names) => set(parts().filter(name => !names.includes(name))),
+      contains: name => parts().includes(name),
+      toggle: (name, force) => {
+        const on = force === undefined ? !parts().includes(name) : Boolean(force);
+        set(on ? [...parts(), name] : parts().filter(part => part !== name));
+        return on;
+      },
+    };
+  }
 
   append(...nodes) {
     for (const node of nodes) {
@@ -29,6 +47,10 @@ export class FakeNode {
       this.children.push(node);
     }
   }
+
+  setAttribute(name, value) { this.attributes[name] = String(value); }
+
+  getAttribute(name) { return this.attributes[name] ?? null; }
 
   addEventListener(type, handler) {
     if (!this.listeners.has(type)) this.listeners.set(type, []);

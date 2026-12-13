@@ -65,9 +65,11 @@ never claim a newer one). Keep `api` accurate: that is the field installs act on
 - The account menu shows **Update to X** when a newer version exists, and
   **Check for updates** otherwise. The avatar gets a dot. Settings → About has
   the same button and the notes.
-- Choosing it opens the download for this platform in the browser. It does not
-  install anything silently; that needs a signed updater and a decision about
-  who may push code to people's machines.
+- Choosing it starts the download for this platform in the browser's own
+  download manager: the toolbar button shows its progress, and the downloads
+  menu offers Install (Open on macOS) when the file lands. Nothing installs
+  silently; that needs a signed updater and a decision about who may push code
+  to people's machines.
 
 ## Changing the API address
 

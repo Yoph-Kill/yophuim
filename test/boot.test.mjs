@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { EventEmitter } from 'node:events';
 import { createFakeElectron } from './fakes/electron.mjs';
 import { createFakeApi } from './fakes/api.mjs';
 import { start } from '../src/main/app.js';
@@ -423,4 +424,129 @@ test('settings move out of the cache folder on first boot after the fix', async 
   const data = await ipcMain.invoke('yoph:action', { type: 'page.data' });
   assert.equal(data.settings.widgetAudio, false);
   assert.ok(fs.existsSync(path.join(dir, 'data', 'settings.json')), 'the copy lives outside the cache');
+});
+
+/* ------------------------------------------------------------- downloads */
+
+function fakeDownload(over = {}) {
+  const item = new EventEmitter();
+  Object.assign(item, {
+    name: 'report.pdf',
+    url: 'https://example.test/report.pdf',
+    received: 0,
+    total: 0,
+    paused: false,
+    savePath: '',
+    cancelled: false,
+    getFilename() { return this.name; },
+    getURL() { return this.url; },
+    getReceivedBytes() { return this.received; },
+    getTotalBytes() { return this.total; },
+    getCurrentBytesPerSecond() { return 0; },
+    getSavePath() { return this.savePath; },
+    isPaused() { return this.paused; },
+    pause() { this.paused = true; },
+    resume() { this.paused = false; },
+    cancel() { this.cancelled = true; this.emit('done', {}, 'cancelled'); },
+    ...over,
+  });
+  return item;
+}
+
+test('a page download reaches the toolbar, the menu and the disk', async () => {
+  const dir = temp();
+  const { ipcMain, chrome, electron } = await boot({ dir });
+  const invoke = payload => ipcMain.invoke('yoph:action', payload);
+  const ses = electron.session.defaultSession;
+
+  const item = fakeDownload();
+  ses.emit('will-download', {}, item);
+
+  let state = (await invoke({ type: 'download.list' }));
+  assert.equal(state.ok, true);
+  assert.equal(state.items.length, 1);
+  assert.equal(state.items[0].name, 'report.pdf');
+  assert.equal(state.items[0].state, 'progress');
+  assert.equal(state.active, 1);
+
+  item.received = 512;
+  item.total = 1024;
+  item.emit('updated', {}, 'progressing');
+  state = await invoke({ type: 'download.list' });
+  assert.equal(state.items[0].percent, 50);
+
+  const paused = await invoke({ type: 'download.pause', id: state.items[0].id });
+  assert.equal(paused.items[0].state, 'paused');
+  assert.equal(item.paused, true);
+  assert.equal(paused.paused, true);
+  await invoke({ type: 'download.resume', id: state.items[0].id });
+  assert.equal(item.paused, false);
+
+  item.received = 1024;
+  item.savePath = path.join(dir, 'report.pdf');
+  item.emit('done', {}, 'completed');
+
+  state = await invoke({ type: 'download.list' });
+  assert.equal(state.items[0].state, 'completed');
+  assert.equal(state.items[0].open, true);
+  assert.equal(state.unseen, 1);
+
+  const broadcast = chrome.webContents.sent.filter(message => message.channel === 'yoph:state').at(-1);
+  assert.equal(broadcast.payload.downloads.items[0].state, 'completed', 'the chrome is told');
+
+  const opened = await invoke({ type: 'download.open', id: state.items[0].id });
+  assert.equal(opened.ok, true);
+  assert.ok(electron.shell.openedPaths.includes(path.join(dir, 'report.pdf')), 'open hands the file to the OS');
+
+  const shown = await invoke({ type: 'download.show', id: state.items[0].id });
+  assert.equal(shown.ok, true);
+  assert.equal(electron.shell.shown, path.join(dir, 'report.pdf'));
+
+  await invoke({ type: 'download.seen' });
+  assert.equal((await invoke({ type: 'download.list' })).unseen, 0);
+
+  /* The list is on disk, so the next launch still knows the file. */
+  assert.ok(fs.existsSync(path.join(dir, 'downloads.json')));
+  const { ipcMain: again } = await boot({ dir });
+  const remembered = await again.invoke('yoph:action', { type: 'download.list' });
+  assert.equal(remembered.items.length, 1);
+  assert.equal(remembered.items[0].name, 'report.pdf');
+  assert.equal(remembered.items[0].state, 'completed');
+});
+
+test('an update download is started by the app, and tagged as an update', async () => {
+  const dir = temp();
+  const api = createFakeApi({
+    manifest: {
+      version: '0.9.0',
+      notes: '',
+      api: 'https://yoph.example.test/',
+      downloads: { win32: 'https://example.test/Yophuim-Setup-0.9.0.exe' },
+    },
+  });
+  const { ipcMain, electron } = await boot({ dir, fetch: api.fetch });
+  await wait(30);
+  await ipcMain.invoke('yoph:action', { type: 'update.check', force: true });
+
+  const started = await ipcMain.invoke('yoph:action', { type: 'download.update' });
+  assert.equal(started.ok, true, started.message);
+  assert.equal(started.version, '0.9.0');
+  assert.deepEqual(electron.session.defaultSession.downloads, ['https://example.test/Yophuim-Setup-0.9.0.exe']);
+
+  const ses = electron.session.defaultSession;
+  const item = fakeDownload({ url: 'https://example.test/Yophuim-Setup-0.9.0.exe', name: 'Yophuim-Setup-0.9.0.exe' });
+  ses.emit('will-download', {}, item);
+  item.savePath = '/tmp/Yophuim-Setup-0.9.0.exe';
+  item.emit('done', {}, 'completed');
+
+  const state = await ipcMain.invoke('yoph:action', { type: 'download.list' });
+  assert.equal(state.items[0].kind, 'update');
+  assert.equal(state.items[0].install, true, 'a finished installer is an Install button');
+});
+
+test('with no update there is nothing to download', async () => {
+  const { ipcMain } = await boot();
+  const started = await ipcMain.invoke('yoph:action', { type: 'download.update' });
+  assert.equal(started.ok, false);
+  assert.match(started.message, /no download/i);
 });

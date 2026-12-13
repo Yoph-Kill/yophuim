@@ -114,3 +114,124 @@ input:focus { border-color: var(--accent); background: var(--surface); }
 .srow .body { min-width: 0; }
 .srow b { display: block; font-weight: 500; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .srow .url { display: block; color: var(--dim); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ------------------------------------------------------------- downloads */
+/* Chrome's shape: a glyph, a name, one line of state, a bar while it moves,
+   and the buttons that can act on the file. */
+
+.link {
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: 6px;
+}
+
+.link:hover { background: var(--accent-soft); }
+
+.dl-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+}
+
+.dl-row:hover { background: var(--surface-2); }
+.dl-row.clickable { cursor: pointer; }
+
+.dl-glyph {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+.dl-glyph svg { width: 18px; height: 18px; fill: currentColor; }
+.dl-glyph.bad { color: var(--accent); }
+.dl-row.done .dl-glyph { color: var(--accent); background: var(--accent-soft); }
+
+.dl-body {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dl-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dl-detail { color: var(--dim); font-size: 11px; }
+
+.dl-bar {
+  height: 3px;
+  margin-top: 3px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.dl-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width .2s linear;
+}
+
+.dl-bar i.unknown { width: 35%; animation: dl-slide 1.2s ease-in-out infinite; }
+
+@keyframes dl-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(320%); }
+}
+
+.dl-actions { flex: none; display: flex; align-items: center; gap: 1px; }
+
+.dl-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+}
+
+.dl-btn:hover { background: var(--surface-2); color: var(--text); }
+.dl-btn svg { width: 14px; height: 14px; fill: currentColor; }
+
+.dl-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 12px 20px;
+}
+
+.dl-empty .dl-glyph {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  color: var(--dim);
+}
+
+.dl-empty .dl-glyph svg { width: 26px; height: 26px; }
+.dl-empty .note { padding: 0; }
+
+.dl-foot {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 2px;
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
