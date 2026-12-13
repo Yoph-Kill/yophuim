@@ -748,13 +748,14 @@ export async function start(electron, options = {}) {
     }
     incognito = want;
     chats.setEphemeral(want);
+    if (!want) downloads.forgetPrivate();
     const previous = incognitoSession;
     incognitoSession = want && session && typeof session.fromPartition === 'function'
       ? session.fromPartition('yoph-incognito-' + Date.now().toString(36))
       : null;
     if (incognitoSession) {
       guardPermissions(incognitoSession);
-      downloads.track(incognitoSession);
+      downloads.track(incognitoSession, { private: true });
     }
     const fresh = tabs.open('yoph://newtab', { background: true });
     for (const tab of tabs.list().slice()) {

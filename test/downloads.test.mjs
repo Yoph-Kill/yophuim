@@ -348,3 +348,27 @@ test('a download only starts for https, and only once', async () => {
   store.track(ses);
   assert.equal(store.list().length, 1, 'attaching twice does not double the rows');
 });
+
+test('an incognito download never reaches the normal profile list', async () => {
+  const normal = fakeSession();
+  const secret = fakeSession();
+  const { store, saved } = makeStore({ session: normal });
+  store.track(secret, { private: true });
+
+  const item = secret.downloadURL('https://example.test/secret.pdf');
+  item.name = 'secret.pdf';
+  await wait(0);
+  const normalItem = normal.downloadURL('https://example.test/report.pdf');
+  normalItem.name = 'report.pdf';
+  await wait(0);
+  store.flush();
+
+  assert.equal(store.list().some(row => row.name === 'secret.pdf'), true, 'listed while incognito lasts');
+  assert.equal(saved.flat().some(row => row.name === 'secret.pdf'), false, 'never written to disk');
+  assert.equal(saved.flat().some(row => row.name === 'report.pdf'), true, 'the normal file is written');
+
+  store.forgetPrivate();
+  assert.equal(store.list().some(row => row.name === 'secret.pdf'), false, 'leaving incognito forgets it');
+  assert.equal(item.cancelled, true, 'a file still moving is stopped');
+  assert.equal(store.list().some(row => row.name === 'report.pdf'), true);
+});

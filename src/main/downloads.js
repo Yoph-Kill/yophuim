@@ -32,6 +32,7 @@ export function createDownloads({
   let savedAt = 0;
   let pending = null;
   const items = new Map();
+  const privateSessions = new WeakSet();
 
   function nextId() {
     let id = '';
@@ -46,7 +47,9 @@ export function createDownloads({
       if (pending) clearTimeout(pending);
       pending = null;
       savedAt = now();
-      save(toDisk(rows));
+      /* An incognito file is listed while the mode lasts, but its name never
+         reaches the normal profile's file. */
+      save(toDisk(rows.filter(row => !row.private)));
     };
     if (force) { write(); return; }
     if (pending) return;
@@ -67,9 +70,10 @@ export function createDownloads({
   const find = id => rows.find(row => row.id === id) || null;
   const state = () => summary(rows);
 
-  function track(ses) {
+  function track(ses, { private: isPrivate = false } = {}) {
     if (!ses || typeof ses.on !== 'function' || ses.yophDownloads) return;
     ses.yophDownloads = true;
+    if (isPrivate) privateSessions.add(ses);
     ses.on('will-download', (_event, item) => {
       const url = String(item.getURL() || '');
       const row = {
@@ -85,6 +89,7 @@ export function createDownloads({
         startedAt: now(),
         endedAt: 0,
         seen: false,
+        private: privateSessions.has(ses),
       };
       rows = addRow(rows, row);
       items.set(row.id, item);
@@ -224,6 +229,23 @@ export function createDownloads({
     return { ok: true, ...state() };
   }
 
+  /* Leaving incognito ends its downloads: the rows go and a file still moving
+     is stopped, the way closing an incognito window stops its downloads. */
+  function forgetPrivate() {
+    let dropped = false;
+    for (const [id, item] of items) {
+      const row = find(id);
+      if (!row || !row.private) continue;
+      items.delete(id);
+      try { item.cancel(); } catch (_) { /* already finished */ }
+      dropped = true;
+    }
+    const before = rows.length;
+    rows = rows.filter(row => !row.private);
+    if (dropped || rows.length !== before) changed(true);
+    return { ok: true, ...state() };
+  }
+
   return {
     track,
     state,
@@ -239,6 +261,7 @@ export function createDownloads({
     remove,
     clear,
     seen,
+    forgetPrivate,
     flush: () => persist(true),
   };
 }
