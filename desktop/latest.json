@@ -1,10 +1,10 @@
 {
-  "version": "0.6.0",
+  "version": "0.6.1",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.6.0 adds website notifications, Chrome-style tab dragging, a clean new-tab address bar, wind speed in the weather widget and play/pause in the audio widget.",
+  "notes": "0.6.1 keeps the audio card while a track is paused, hides it when playback ends, and makes the notification prompt reliable.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.0/Yophuim-Setup-0.6.0.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.0/Yophuim-0.6.0-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.0/Yophuim-0.6.0-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.1/Yophuim-Setup-0.6.1.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.1/Yophuim-0.6.1-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.1/Yophuim-0.6.1-arm64.dmg"
   }
 }

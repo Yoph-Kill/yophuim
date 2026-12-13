@@ -696,7 +696,9 @@ export async function start(electron, options = {}) {
             && ['clipboard-sanitized-write', 'clipboard-read', 'fullscreen', 'geolocation', 'media'].includes(permission);
         }
         const origin = originOf(requestingOrigin);
-        return trustedOrigin(requestingOrigin) || Boolean(origin && notificationAllowed.has(origin));
+        if (trustedOrigin(requestingOrigin) || (origin && notificationAllowed.has(origin))) return true;
+        /* Let the request handler ask; only an explicit block answers false. */
+        return Boolean(origin) && !notificationDenied.has(origin);
       });
     }
   }
@@ -787,13 +789,23 @@ export async function start(electron, options = {}) {
         const media = document.querySelector('audio, video');
         const state = navigator.mediaSession && navigator.mediaSession.playbackState;
         return { title: String(m.title || ''), artist: String(m.artist || ''), album: String(m.album || ''), art,
-          paused: state === 'paused' || Boolean(media && media.paused) };
+          paused: state === 'paused' || Boolean(media && media.paused),
+          ended: Boolean(media && media.ended) };
       })()`, true),
         new Promise(resolve => setTimeout(() => resolve(null), 800)),
       ]);
     } catch { /* a page can refuse; the title still helps */ }
+    if (meta && meta.ended) { lastAudioId = ''; return null; }
     const audible = hit.contents.isCurrentlyAudible && hit.contents.isCurrentlyAudible();
-    if (!meta && !audible) { lastAudioId = ''; return null; }
+    if (!meta && !audible) {
+      /* A page with a plain audio element has no mediaSession metadata. Keep
+         its card while the tab is paused so the play button can bring it back. */
+      if (hit.tab && hit.tab.id === lastAudioId) {
+        return { title: hit.tab.title || 'Audio', artist: '', album: '', art: '', paused: true };
+      }
+      lastAudioId = '';
+      return null;
+    }
     return {
       title: (meta && meta.title) || hit.tab.title || 'Playing',
       artist: (meta && meta.artist) || '',
