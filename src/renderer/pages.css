@@ -164,8 +164,8 @@ body.ai-mode .search::before {
   height: 30px;
   border-radius: 50%;
   color: var(--dim);
-  font-size: 15px;
 }
+.widget-controls button svg { width: 18px; height: 18px; fill: currentColor; }
 .widget-controls button:hover { background: var(--surface-2); color: var(--text); }
 
 .newtab-foot {

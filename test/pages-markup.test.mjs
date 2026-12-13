@@ -22,3 +22,11 @@ test('the new tab magnifier is drawn in the accent, not as a hairline', () => {
   assert.match(rule[0], /fill: var\(--accent\)/);
   assert.ok(!/stroke: var\(--dim\)/.test(rule[0]), 'an outline of a filled glyph disappears on white');
 });
+
+test('audio controls use Material icons rather than emoji', () => {
+  const block = pages.match(/id="audio-prev"[\s\S]*?id="audio-next"[^>]*>[\s\S]*?<\/button>/)[0];
+  assert.ok(!/&#919\d;/.test(block), 'the transport buttons are not emoji');
+  assert.match(block, /mediaIcon\('skip_previous'\)/);
+  assert.match(block, /mediaIcon\('skip_next'\)/);
+  assert.match(css, /\.widget-controls button svg \{[^}]*width: 18px/);
+});

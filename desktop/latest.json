@@ -1,10 +1,10 @@
 {
-  "version": "0.6.1",
+  "version": "0.6.2",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.6.1 keeps the audio card while a track is paused, hides it when playback ends, and makes the notification prompt reliable.",
+  "notes": "0.6.2 makes the audio widget follow whatever is playing on the computer, adds working play, pause and skip controls, and uses Material icons.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.1/Yophuim-Setup-0.6.1.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.1/Yophuim-0.6.1-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.1/Yophuim-0.6.1-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.2/Yophuim-Setup-0.6.2.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.2/Yophuim-0.6.2-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.6.2/Yophuim-0.6.2-arm64.dmg"
   }
 }

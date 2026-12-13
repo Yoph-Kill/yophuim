@@ -99,6 +99,17 @@ function paintLogo(node) {
   node.append(img);
 }
 
+const MEDIA_ICONS = {
+  skip_previous: 'M6 6h2v12H6zm3.5 6l8.5 6V6z',
+  skip_next: 'M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',
+  play_arrow: 'M8 5v14l11-7z',
+  pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
+};
+
+function mediaIcon(name) {
+  return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + MEDIA_ICONS[name] + '"/></svg>';
+}
+
 /* ------------------------------------------------------------------ new tab */
 /* AI mode turns the search bar into a question box for the website's AI page:
    the left glyph becomes the assistant's sparkle, the right button becomes the
@@ -122,9 +133,9 @@ function newtab(root) {
             <span id="audio-artist"></span>
           </div>
           <div class="widget-controls">
-            <button type="button" id="audio-prev" title="Previous track" aria-label="Previous track">&#9198;</button>
-            <button type="button" id="audio-toggle" title="Play or pause" aria-label="Play or pause">&#9199;</button>
-            <button type="button" id="audio-next" title="Next track" aria-label="Next track">&#9197;</button>
+            <button type="button" id="audio-prev" title="Previous track" aria-label="Previous track">${mediaIcon('skip_previous')}</button>
+            <button type="button" id="audio-toggle" title="Play or pause" aria-label="Play or pause">${mediaIcon('play_arrow')}</button>
+            <button type="button" id="audio-next" title="Next track" aria-label="Next track">${mediaIcon('skip_next')}</button>
           </div>
         </section>
         <section class="widget weather" id="w-weather" aria-label="Weather" hidden>
@@ -172,9 +183,9 @@ function newtab(root) {
     else open(question);
   });
 
-  /* Two widgets under the bar: what is playing, and the weather. Both can be
-     turned off in Settings. The audio one is only drawn while a tab is making
-     sound; the weather is cached for half an hour. */
+  /* Two widgets under the bar: what is playing anywhere on the computer, and
+     the weather. Both can be turned off in Settings. The weather is cached for
+     half an hour. */
   const audioBox = root.querySelector('#w-audio');
   const weatherBox = root.querySelector('#w-weather');
   const audioArt = root.querySelector('#audio-art');
@@ -250,13 +261,13 @@ function newtab(root) {
     audioBox.hidden = !showAudio;
     if (showAudio) {
       root.querySelector('#audio-title').textContent = audio.title || 'Playing';
-      root.querySelector('#audio-artist').textContent = [audio.artist, audio.album].filter(Boolean).join(' · ');
-      const art = /^https:|^data:image\//.test(String(audio.art || '')) ? audio.art : '';
+      root.querySelector('#audio-artist').textContent = [audio.artist || audio.app, audio.album].filter(Boolean).join(' · ');
+      const art = /^(https:|data:image\/|file:)/.test(String(audio.art || '')) ? audio.art : '';
       audioArt.hidden = !art;
       if (art) audioArt.src = art;
       else audioArt.removeAttribute('src');
       const toggle = root.querySelector('#audio-toggle');
-      toggle.textContent = audio.paused ? '\u25b6' : '\u23f8';
+      toggle.innerHTML = mediaIcon(audio.paused ? 'play_arrow' : 'pause');
       toggle.title = audio.paused ? 'Play' : 'Pause';
       toggle.setAttribute('aria-label', toggle.title);
     }

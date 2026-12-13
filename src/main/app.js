@@ -13,6 +13,7 @@ import { createChats } from './chats.js';
 import { createPopover } from './popover.js';
 import { createUpdater } from './update.js';
 import { createDefaultBrowser } from './defaultbrowser.js';
+import { createSystemMedia } from './systemmedia.js';
 import { registerActions, STATE, EVENT } from './ipc.js';
 import * as bookmarkModel from '../shared/bookmarks.js';
 import * as historyModel from '../shared/history.js';
@@ -39,6 +40,7 @@ export async function start(electron, options = {}) {
   const paths = localPaths(userData);
 
   const secret = createSecretStore({ file: paths.secret, safeStorage });
+  const systemMedia = options.systemMedia || createSystemMedia();
   const account = createAccount({
     store: secret,
     fetchImpl: options.fetch,
@@ -748,8 +750,9 @@ export async function start(electron, options = {}) {
   }
 
   /* ------------------------------------------------------------- widgets */
-  /* The new tab page asks for these: the tab making sound, and a weather
-     reading for this connection's rough location. Neither is stored. */
+  /* The new tab page asks for these: whatever is playing on the computer
+     (falling back to a Yophuim tab), and a weather reading for this
+     connection's rough location. Neither is stored. */
   let lastAudioId = '';
   let lastAudioAt = 0;
 
@@ -775,8 +778,7 @@ export async function start(electron, options = {}) {
     return null;
   }
 
-  async function mediaInfo() {
-    if (settings.widgetAudio === false) return null;
+  async function tabMediaInfo() {
     const hit = audibleTab();
     if (!hit) return null;
     let meta = null;
@@ -815,14 +817,30 @@ export async function start(electron, options = {}) {
     };
   }
 
-  function mediaControl(action) {
+  async function mediaInfo() {
+    if (settings.widgetAudio === false) return null;
+    const system = await systemMedia.info();
+    if (system && !system.paused) return system;
+    const tab = await tabMediaInfo();
+    return tab || system || null;
+  }
+
+  async function mediaControl(action) {
+    const system = await systemMedia.info();
     const hit = audibleTab();
-    if (!hit) return { ok: false, message: 'Nothing is playing.' };
-    const keyCode = action === 'next' ? 'MediaNextTrack'
-      : action === 'prev' ? 'MediaPreviousTrack' : 'MediaPlayPause';
-    hit.contents.sendInputEvent({ type: 'keyDown', keyCode });
-    hit.contents.sendInputEvent({ type: 'keyUp', keyCode });
-    return { ok: true };
+    if (system && (!hit || !system.paused)) {
+      const result = await systemMedia.control(action);
+      if (result.ok) return result;
+    }
+    if (hit) {
+      const keyCode = action === 'next' ? 'MediaNextTrack'
+        : action === 'prev' ? 'MediaPreviousTrack' : 'MediaPlayPause';
+      hit.contents.sendInputEvent({ type: 'keyDown', keyCode });
+      hit.contents.sendInputEvent({ type: 'keyUp', keyCode });
+      return { ok: true };
+    }
+    if (system) return systemMedia.control(action);
+    return { ok: false, message: 'Nothing is playing.' };
   }
 
   const actions = {
