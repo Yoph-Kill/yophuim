@@ -374,3 +374,19 @@ test('the account menu says when the vault is locked', async () => {
   assert.ok(row, 'the account menu has a Passwords row');
   assert.equal(textIn(row, 'hint'), 'Locked');
 });
+
+test('a cancelled row is struck through, has no file icon, and removes with an X', async () => {
+  const cancelled = {
+    id: 'd4', name: 'stopped.zip', state: 'cancelled', kind: 'file', percent: 0,
+    detail: 'Cancelled', retry: true, remove: true,
+  };
+  const menu = mount();
+  menu.draw({ kind: 'downloads', items: [cancelled], active: 0, unseen: 0 });
+  await menu.settle();
+
+  const row = menu.body.querySelector('.dl-row');
+  assert.match(row.className, /cancelled/);
+  assert.equal(row.querySelector('.dl-glyph'), null, 'the per-file icon is gone');
+  assert.equal(textIn(row, 'dl-detail'), 'Cancelled');
+  assert.ok(findById(menu.body, 'remove'), 'the row can be removed');
+});

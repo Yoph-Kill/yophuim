@@ -386,14 +386,9 @@ function downloads(root) {
   }
 
   for (const item of items) {
-    const card = el('div', 'dl-row' + (item.state === 'completed' ? ' done' : ''));
-    const glyph = el('span', 'dl-glyph');
-    const icon = item.kind === 'update' ? 'update'
-      : item.state === 'failed' || item.state === 'interrupted' ? 'warning'
-        : item.state === 'cancelled' ? 'delete' : 'page';
-    glyph.innerHTML = iconSvg(icon, 18);
-    if (item.state === 'failed' || item.state === 'interrupted') glyph.classList.add('bad');
-
+    const card = el('div', 'dl-row'
+      + (item.state === 'completed' ? ' done' : '')
+      + (item.state === 'cancelled' ? ' cancelled' : ''));
     const body = el('div', 'dl-body');
     const name = el('b', 'dl-name', item.name);
     name.title = item.name;
@@ -406,7 +401,7 @@ function downloads(root) {
       bar.append(fill);
       body.append(bar);
     }
-    card.append(glyph, body);
+    card.append(body);
 
     const actions = el('div', 'dl-actions');
     const add = (id, iconName, title) => {
@@ -426,7 +421,7 @@ function downloads(root) {
     if (item.cancel) add('cancel', 'close', 'Cancel');
     if (item.retry) add('retry', 'reload', 'Retry');
     if (item.open || item.install) add('show', 'folder', 'Show in folder');
-    if (item.remove) add('remove', 'delete', 'Remove from list');
+    if (item.remove) add('remove', 'close', 'Remove from list');
     card.append(actions);
 
     /* A finished file opens when the row itself is pressed, the way a browser

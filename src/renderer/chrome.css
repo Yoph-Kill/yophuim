@@ -179,6 +179,12 @@ html[data-platform="darwin"] .strip .fill { width: 70px; }
 .tabspace { flex: 1 1 auto; height: 100%; -webkit-app-region: no-drag; }
 .grip { flex: 0 0 70px; height: 100%; -webkit-app-region: drag; }
 
+/* On Windows the empty part of the strip is the window handle, the way it is
+   in Chrome. Tabs, the new-tab button and the window buttons stay clickable
+   because each one opts out with no-drag. */
+html[data-platform="win32"] .strip { -webkit-app-region: drag; }
+html[data-platform="win32"] .tabspace { -webkit-app-region: drag; }
+
 .win-controls { display: flex; align-items: stretch; height: var(--strip-h); margin-right: -8px; -webkit-app-region: no-drag; }
 .win-btn {
   width: 46px;

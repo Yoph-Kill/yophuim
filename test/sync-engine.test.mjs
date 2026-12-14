@@ -147,3 +147,71 @@ test('an older settings document cannot switch a widget back on', async () => {
   assert.equal(sync.settings().widgetAudio, false);
   assert.equal(sync.settings().widgetWeather, false);
 });
+
+test('a failed account write keeps the change pending for the next attempt', async () => {
+  const api = createFakeApi();
+  const { sync } = await signedIn(api, temp());
+  await sync.sync();
+
+  api.down = true;
+  sync.setBookmarks({
+    folders: [{ id: 'root', name: 'Bookmarks', parent: null }],
+    items: [{ id: 'b1', url: 'https://pending.test/', title: 'Pending', folder: 'root', updatedAt: '2026-12-10T12:00:00.000Z' }],
+  });
+  const failed = await sync.push();
+  assert.equal(failed.ok, false);
+  assert.equal(sync.state().dirty, true, 'the local change is still waiting');
+
+  api.down = false;
+  const saved = await sync.sync();
+  assert.equal(saved.ok, true);
+  const stored = JSON.parse(api.readRemote('bookmarks.json'));
+  assert.equal(stored.data.items[0].title, 'Pending');
+  assert.equal(sync.state().dirty, false);
+});
+
+test('a revision conflict is merged and the local bookmark is pushed again', async () => {
+  const api = createFakeApi();
+  const { sync } = await signedIn(api, temp());
+  await sync.sync();
+
+  /* Another device moves settings on, so our next put carries a stale rev. */
+  api.writeRemote('settings.json', JSON.stringify({
+    version: 1, updatedAt: '2026-12-10T14:00:00.000Z', device: 'other',
+    data: { values: { engine: 'bing' }, updatedAt: '2026-12-10T14:00:00.000Z' },
+  }));
+  sync.setBookmarks({
+    folders: [{ id: 'root', name: 'Bookmarks', parent: null }],
+    items: [{ id: 'b1', url: 'https://conflict.test/', title: 'Conflict', folder: 'root', updatedAt: '2026-12-10T12:00:00.000Z' }],
+  });
+  const pushed = await sync.push();
+  assert.equal(pushed.ok, true);
+  const stored = JSON.parse(api.readRemote('bookmarks.json'));
+  assert.equal(stored.data.items[0].title, 'Conflict');
+});
+
+test('a removed bookmark leaves the account document without its address or title', async () => {
+  const api = createFakeApi();
+  const { sync } = await signedIn(api, temp());
+  await sync.sync();
+  sync.setBookmarks({
+    folders: [{ id: 'root', name: 'Bookmarks', parent: null }],
+    items: [{ id: 'b1', url: 'https://private.test/', title: 'Private', folder: 'root', updatedAt: '2026-12-10T12:00:00.000Z' }],
+  });
+  await sync.push();
+  sync.setBookmarks({
+    folders: [{ id: 'root', name: 'Bookmarks', parent: null }],
+    items: [{
+      id: 'b1', url: 'https://private.test/', title: 'Private', folder: 'root',
+      deleted: true, deletedAt: '2026-12-10T12:30:00.000Z', updatedAt: '2026-12-10T12:30:00.000Z',
+    }],
+  });
+  await sync.push();
+
+  const stored = JSON.parse(api.readRemote('bookmarks.json'));
+  assert.equal(stored.data.items.length, 1);
+  assert.equal(stored.data.items[0].deleted, true);
+  assert.equal(stored.data.items[0].url, undefined, 'the account no longer holds the address');
+  assert.equal(stored.data.items[0].title, undefined, 'the account no longer holds the title');
+  assert.equal(stored.data.items[0].deletedAt, '2026-12-10T12:30:00.000Z');
+});

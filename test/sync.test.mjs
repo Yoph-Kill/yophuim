@@ -90,3 +90,19 @@ test('a widget choice keeps its own timestamp when another setting moves later',
   assert.equal(merged.settings.values.widgetAudio, false, 'the later widget choice survives an older document');
   assert.equal(merged.settings.values.theme, 'dark', 'other settings still take the newer document');
 });
+
+test('a later icon edit cannot undo a delete, but an explicit add-back can', () => {
+  const folders = [{ id: 'root', name: 'Bookmarks', parent: null }];
+  const deleted = {
+    id: 'b', url: 'https://b.test', title: 'B', folder: 'root',
+    deleted: true, deletedAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+  };
+  const laterEdit = {
+    id: 'b', url: 'https://b.test', title: 'B', folder: 'root',
+    updatedAt: '2026-01-05T00:00:00Z', favicon: 'data:image/png;base64,AA==',
+  };
+  assert.equal(mergeBookmarks({ folders, items: [laterEdit] }, { folders, items: [deleted] }).store.items[0].deleted, true);
+
+  const readded = { ...laterEdit, restoredAt: '2026-01-06T00:00:00Z' };
+  assert.equal(mergeBookmarks({ folders, items: [readded] }, { folders, items: [deleted] }).store.items[0].deleted, undefined);
+});

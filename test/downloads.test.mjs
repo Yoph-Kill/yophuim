@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   MAX_ROWS, addRow, clearFinished, detailText, fromDisk, markSeen, patchRow,
   percentOf, removeRow, sizeText, speedText, summary, toDisk, unseenCount, viewRows,
@@ -38,7 +41,7 @@ test('the line under a name says what happened', () => {
   assert.equal(detailText(row({ state: 'completed' })), 'Done');
   assert.match(detailText(row({ state: 'failed' })), /Failed/);
   assert.match(detailText(row({ state: 'interrupted' })), /Interrupted/);
-  assert.equal(detailText(row({ state: 'cancelled' })), 'Removed');
+  assert.equal(detailText(row({ state: 'cancelled' })), 'Cancelled');
 });
 
 test('a row only offers the buttons that can work', () => {
@@ -152,6 +155,7 @@ function fakeItem(over = {}) {
     paused: false,
     savePath: '',
     cancelled: false,
+    setSavePath(target) { this.savePath = target; },
     getFilename() { return this.name; },
     getURL() { return this.url; },
     getReceivedBytes() { return this.received; },
@@ -371,4 +375,15 @@ test('an incognito download never reaches the normal profile list', async () => 
   assert.equal(store.list().some(row => row.name === 'secret.pdf'), false, 'leaving incognito forgets it');
   assert.equal(item.cancelled, true, 'a file still moving is stopped');
   assert.equal(store.list().some(row => row.name === 'report.pdf'), true);
+});
+
+test('a download is given a path in the downloads folder, so no dialog opens', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoph-downloads-'));
+  const ses = fakeSession();
+  const { store } = makeStore({ session: ses, store: { folder: () => dir } });
+  const item = fakeItem();
+  ses.emit('will-download', {}, item);
+  assert.equal(item.savePath, path.join(dir, 'report.pdf'));
+  assert.equal(store.list()[0].name, 'report.pdf');
+  fs.rmSync(dir, { recursive: true, force: true });
 });

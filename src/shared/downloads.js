@@ -50,7 +50,7 @@ export function detailText(row) {
   if (state === 'completed') return sizeText(total || received) || 'Done';
   if (state === 'failed') return 'Failed · check your connection';
   if (state === 'interrupted') return 'Interrupted · retry to continue';
-  if (state === 'cancelled') return 'Removed';
+  if (state === 'cancelled') return 'Cancelled';
   return '';
 }
 

@@ -33,7 +33,27 @@ function mergeRows(localRows, remoteRows, key) {
   for (const row of remoteRows || []) {
     if (!row || !row[key]) continue;
     const current = rows.get(row[key]);
-    if (!current || timeOf(row.updatedAt) > timeOf(current.updatedAt)) rows.set(row[key], row);
+    if (!current) {
+      rows.set(row[key], row);
+      continue;
+    }
+    const incoming = timeOf(row.updatedAt);
+    const currentTime = timeOf(current.updatedAt);
+    if (Boolean(row.deleted) !== Boolean(current.deleted)) {
+      /* A delete beats a later title, icon or folder edit. Only a deliberate
+         add-back, marked with restoredAt, may revive the row. */
+      const deleted = row.deleted ? row : current;
+      const liveRow = row.deleted ? current : row;
+      const deleteTime = timeOf(deleted.deletedAt || deleted.updatedAt);
+      const restoreTime = timeOf(liveRow.restoredAt);
+      rows.set(row[key], restoreTime > deleteTime ? liveRow : deleted);
+      continue;
+    }
+    /* A delete wins a tie: otherwise two machines that saw the same instant
+       could put a removed bookmark back. */
+    if (incoming > currentTime || (incoming === currentTime && row.deleted && !current.deleted)) {
+      rows.set(row[key], row);
+    }
   }
   return [...rows.values()];
 }

@@ -17,6 +17,7 @@ import { createDefaultBrowser } from './defaultbrowser.js';
 import { createSystemMedia } from './systemmedia.js';
 import { createPasswords } from './passwords.js';
 import { createPermissions } from './permissions.js';
+import { createTranslator } from './translate.js';
 import { registerActions, STATE, EVENT } from './ipc.js';
 import * as bookmarkModel from '../shared/bookmarks.js';
 import * as historyModel from '../shared/history.js';
@@ -62,6 +63,7 @@ export async function start(electron, options = {}) {
     try { fs.renameSync(legacySyncDir, syncDir); }
     catch { try { fs.cpSync(legacySyncDir, syncDir, { recursive: true }); } catch { /* start clean */ } }
   }
+  const translator = createTranslator({ fetchImpl: options.translateFetch || options.fetch });
   const sync = createSync({
     account,
     dir: syncDir,
@@ -149,6 +151,14 @@ export async function start(electron, options = {}) {
   let snapshot = sync.load();
   let settings = snapshot.settings;
   let bookmarksStore = snapshot.bookmarks;
+  /* The page preload asks here, never a website directly. Translation is
+     refused when the person has not turned the setting on. */
+  ipcMain.handle('yoph:translate-text', async (_event, payload) => {
+    if (!settings.translatePages) return { ok: false, message: 'Page translation is off.' };
+    const texts = Array.isArray(payload && payload.texts) ? payload.texts : [];
+    if (!texts.length) return { ok: true, translations: [] };
+    return translator.translate(texts, { from: (payload && payload.from) || 'Autodetect', to: 'en' });
+  });
   /* Incognito leaves the account's bookmarks and settings alone. */
   const syncBookmarks = () => { if (!incognito) sync.setBookmarks(bookmarksStore); };
   const syncSettings = patch => { if (!incognito) sync.setSettings(patch); };
@@ -313,6 +323,10 @@ export async function start(electron, options = {}) {
     onTabClosed: tabId => passwords.forgetTab(tabId),
     onOpenExternal: url => {
       if (/^https?:/i.test(url)) tabs.open(url);
+    },
+    onLoaded: (id, url) => {
+      if (!settings.translatePages || !/^https?:/i.test(String(url || ''))) return;
+      tabs.send(id, 'yoph:translate', { enabled: true });
     },
     /* "Ask Yoph about this" from the page menu: open the sidebar and send the
        selection as the question, without waiting for Enter. */
@@ -533,11 +547,11 @@ export async function start(electron, options = {}) {
   function toggleBookmark(url, title, favicon) {
     const clean = String(url || '');
     if (!clean || !/^https?:/i.test(clean)) return { ok: false, message: 'This page cannot be bookmarked.' };
-    const existing = bookmarksStore.items.find(item => bookmarkModel.sameUrl(item.url, clean));
+    /* A tombstone is not a bookmark: clicking the star after a removal must
+       add the page again, not remove the invisible row a second time. */
+    const existing = bookmarksStore.items.find(item => !item.deleted && bookmarkModel.sameUrl(item.url, clean));
     if (existing) {
-      bookmarksStore = bookmarkModel.remove(bookmarksStore, existing.id);
-      syncBookmarks();
-      broadcast();
+      removeBookmark(existing.id);
       return { ok: true, added: false };
     }
     const result = bookmarkModel.add(bookmarksStore, { url: clean, title, favicon });
@@ -628,6 +642,9 @@ export async function start(electron, options = {}) {
     syncSettings(patch);
     applyTheme();
     layout();
+    if (Object.prototype.hasOwnProperty.call(patch, 'translatePages')) {
+      tabs.sendAll('yoph:translate', { enabled: Boolean(settings.translatePages) });
+    }
     broadcast();
     return { ok: true, settings };
   }
@@ -654,7 +671,8 @@ export async function start(electron, options = {}) {
     const result = await account.signIn(username, password);
     if (!result.ok) return result;
     await passwords.signIn(password).catch(() => {});
-    await sync.pull({ quiet: true });
+    /* Pull the account copy, then push anything made while signed out. */
+    await sync.sync();
     refreshFromSync();
     chats.refresh().then(() => broadcast()).catch(() => {});
     broadcast();
@@ -665,7 +683,7 @@ export async function start(electron, options = {}) {
     const result = await account.register(username, password, displayName);
     if (!result.ok) return result;
     await passwords.signIn(password).catch(() => {});
-    await sync.push();
+    await sync.sync();
     refreshFromSync();
     broadcast();
     return { ok: true, user: result.user };
@@ -688,9 +706,13 @@ export async function start(electron, options = {}) {
       historyList = next.history;
       return;
     }
+    const translateBefore = Boolean(settings.translatePages);
     bookmarksStore = next.bookmarks;
     historyList = next.history;
     settings = next.settings;
+    if (translateBefore !== Boolean(settings.translatePages)) {
+      tabs.sendAll('yoph:translate', { enabled: Boolean(settings.translatePages) });
+    }
   }
 
   /* ------------------------------------------------------------ menus */
@@ -1395,7 +1417,9 @@ export async function start(electron, options = {}) {
       if (!result.ok) broadcast();
       else {
         passwords.restore().catch(() => {});
-        sync.pull({ quiet: true }).then(pulled => {
+        /* A full sync, not just a pull: work done offline must reach the
+           account as soon as the session comes back. */
+        sync.sync().then(pulled => {
           if (pulled.changed) refreshFromSync();
           broadcast();
         });
@@ -1405,6 +1429,16 @@ export async function start(electron, options = {}) {
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
+  });
+
+  /* A bookmark made a moment before closing should still reach the account.
+     Give the pending write one chance; a failed one must not trap the quit. */
+  let flushedOnQuit = false;
+  app.on('before-quit', event => {
+    if (flushedOnQuit || !account.state().signedIn || !sync.state().dirty) return;
+    event.preventDefault();
+    flushedOnQuit = true;
+    sync.flush().catch(() => {}).finally(() => app.quit());
   });
 
   if (options.smoke) {

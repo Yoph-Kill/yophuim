@@ -92,6 +92,7 @@ export function add(store, { url, title, folder = ROOT, favicon = '', at = new D
       title: titleFor(clean, title || revived.title),
       favicon: icon || revived.favicon || '',
       deleted: false,
+      restoredAt: at,
       updatedAt: at,
     };
     return {
@@ -114,7 +115,7 @@ export function remove(store, id, at = new Date().toISOString()) {
     return {
       ...store,
       items: store.items.map(item => (item.id === id && live(item)
-        ? { ...item, deleted: true, updatedAt: at }
+        ? { ...item, deleted: true, deletedAt: at, updatedAt: at }
         : item)),
     };
   }
@@ -122,10 +123,10 @@ export function remove(store, id, at = new Date().toISOString()) {
   gone.add(id);
   return {
     folders: store.folders.map(folder => (gone.has(folder.id) && folder.id !== ROOT
-      ? { ...folder, deleted: true, updatedAt: at }
+      ? { ...folder, deleted: true, deletedAt: at, updatedAt: at }
       : folder)),
     items: store.items.map(item => (gone.has(item.folder) && live(item)
-      ? { ...item, deleted: true, updatedAt: at }
+      ? { ...item, deleted: true, deletedAt: at, updatedAt: at }
       : item)),
   };
 }
@@ -287,30 +288,56 @@ export function sanitize(value, { now = Date.now() } = {}) {
       id,
       name: String(folder && folder.name || 'Folder').slice(0, 80),
       parent: seen.has(parent) ? parent : ROOT,
-      ...(folder.deleted ? { deleted: true, updatedAt: String(folder.updatedAt || '') } : {}),
+      ...(folder.deleted ? {
+        deleted: true,
+        deletedAt: String(folder.deletedAt || folder.updatedAt || ''),
+        updatedAt: String(folder.updatedAt || ''),
+      } : {}),
     });
   }
 
-  const items = [];
-  const keys = new Set();
+  /* One row per folder and address. A live copy beats an older tombstone;
+     a newer tombstone still wins, so a delete cannot be undone by a stale
+     duplicate that happened to be written first. */
+  const chosen = new Map();
   for (const item of Array.isArray(source.items) ? source.items : []) {
     const url = cleanUrl(item && item.url);
     const folder = String(item && item.folder || ROOT);
-    if (!url) continue;
-    if (item.deleted && !recent(item)) continue;
-    const key = folder + '\n' + url;
-    if (keys.has(key)) continue;
-    keys.add(key);
-    items.push({
+    const deleted = Boolean(item && item.deleted);
+    /* A tombstone may arrive from the account with no address at all: the
+       server copy only needs its id to keep the delete in force. */
+    if (!url && !deleted) continue;
+    if (deleted && !recent(item)) continue;
+    const row = {
       id: String(item && item.id || nextId()).slice(0, 40),
       url,
-      title: titleFor(url, item && item.title),
+      title: deleted ? '' : titleFor(url, item && item.title),
       folder: seen.has(folder) ? folder : ROOT,
       at: String(item && item.at || new Date(0).toISOString()).slice(0, 40),
-      ...(item.deleted ? { deleted: true } : {}),
+      ...(deleted ? { deleted: true } : {}),
+      ...(item.deletedAt ? { deletedAt: String(item.deletedAt).slice(0, 40) } : {}),
+      ...(item.restoredAt ? { restoredAt: String(item.restoredAt).slice(0, 40) } : {}),
       ...(item.updatedAt ? { updatedAt: String(item.updatedAt).slice(0, 40) } : {}),
-    });
+    };
+    const key = deleted ? 'deleted:' + row.id : row.folder + '\n' + url;
+    const previous = chosen.get(key);
+    if (!previous) {
+      chosen.set(key, row);
+      continue;
+    }
+    const rowTime = Date.parse(row.updatedAt || '') || 0;
+    const previousTime = Date.parse(previous.updatedAt || '') || 0;
+    if (Boolean(row.deleted) !== Boolean(previous.deleted)) {
+      const deleted = row.deleted ? row : previous;
+      const liveRow = row.deleted ? previous : row;
+      const deleteTime = Date.parse(deleted.deletedAt || deleted.updatedAt || '') || 0;
+      const restoreTime = Date.parse(liveRow.restoredAt || '') || 0;
+      chosen.set(key, restoreTime > deleteTime ? liveRow : deleted);
+    } else if (rowTime > previousTime || (rowTime === previousTime && row.deleted && !previous.deleted)) {
+      chosen.set(key, row);
+    }
   }
+  const items = [...chosen.values()];
 
   /* A tombstoned folder must not orphan a live item. */
   const liveFolders = new Set(folders.filter(live).map(folder => folder.id));

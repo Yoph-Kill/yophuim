@@ -185,3 +185,13 @@ test('a trailing slash or fragment does not make a second bookmark', () => {
   assert.equal(b.sameUrl('https://same.test', 'https://same.test/#top'), true);
   assert.equal(b.sameUrl('https://same.test/?a=1', 'https://same.test/?a=2'), false);
 });
+
+test('an account tombstone with no address is still a tombstone', () => {
+  const cleaned = b.sanitize({
+    items: [{ id: 'gone', deleted: true, deletedAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' }],
+  });
+  assert.equal(cleaned.items.length, 1);
+  assert.equal(cleaned.items[0].id, 'gone');
+  assert.equal(cleaned.items[0].deleted, true);
+  assert.equal(cleaned.items[0].url, '');
+});

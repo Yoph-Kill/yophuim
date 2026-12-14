@@ -431,6 +431,10 @@ function settings(root) {
           <div class="label"><b>Audio widget</b><span>Cover art and playback controls while something is playing.</span></div>
           <button type="button" class="switch" role="switch" aria-checked="false" id="widgetAudio" aria-label="Show the audio widget"></button>
         </div>
+        <div class="row">
+          <div class="label"><b>Translate pages to English</b><span>Translate a page in another language. Its text is sent to a translation service.</span></div>
+          <button type="button" class="switch" role="switch" aria-checked="false" id="translatePages" aria-label="Translate pages to English"></button>
+        </div>
       </section>
       <section class="card"><h2>Browser</h2>
         <div class="row">
@@ -481,7 +485,7 @@ function settings(root) {
     });
   }
 
-  for (const id of ['bookmarksBar', 'restoreSession', 'widgetWeather', 'widgetAudio']) {
+  for (const id of ['bookmarksBar', 'restoreSession', 'widgetWeather', 'widgetAudio', 'translatePages']) {
     root.querySelector('#' + id).addEventListener('click', event => {
       const on = event.currentTarget.getAttribute('aria-checked') !== 'true';
       event.currentTarget.setAttribute('aria-checked', String(on));
@@ -571,6 +575,7 @@ function settings(root) {
       root.querySelector('#restoreSession').setAttribute('aria-checked', String(Boolean(data.settings.restoreSession)));
       root.querySelector('#widgetWeather').setAttribute('aria-checked', String(data.settings.widgetWeather !== false));
       root.querySelector('#widgetAudio').setAttribute('aria-checked', String(data.settings.widgetAudio !== false));
+      root.querySelector('#translatePages').setAttribute('aria-checked', String(Boolean(data.settings.translatePages)));
       root.querySelector('#history-note').textContent = `${(data.recent || []).length} pages.`;
       paintUpdate({ ...(data.update || {}), ok: true, version: (data.update && data.update.version) || data.version });
 

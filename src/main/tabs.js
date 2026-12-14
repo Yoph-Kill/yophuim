@@ -8,7 +8,7 @@ import { cleanText } from '../shared/aicontext.js';
 import * as model from '../shared/tabs.js';
 import { stepZoom } from '../shared/zoom.js';
 
-export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty, onFind, onNavigate, onTabClosed, background, sessionFor }) {
+export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty, onFind, onNavigate, onTabClosed, onLoaded, background, sessionFor }) {
   const views = new Map();
   /* A page view is white until its page paints, which flashes a light
      rectangle over a dark window every time a tab opens. Painting the view in
@@ -138,6 +138,9 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     contents.on('did-finish-load', () => {
       const current = tabFor(tab.id);
       if (current && current.zoom) contents.setZoomLevel(current.zoom);
+      if (onLoaded) {
+        try { onLoaded(tab.id, contents.getURL()); } catch { /* a page hook must not stop the load */ }
+      }
     });
 
     /* One of our own pages must not wander off on its own: a link there is
@@ -472,6 +475,17 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     describe: () => model.describe(tabs, activeId),
     readText,
     runOnSite,
+    send: (id, channel, payload) => {
+      const view = views.get(id);
+      if (!view || view.webContents.isDestroyed()) return false;
+      view.webContents.send(channel, payload);
+      return true;
+    },
+    sendAll: (channel, payload) => {
+      for (const view of views.values()) {
+        if (!view.webContents.isDestroyed()) view.webContents.send(channel, payload);
+      }
+    },
     /** Only a real tab may report a login; the chrome and the menus may not. */
     ownsWebContents: contents => {
       if (!contents) return false;

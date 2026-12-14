@@ -167,6 +167,7 @@ function renderToolbar() {
   chip.textContent = percent === 100 ? '' : percent + '%';
 
   const starred = Boolean(state.bookmarked);
+  setIcon($('star'), starred ? 'starFilled' : 'star');
   $('star').classList.toggle('on', starred);
   $('star').setAttribute('aria-pressed', starred ? 'true' : 'false');
   $('star').title = starred ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)';

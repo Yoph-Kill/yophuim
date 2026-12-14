@@ -793,3 +793,213 @@ function startPasswords() {
 try {
   startPasswords();
 } catch { /* a page that refuses to be watched */ }
+
+/* -------------------------------------------------------- page translation */
+/* The setting is off by default. When it is on, the page's visible words and
+   a few labels are sent to the main process in one batch; the page never gets
+   a network client of its own. Turning the setting off puts the original text
+   back. */
+(() => {
+  try {
+    if (location.protocol !== 'https:' && location.protocol !== 'http:') return;
+  } catch { return; }
+
+  const SKIP = new Set([
+    'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'CODE', 'PRE', 'KBD', 'SAMP',
+    'TEXTAREA', 'SVG', 'MATH', 'CANVAS', 'IFRAME', 'OBJECT', 'EMBED',
+  ]);
+  const ATTRS = ['placeholder', 'aria-label', 'title', 'alt'];
+  let enabled = false;
+  let running = false;
+  let skipped = false;
+  let failed = false;
+  let observer = null;
+  let timer = null;
+  let originals = new Map();
+  let attributeOriginals = new Map();
+
+  const letter = /\p{L}/u;
+
+  function pageLanguage() {
+    const raw = String(document.documentElement && document.documentElement.lang || '').trim().toLowerCase();
+    if (/^en\b/.test(raw)) return 'en';
+    const match = raw.match(/^([a-z]{2,3})(?:-[a-z]{2,4})?$/);
+    return match && match[1] !== 'en' ? match[1] : 'Autodetect';
+  }
+
+  function allowed(node) {
+    const element = node && node.parentElement;
+    if (!element || SKIP.has(element.tagName)) return false;
+    try {
+      if (element.isContentEditable) return false;
+      if (element.closest('script,style,noscript,template,code,pre,textarea,svg,math,canvas,iframe,object,embed,[translate="no"],.notranslate')) return false;
+    } catch { return false; }
+    return true;
+  }
+
+  function collect() {
+    const entries = [];
+    const root = document.body || document.documentElement;
+    if (!root) return entries;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const raw = node && node.nodeValue;
+        if (!raw || raw.length < 2 || !letter.test(raw) || originals.has(node) || !allowed(node)) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    let node = walker.nextNode();
+    while (node && entries.length < 260) {
+      const raw = String(node.nodeValue || '');
+      const text = raw.replace(/\s+/g, ' ').trim();
+      if (text.length >= 2 && letter.test(text)) {
+        entries.push({
+          node,
+          text,
+          lead: raw.match(/^\s*/)[0],
+          trail: raw.match(/\s*$/)[0],
+        });
+      }
+      node = walker.nextNode();
+    }
+
+    let count = 0;
+    try {
+      for (const element of root.querySelectorAll('[placeholder],[aria-label],[title],[alt]')) {
+        if (count >= 80 || !allowed(element)) continue;
+        for (const name of ATTRS) {
+          const raw = element.getAttribute(name);
+          if (!raw || raw.length < 2 || !letter.test(raw)) continue;
+          const stored = attributeOriginals.get(element);
+          if (stored && stored.has(name)) continue;
+          entries.push({ element, attr: name, text: raw.replace(/\s+/g, ' ').trim() });
+          count += 1;
+        }
+      }
+    } catch { /* a page without querySelectorAll */ }
+    return entries;
+  }
+
+  function restore() {
+    for (const [node, value] of originals) {
+      try { node.nodeValue = value; } catch { /* the node left the page */ }
+    }
+    for (const [element, values] of attributeOriginals) {
+      for (const [name, value] of values) {
+        try { element.setAttribute(name, value); } catch { /* the element left the page */ }
+      }
+    }
+    originals = new Map();
+    attributeOriginals = new Map();
+  }
+
+  function apply(entries, translations) {
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+    }
+    for (let index = 0; index < entries.length; index += 1) {
+      const entry = entries[index];
+      const next = String(translations[index] || '').trim();
+      if (!next || next === entry.text) continue;
+      try {
+        if (entry.node) {
+          if (!originals.has(entry.node)) originals.set(entry.node, entry.node.nodeValue);
+          entry.node.nodeValue = entry.lead + next + entry.trail;
+        } else {
+          let stored = attributeOriginals.get(entry.element);
+          if (!stored) {
+            stored = new Map();
+            attributeOriginals.set(entry.element, stored);
+          }
+          if (!stored.has(entry.attr)) stored.set(entry.attr, entry.element.getAttribute(entry.attr));
+          entry.element.setAttribute(entry.attr, next);
+        }
+      } catch { /* the node left the page */ }
+    }
+    watch();
+  }
+
+  function watch() {
+    if (!enabled || observer || skipped || failed || !document.documentElement) return;
+    try {
+      observer = new MutationObserver(records => {
+        if (!enabled || skipped || failed) return;
+        for (const record of records) {
+          if (record.type === 'characterData' || record.addedNodes.length) {
+            schedule(350);
+            return;
+          }
+        }
+      });
+      observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    } catch { /* no observer in this page */ }
+  }
+
+  function schedule(wait = 80) {
+    if (!enabled || skipped || failed) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      run();
+    }, wait);
+  }
+
+  async function run() {
+    if (!enabled || running || skipped || failed) return;
+    const language = pageLanguage();
+    if (language === 'en') {
+      skipped = true;
+      return;
+    }
+    const entries = collect();
+    if (!entries.length) {
+      watch();
+      return;
+    }
+    running = true;
+    try {
+      const result = await ipcRenderer.invoke('yoph:translate-text', {
+        texts: entries.map(entry => entry.text),
+        from: language,
+      });
+      if (!enabled || !result || !result.ok) {
+        if (!result || !result.ok) failed = true;
+        return;
+      }
+      if (result.english) {
+        skipped = true;
+        return;
+      }
+      apply(entries, Array.isArray(result.translations) ? result.translations : []);
+    } catch {
+      failed = true;
+    } finally {
+      running = false;
+      if (enabled && !skipped && !failed) watch();
+    }
+  }
+
+  ipcRenderer.on('yoph:translate', (_event, message) => {
+    const next = Boolean(message && message.enabled);
+    if (next === enabled) return;
+    enabled = next;
+    skipped = false;
+    failed = false;
+    if (!enabled) {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (observer) {
+        observer.disconnect();
+        observer = null;
+      }
+      restore();
+      return;
+    }
+    schedule(120);
+  });
+})();

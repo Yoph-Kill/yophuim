@@ -11,11 +11,12 @@ import { createSecretStore } from '../src/main/store.js';
 
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'yophuim-boot-'));
 
-async function boot({ dir = temp(), fetch, smoke = false, platform = 'win32', arch = 'x64' } = {}) {
+async function boot({ dir = temp(), fetch, translateFetch, smoke = false, platform = 'win32', arch = 'x64' } = {}) {
   const fake = createFakeElectron({ userData: dir });
   const result = await start(fake.electron, {
     userData: dir,
     fetch,
+    translateFetch,
     smoke,
     platform,
     arch,
@@ -660,4 +661,45 @@ test('bookmarks can be reordered from the bar', async () => {
   assert.equal(moved.ok, true);
   const data = await invoke({ type: 'page.data' });
   assert.deepEqual(data.bookmarks.items.map(item => item.title), ['Two', 'Three', 'One']);
+});
+
+test('the star adds a bookmark again after the previous one was removed', async () => {
+  const { ipcMain, chrome } = await boot();
+  const invoke = payload => ipcMain.invoke('yoph:action', payload);
+  await invoke({ type: 'nav.go', text: 'https://example.com' });
+
+  await invoke({ type: 'bookmark.toggle', url: 'https://example.com', title: 'Example' });
+  const added = chrome.webContents.sent.filter(message => message.channel === 'yoph:state').at(-1).payload;
+  const id = added.bookmarks[0].id;
+  await invoke({ type: 'bookmark.remove', id });
+
+  const again = await invoke({ type: 'bookmark.toggle', url: 'https://example.com', title: 'Example' });
+  assert.equal(again.added, true);
+  const last = chrome.webContents.sent.filter(message => message.channel === 'yoph:state').at(-1).payload;
+  assert.equal(last.bookmarked, true);
+  assert.equal(last.bookmarks.length, 1, 'the tombstone does not hide the new bookmark');
+});
+
+test('page translation only runs after the setting is turned on', async () => {
+  const translateFetch = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      responseStatus: 200,
+      responseData: { translatedText: 'Hello', detectedLanguage: 'fr' },
+    }),
+  });
+  const { ipcMain } = await boot({ translateFetch });
+  const invoke = (type, payload = {}) => ipcMain.invoke('yoph:action', { type, ...payload });
+
+  const off = await ipcMain.invoke('yoph:translate-text', { texts: ['Bonjour'], from: 'fr' });
+  assert.equal(off.ok, false);
+
+  const changed = await invoke('settings.set', { patch: { translatePages: true } });
+  assert.equal(changed.ok, true);
+  assert.equal(changed.settings.translatePages, true);
+
+  const on = await ipcMain.invoke('yoph:translate-text', { texts: ['Bonjour'], from: 'fr' });
+  assert.equal(on.ok, true);
+  assert.deepEqual(on.translations, ['Hello']);
 });

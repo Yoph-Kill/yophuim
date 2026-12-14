@@ -3,9 +3,37 @@
    there after a restart. Nothing here decides what a row looks like - that is
    src/shared/downloads.js. */
 
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   addRow, clearFinished, fromDisk, markSeen, patchRow, removeRow, summary, toDisk,
 } from '../shared/downloads.js';
+
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
+
+const safeName = value => {
+  const base = path.basename(String(value || '').replace(/\\/g, '/'));
+  let cleaned = base.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/^[. ]+|[. ]+$/g, '');
+  if (WINDOWS_RESERVED.test(cleaned)) cleaned = '_' + cleaned;
+  return (cleaned || 'Download').slice(0, 180);
+};
+
+/* Chromium asks for a path before the transfer starts; giving one here is
+   what turns the save dialog off. A second file with the same name gets a
+   numbered suffix instead of overwriting the first. */
+function savePathFor(dir, name) {
+  const folder = String(dir || '');
+  if (!folder || !fs.existsSync(folder)) return '';
+  const file = path.join(folder, safeName(name));
+  if (!fs.existsSync(file)) return file;
+  const ext = path.extname(file);
+  const stem = file.slice(0, file.length - ext.length);
+  for (let index = 2; index < 1000; index += 1) {
+    const next = `${stem} (${index})${ext}`;
+    if (!fs.existsSync(next)) return next;
+  }
+  return file;
+}
 
 const nameFromUrl = url => {
   try {
@@ -76,9 +104,12 @@ export function createDownloads({
     if (isPrivate) privateSessions.add(ses);
     ses.on('will-download', (_event, item) => {
       const url = String(item.getURL() || '');
+      const name = String(item.getFilename() || nameFromUrl(url) || 'Download');
+      const target = savePathFor(folder(), name);
+      if (target && typeof item.setSavePath === 'function') item.setSavePath(target);
       const row = {
         id: nextId(),
-        name: String(item.getFilename() || nameFromUrl(url) || 'Download'),
+        name,
         url,
         path: '',
         state: 'progress',
@@ -112,7 +143,7 @@ export function createDownloads({
         const final = ['completed', 'cancelled', 'interrupted'].includes(itemState) ? itemState : 'failed';
         rows = patchRow(rows, row.id, {
           state: final,
-          path: final === 'completed' ? String(item.getSavePath() || '') : '',
+          path: final === 'completed' ? String(item.getSavePath() || target || '') : '',
           received: Number(item.getReceivedBytes()) || 0,
           total: Number(item.getTotalBytes()) || row.total,
           rate: 0,

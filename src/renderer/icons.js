@@ -8,6 +8,10 @@
 const SPARKLE_PATH = 'M11 3l1.7 4.4L17 9l-4.3 1.6L11 15l-1.7-4.4L5 9l4.3-1.6z'
   + 'M17.5 14l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z';
 
+/* The filled counterpart of the star outline above, on a 24 grid. */
+const STAR_FILLED_PATH = 'M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2'
+  + ' 9.19 8.63 2 9.24l5.46 4.73L5.82 21Z';
+
 const MATERIAL_ICONS = {
   back: 'm313-440 196 196q12 12 11.5 28T508-188q-12 11-28 11.5T452-188L188-452q-6-6-8.5-13t-2.5-15q0-8 2.5-15t8.5-13l264-264q11-11 27.5-11t28.5 11q12 12 12 28.5T508-715L313-520h447q17 0 28.5 11.5T800-480q0 17-11.5 28.5T760-440H313Z',
   forward: 'M647-440H200q-17 0-28.5-11.5T160-480q0-17 11.5-28.5T200-520h447L451-716q-12-12-11.5-28t12.5-28q12-11 28-11.5t28 11.5l264 264q6 6 8.5 13t2.5 15q0 8-2.5 15t-8.5 13L508-188q-11 11-27.5 11T452-188q-12-12-12-28.5t12-28.5l195-195Z',
@@ -58,6 +62,10 @@ function iconSvg(name, size) {
   if (name === 'sparkle' || name === 'ai') {
     return `<svg viewBox="0 0 24 24" fill="currentColor"${dim} aria-hidden="true">`
       + `<path d="${SPARKLE_PATH}"/></svg>`;
+  }
+  if (name === 'starFilled') {
+    return `<svg viewBox="0 0 24 24" fill="currentColor"${dim} aria-hidden="true">`
+      + `<path d="${STAR_FILLED_PATH}"/></svg>`;
   }
   const d = MATERIAL_ICONS[name] || MATERIAL_ICONS.page;
   return `<svg viewBox="0 -960 960 960" fill="currentColor"${dim} aria-hidden="true">`

@@ -1,10 +1,10 @@
 {
-  "version": "10.0.4",
+  "version": "10.1.0",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "10.0.4 makes the bookmark star confirm an add or remove, lets you drag bookmarks on the bar to reorder them, and waits for a page to finish loading before using its icon, so a new bookmark cannot pick up the previous page's icon. Bookmark matching also ignores a trailing slash or fragment.",
+  "notes": "10.1.0 makes bookmarks stay removed across devices, fills the star when a page is saved, adds a Translate pages to English setting, saves downloads straight to Downloads, and lets you drag the window from the empty tab bar on Windows.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.4/Yophuim-Setup-10.0.4.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.4/Yophuim-10.0.4-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.4/Yophuim-10.0.4-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.1.0/Yophuim-Setup-10.1.0.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.1.0/Yophuim-10.1.0-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.1.0/Yophuim-10.1.0-arm64.dmg"
   }
 }

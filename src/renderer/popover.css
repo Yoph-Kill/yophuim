@@ -264,3 +264,7 @@ input:focus { border-color: var(--accent); background: var(--surface); }
   margin-top: 4px;
   border-top: 1px solid var(--line);
 }
+
+/* A cancelled download keeps its place in the list, but its name reads as
+   struck through rather than as a file that is still there. */
+.dl-row.cancelled .dl-name { text-decoration: line-through; }

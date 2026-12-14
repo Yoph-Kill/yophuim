@@ -24,6 +24,7 @@ const DEFAULT_SETTINGS = {
   theme: 'system',
   widgetWeather: true,
   widgetAudio: true,
+  translatePages: false,
 };
 
 export function createSync({ account, dir, now = () => new Date().toISOString(), debounceMs = 1500 } = {}) {
@@ -36,6 +37,8 @@ export function createSync({ account, dir, now = () => new Date().toISOString(),
     revision: 0,
   };
   let timer = null;
+  let retryTimer = null;
+  let retryCount = 0;
   let remote = { folderId: null, docs: {} };
   let local = null;
 
@@ -110,6 +113,11 @@ export function createSync({ account, dir, now = () => new Date().toISOString(),
     writeLocal(key, local[key]);
     state.dirty = true;
     notify();
+    /* A new change should not wait behind an old failed attempt. */
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
     schedule();
   }
 
@@ -121,6 +129,25 @@ export function createSync({ account, dir, now = () => new Date().toISOString(),
       sync().catch(() => {});
     }, debounceMs);
     if (timer.unref) timer.unref();
+  }
+
+  function resetRetry() {
+    retryCount = 0;
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+  }
+
+  function retryLater() {
+    if (!account.state().signedIn || !state.dirty || retryTimer) return;
+    const wait = Math.min(60000, 2000 * (2 ** Math.min(retryCount, 5)));
+    retryCount += 1;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      sync().catch(() => {});
+    }, wait);
+    if (retryTimer.unref) retryTimer.unref();
   }
 
   async function findFolder() {
@@ -218,65 +245,124 @@ export function createSync({ account, dir, now = () => new Date().toISOString(),
     }
   }
 
+  /* The account's bookmark document keeps only the id and time of a deleted
+     row. The address and title are gone from the account, while the id still
+     tells every device that the delete happened. */
+  function accountBookmarks(data) {
+    const source = data && typeof data === 'object' ? data : {};
+    const folders = (Array.isArray(source.folders) ? source.folders : []).map(folder => (folder.deleted
+      ? {
+        id: folder.id,
+        parent: folder.parent,
+        deleted: true,
+        deletedAt: folder.deletedAt || folder.updatedAt || '',
+        updatedAt: folder.updatedAt || '',
+      }
+      : folder));
+    const items = (Array.isArray(source.items) ? source.items : []).map(item => (item.deleted
+      ? {
+        id: item.id,
+        deleted: true,
+        deletedAt: item.deletedAt || item.updatedAt || '',
+        updatedAt: item.updatedAt || '',
+      }
+      : item));
+    return { folders, items };
+  }
+
   async function push() {
     if (!account.state().signedIn) return { ok: false, signedIn: false };
-    if (!remote.folderId) {
-      const pulled = await pull({ quiet: true });
-      if (!pulled.ok) return pulled;
-    }
-    state.status = 'syncing';
-    notify();
-    const items = [];
-    for (const [key, name] of Object.entries(DOCS)) {
-      const known = remote.docs[name];
-      /* Nothing to say when the account already holds this exact document:
-         a second sync of an unchanged account writes nothing at all. */
-      if (known && known.content && JSON.stringify(known.content) === JSON.stringify(local[key])) continue;
-      items.push({
-        ...(known && known.id ? { id: known.id, baseRev: known.rev } : {}),
-        parentId: remote.folderId,
-        name,
-        app: 'yophuim',
-        content: JSON.stringify(local[key]),
-      });
-    }
-    if (items.length === 0) {
+    /* A write can lose a revision race with another device. Pull the winner,
+       merge it, and try again instead of leaving the local change unsent. */
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (!remote.folderId) {
+        const pulled = await pull({ quiet: true });
+        if (!pulled.ok) return pulled;
+      }
+      state.status = 'syncing';
+      notify();
+      const items = [];
+      for (const [key, name] of Object.entries(DOCS)) {
+        const known = remote.docs[name];
+        const data = key === 'bookmarks' ? accountBookmarks(local.bookmarks.data) : local[key].data;
+        /* Nothing to say when the account already holds this exact document:
+           a second sync of an unchanged account writes nothing at all. */
+        if (known && known.content && JSON.stringify(known.content.data) === JSON.stringify(data)) continue;
+        items.push({
+          ...(known && known.id ? { id: known.id, baseRev: known.rev } : {}),
+          parentId: remote.folderId,
+          name,
+          app: 'yophuim',
+          content: JSON.stringify(envelope(data, {
+            at: local[key].updatedAt,
+            device: local[key].device,
+          })),
+        });
+      }
+      if (items.length === 0) {
+        state.status = 'idle';
+        state.lastSyncAt = now();
+        state.message = '';
+        state.dirty = false;
+        resetRetry();
+        notify();
+        return { ok: true, wrote: 0 };
+      }
+      const result = await account.call('files.put', { files: items });
+      if (!result.ok) {
+        const message = result.json && result.json.error && result.json.error.message
+          ? String(result.json.error.message)
+          : 'Could not save to your account.';
+        state.status = 'error';
+        state.message = message;
+        notify();
+        return { ok: false, message };
+      }
+      const wrote = (result.json && result.json.files) || [];
+      if (!wrote.length) {
+        state.status = 'error';
+        state.message = 'The account did not accept the save.';
+        notify();
+        return { ok: false, message: state.message };
+      }
+      const conflicts = wrote.filter(entry => entry && (entry.conflict || entry.error));
+      if (conflicts.length) {
+        const pulled = await pull({ quiet: true });
+        if (!pulled.ok) return pulled;
+        if (attempt < 2) continue;
+        state.status = 'idle';
+        state.message = 'Merged a change from another device.';
+        notify();
+        return { ok: false, message: state.message };
+      }
+      for (const entry of wrote) {
+        if (!entry || !entry.path) continue;
+        const name = String(entry.path).split('/').pop();
+        /* Do not cache the body here: a later direct push must still send
+           its baseRev so the server can tell us another device wrote first. */
+        remote.docs[name] = { id: entry.id, rev: Number(entry.rev || 1) };
+      }
       state.status = 'idle';
       state.lastSyncAt = now();
       state.message = '';
       state.dirty = false;
+      resetRetry();
       notify();
-      return { ok: true, wrote: 0 };
+      return { ok: true, wrote: wrote.length };
     }
-    const result = await account.call('files.put', { files: items });
-    const wrote = (result.json && result.json.files) || [];
-    const conflicts = wrote.filter(entry => entry && (entry.conflict || entry.error));
-    if (conflicts.length) {
-      /* Someone else wrote first: take their copy, merge, and let the next
-         push carry the union. */
-      await pull({ quiet: true });
-      state.status = 'idle';
-      state.message = 'Merged a change from another device.';
-      notify();
-      return { ok: true, merged: true };
-    }
-    for (const entry of wrote) {
-      if (!entry || !entry.path) continue;
-      const name = String(entry.path).split('/').pop();
-      remote.docs[name] = { id: entry.id, rev: Number(entry.rev || 1) };
-    }
-    state.status = 'idle';
-    state.lastSyncAt = now();
-    state.message = '';
-    state.dirty = false;
-    notify();
-    return { ok: true, wrote: wrote.length };
+    return { ok: false, message: 'Could not merge the account copy.' };
   }
 
   async function sync() {
     const pulled = await pull({ quiet: true });
-    if (!pulled.ok) return pulled;
-    return push();
+    if (!pulled.ok) {
+      retryLater();
+      return pulled;
+    }
+    const pushed = await push();
+    if (!pushed.ok) retryLater();
+    else resetRetry();
+    return pushed;
   }
 
   return {
@@ -299,6 +385,13 @@ export function createSync({ account, dir, now = () => new Date().toISOString(),
     pull,
     push,
     sync,
+    flush: () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      return sync();
+    },
     documents: () => local,
     snapshot: () => ({
       bookmarks: local.bookmarks.data,

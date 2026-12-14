@@ -47,3 +47,12 @@ test('a size becomes width and height, and an unknown name still draws something
   assert.match(iconSvg('star', 16), /width="16" height="16"/);
   assert.match(iconSvg('nonsense'), /<path d="M/);
 });
+
+test('the bookmarked star is a solid shape, not the outline', () => {
+  const { iconSvg } = load();
+  const filled = iconSvg('starFilled', 16);
+  assert.match(filled, /viewBox="0 0 24 24"/);
+  assert.match(filled, /fill="currentColor"/);
+  assert.match(filled, /width="16" height="16"/);
+  assert.notEqual(filled, iconSvg('star'));
+});
