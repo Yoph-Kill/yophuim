@@ -60,19 +60,35 @@ in the clear — the boot test asserts exactly that.
 - Signing out or locking the vault removes the vault key from memory and from
   the sealed file. Incognito removes it from memory only, so leaving incognito
   restores it without asking again. A new machine, or a changed account
-  password, leaves the vault locked: enter the password that wrapped it, or
-  reset the vault with the current account password (the old entries are
-  removed).
-- Autofill only considers the tab's own `location.origin`. It refuses a page
-  with two password fields (sign-up, change-password) and a page with no
-  username field (reset, confirmation), and never overwrites a value the person
-  has typed.
+  password, leaves the vault locked: enter the password that wrapped it on the
+  Passwords page (or in the save card for the first login), or reset the vault
+  with the current account password (the old entries are removed).
+- The vault is part of the account. Signing in creates it if it does not
+  exist and opens it with the password that was just typed; there is no
+  separate setup screen. A restored session or a new machine may have no key,
+  so a captured login's card can ask for the account password once and open
+  the vault in the same step. The Passwords page asks for the account password
+  each time it is opened, even when autofill already holds the key, because
+  that page is the one place that lists every saved login.
+- Autofill only considers the tab's own `location.origin`. It fills a visible
+  username and password together, fills a username-only first step (and keeps
+  that username for the tab), and fills a password-only second step when the
+  field or the page says it is a login. It refuses sign-up, change-password,
+  reset, confirmation and newsletter forms, and never overwrites a value the
+  person has typed.
+- A two-step login (enter the username, then the password on the next page)
+  keeps the username in the main process for that tab and origin. The password
+  page is filled from the saved login; a save or update on that page uses the
+  remembered username when the page has no username field.
 - A captured login is held in the main process for 1.2 seconds after submit,
   then offered once the page moves on. Nothing is saved unless the person
   presses Save or Update. A login identical to the stored one is not offered.
+  The card is shown even when the vault is locked; Save asks for the account
+  password, opens the vault, and then saves the login.
 - The Passwords page reveals one password at a time, hides it after 15 seconds
   or when the page loses focus, and never puts a password in the list by
-  default. Removal is a two-press action.
+  default. Removal is a two-press action. The page itself is behind the
+  account password, and locks with one press.
 - The server refuses a non-http(s) origin, an origin with a path or query, a
   non-base64 field, an entry over 16 KB and a second vault create without
   `replace: true`. Every read and delete is scoped to the signed-in account,

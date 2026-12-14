@@ -127,6 +127,12 @@ input:focus { border-color: var(--accent); background: var(--surface); }
 }
 .pop.password-save form { gap: 7px; }
 .pm-show { align-self: flex-end; margin-top: -4px; }
+.pm-hint {
+  margin: 2px 0 0;
+  color: var(--dim);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
 
 /* ------------------------------------------------------------- downloads */
 /* Chrome's shape: a glyph, a name, one line of state, a bar while it moves,

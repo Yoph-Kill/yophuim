@@ -309,3 +309,51 @@ test('the save-password card names the site and cancels without saving', async (
   assert.equal(call.payload.choice, 'cancel');
   assert.ok(menu.calls.some(entry => entry.type === 'popover.close'));
 });
+
+test('a locked save card sends the account password with the save', async () => {
+  const menu = mount();
+  menu.draw({
+    kind: 'password-save', origin: 'https://example.com',
+    username: 'ada@example.com', password: 'hunter2', mode: 'save',
+    locked: true, hasVault: false,
+  });
+  await menu.settle();
+
+  const fields = [];
+  const walk = node => {
+    if (node.tagName === 'INPUT') fields.push(node);
+    for (const child of node.children) walk(child);
+  };
+  walk(menu.body);
+  assert.deepEqual(fields.map(field => field.name), ['username', 'password', 'unlock']);
+  assert.equal(fields[2].type, 'password', 'the account password starts masked');
+  fields[2].value = 'correct horse battery staple';
+
+  let form = null;
+  const find = node => {
+    if (node.tagName === 'FORM') form = node;
+    for (const child of node.children) find(child);
+  };
+  find(menu.body);
+  assert.ok(form, 'the card is a form');
+  const event = { preventDefault() {}, target: form };
+  for (const handler of form.listeners.get('submit') || []) handler(event);
+  await menu.settle();
+
+  const call = menu.calls.find(entry => entry.type === 'password.confirm');
+  assert.ok(call, 'the answer goes back to the main process');
+  assert.equal(call.payload.choice, 'save');
+  assert.equal(call.payload.unlock, 'correct horse battery staple');
+});
+
+test('the account menu says when the vault is locked', async () => {
+  const menu = mount();
+  menu.draw({
+    kind: 'account', user: { name: 'Ada' }, version: '0.9.2',
+    passwords: { signedIn: true, enabled: true, unlocked: false, hasVault: true, count: 0 },
+  });
+  await menu.settle();
+  const row = findById(menu.body, 'passwords');
+  assert.ok(row, 'the account menu has a Passwords row');
+  assert.equal(textIn(row, 'hint'), 'Locked');
+});

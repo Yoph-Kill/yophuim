@@ -85,6 +85,8 @@ export async function start(electron, options = {}) {
         username: pending.username,
         password: pending.password,
         mode: pending.mode,
+        locked: pending.locked,
+        hasVault: pending.hasVault,
       }, {
         x: Math.max(8, width - 376),
         y: chromeHeight() + 12,
@@ -1201,6 +1203,22 @@ export async function start(electron, options = {}) {
       origin,
       username: String(payload && payload.username || ''),
       password: String(payload && payload.password || ''),
+    });
+  });
+  /* A username-only step (enter the email, then the password on the next
+     page) is kept per tab, in the main process, so the password page can
+     offer the pair. The page never sees another tab's memory. */
+  ipcMain.on('yoph:pm-username', (event, payload) => {
+    if (!tabs.ownsWebContents(event.sender) || incognito) return;
+    const origin = normaliseOrigin(payload && payload.origin);
+    const sender = normaliseOrigin(event.sender.getURL());
+    if (!origin || (sender && origin !== sender)) return;
+    const tabId = tabs.idForWebContents(event.sender);
+    if (!tabId) return;
+    passwords.rememberUsername({
+      tabId,
+      origin,
+      username: String(payload && payload.username || ''),
     });
   });
 

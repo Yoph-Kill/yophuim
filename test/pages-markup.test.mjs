@@ -67,5 +67,8 @@ test('the passwords page is served and reaches the vault through the same bridge
   assert.match(pages, /if \(page === 'passwords'\) passwords\(root\)/);
   assert.match(pages, /password\.reveal/);
   assert.match(pages, /password\.unlock/);
+  assert.match(pages, /Unlock saved passwords/);
+  assert.match(pages, /pageUnlocked/);
+  assert.doesNotMatch(pages, /Set up saved passwords/, 'the vault is part of the account, not a setup step');
   assert.match(css, /\.pm-secret/);
 });

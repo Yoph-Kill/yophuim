@@ -109,33 +109,167 @@ function textish(element) {
   return type === 'text' || type === 'email' || type === 'tel' || type === 'search' || type === '';
 }
 
-function looksLikeUsername(element) {
-  const autocomplete = String(element.getAttribute('autocomplete') || '').toLowerCase();
-  if (/(^|\s)(username|email)(\s|$)/.test(autocomplete)) return true;
-  const hay = [element.name, element.id, element.getAttribute('placeholder'),
-    element.getAttribute('aria-label'), autocomplete].filter(Boolean).join(' ').toLowerCase();
-  return /user|email|login|account|identifier/.test(hay);
+function usernameish(element) {
+  const type = typeOf(element);
+  return type === 'text' || type === 'email' || type === 'tel' || type === '';
 }
 
-/* One visible password field plus one text or email field is a login form. A
-   page with two password fields is a sign-up or a change form, and a page with
-   no username field is a reset or a confirmation: neither is autofilled. */
+/* Fields that share a form with a password but are not a login name: a
+   captcha, a one-time code, a search box, a coupon, a billing field. */
+function notUsernameField(element) {
+  const hay = [element.name, element.id, element.getAttribute('placeholder'),
+    element.getAttribute('aria-label'), element.getAttribute('autocomplete')].filter(Boolean).join(' ').toLowerCase();
+  return /captcha|otp|one-time|verification|verify|code|token|search|query|promo|coupon|discount|zip|postal|address|city|state|country|card|cvc|cvv|expiry|ext\b/.test(hay);
+}
+
+function looksLikeUsername(element) {
+  const autocomplete = String(element.getAttribute('autocomplete') || '').toLowerCase();
+  if (/(^|\s)(username|email|tel)(\s|$)/.test(autocomplete)) return true;
+  const hay = [element.name, element.id, element.getAttribute('placeholder'),
+    element.getAttribute('aria-label'), autocomplete].filter(Boolean).join(' ').toLowerCase();
+  return /user|email|login|account|identifier|phone|mobile|userid|user-name|loginname|signin/.test(hay);
+}
+
+function formOf(element) {
+  return element.form || element.closest('form') || element.closest('[role="form"]') || element.parentElement || document;
+}
+
+function buttonLabels(form) {
+  try {
+    return Array.from(form.querySelectorAll('button, input[type="submit"], input[type="button"], [role="button"]'))
+      .map(button => String(button.innerText || button.value || button.getAttribute('aria-label') || '').trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+/* Only the buttons that actually submit the form. A "Back to sign in" button
+   is type=button and must not hide a reset form's real action. */
+function submitLabels(form) {
+  try {
+    return Array.from(form.querySelectorAll('button, input[type="submit"], input[type="button"], [role="button"]'))
+      .filter(button => {
+        const kind = String(button.type || '').toLowerCase();
+        if (kind === 'button') return false;
+        return kind === 'submit' || (button.tagName === 'BUTTON' && !button.getAttribute('type'));
+      })
+      .map(button => String(button.innerText || button.value || button.getAttribute('aria-label') || '').trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function loginButton(form) {
+  return buttonLabels(form).some(label =>
+    /sign in|signin|log in|login|continue|next|verify|unlock|authorize|approve|submit|enter/i.test(label));
+}
+
+function notLoginButton(form) {
+  return buttonLabels(form).some(label =>
+    /sign up|signup|register|create account|subscribe|newsletter|search|forgot|reset/i.test(label));
+}
+
+/* A reset, sign-up, change-password or subscribe form shares the shape of a
+   login form. The submit button and the form's heading are the reliable
+   difference; a "Forgot password?" link is not. The body text is only
+   consulted when there is no username field to make the form obvious. */
+function formLooksLikeNotLogin(form, passwordOnly) {
+  let controls = '';
+  let headings = '';
+  let text = '';
+  try {
+    controls = submitLabels(form).join(' ').toLowerCase();
+    headings = Array.from(form.querySelectorAll('h1,h2,h3,legend,[role="heading"]'))
+      .map(node => node.textContent || '').join(' ').toLowerCase();
+    if (passwordOnly) text = String(form.innerText || '').slice(0, 2000).toLowerCase();
+  } catch { /* a form without headings */ }
+  if (/(reset|forgot|recover|send|create|change|update|save|confirm|delete|remove|subscribe|register|sign\s*up|signup)\b/.test(controls)
+    && !/(sign\s*in|signin|log\s*in|login|continue|next|verify|unlock|authorize|approve)\b/.test(controls)) {
+    return true;
+  }
+  const first = submitLabels(form)[0] || '';
+  if (/sign\s*up|signup|register|create\s+account|join/i.test(first)) return true;
+  if (/(reset|forgot|recover|create|change|confirm|new|choose|set|update|sign\s*up|signup|register)\s*(your\s*)?(account\s*)?(password|account)/.test(headings)) {
+    return true;
+  }
+  return passwordOnly
+    && /new\s*password|confirm\s*password|re-?enter|repeat\s*password|choose\s*password|set\s*password|update\s*password|\b(reset|recover|change|create)\s+(your\s+|a\s+)?(account\s+)?password\b/.test(text);
+}
+
+function pageLooksLikeNotLogin() {
+  const hay = [location.pathname, document.title].join(' ').toLowerCase();
+  return /forgot|reset|recover|signup|sign-up|register|create|change|confirm|subscribe/.test(hay);
+}
+
+function pageLooksLikeLogin() {
+  if (pageLooksLikeNotLogin()) return false;
+  const hay = [location.pathname, document.title].join(' ').toLowerCase();
+  return /signin|sign-in|login|log-in|password|account|auth|session|continue|next|verify|unlock/.test(hay);
+}
+
+/* One visible password field plus one username-like field is a login form.
+   Two password fields are a sign-up or change form. A password field with no
+   visible username is the second step of a two-step sign-in, or a
+   password-only prompt; it is filled only when the form or page says login. */
 function findLogin() {
   const passwords = Array.from(document.querySelectorAll('input[type="password"]')).filter(visible);
   if (passwords.length !== 1) return null;
   const password = passwords[0];
-  const form = password.form || password.closest('form') || password.parentElement || document;
-  const inputs = Array.from(form.querySelectorAll('input')).filter(input => textish(input) && visible(input));
-  if (inputs.length === 0) return null;
+  const autocomplete = String(password.getAttribute('autocomplete') || '').toLowerCase();
+  if (/(^|\s)new-password(\s|$)/.test(autocomplete)) return null;
+  const form = formOf(password);
+  if (pageLooksLikeNotLogin() && !/(^|\s)current-password(\s|$)/.test(autocomplete)) return null;
 
-  let username = inputs.find(looksLikeUsername) || null;
+  const visibleText = Array.from(form.querySelectorAll('input'))
+    .filter(input => usernameish(input) && visible(input) && !notUsernameField(input));
+  let username = visibleText.find(looksLikeUsername) || null;
   if (!username) {
-    for (const input of inputs) {
+    for (const input of visibleText) {
       /* 4 is DOCUMENT_POSITION_FOLLOWING: the password comes after this one. */
-      if (input.compareDocumentPosition(password) & 4) username = input;
+      if (input.compareDocumentPosition(password) & 4) { username = input; break; }
     }
   }
-  return username ? { username, password } : null;
+  if (formLooksLikeNotLogin(form, !username)) return null;
+  if (username) return { username, password };
+
+  const hiddenUsername = Array.from(form.querySelectorAll('input'))
+    .some(input => usernameish(input) && !visible(input) && looksLikeUsername(input));
+  const strong = !pageLooksLikeNotLogin()
+    && (/(^|\s)current-password(\s|$)/.test(autocomplete)
+      || hiddenUsername
+      || loginButton(form)
+      || pageLooksLikeLogin());
+  return strong ? { username: null, password } : null;
+}
+
+/* The first step of a two-step sign-in: one username-like field in a form
+   with no password. Scoping to the field's own form keeps a header search box
+   from hiding the login. It is only a login step when the field or the page
+   says so. */
+function findUsernameOnly() {
+  const passwords = Array.from(document.querySelectorAll('input[type="password"]')).filter(visible);
+  if (passwords.length) return null;
+  if (pageLooksLikeNotLogin()) return null;
+
+  const seen = new Set();
+  const candidates = [];
+  for (const input of Array.from(document.querySelectorAll('input'))) {
+    if (!usernameish(input) || !visible(input) || notUsernameField(input)) continue;
+    const form = formOf(input);
+    if (seen.has(form)) continue;
+    seen.add(form);
+    const fields = Array.from(form.querySelectorAll('input'))
+      .filter(item => usernameish(item) && visible(item) && !notUsernameField(item));
+    if (fields.length !== 1) continue;
+    if (form.querySelector('input[type="password"]')) continue;
+    if (formLooksLikeNotLogin(form, false) || notLoginButton(form)) continue;
+    const username = fields[0];
+    if (!looksLikeUsername(username) || !(loginButton(form) || pageLooksLikeLogin())) continue;
+    candidates.push({ username });
+  }
+  return candidates.length === 1 ? candidates[0] : null;
 }
 
 function setValue(input, value) {
@@ -152,43 +286,80 @@ function setValue(input, value) {
   } catch { /* an older page */ }
 }
 
-let filledFor = '';
+/* The same field is filled once. A form drawn later on the same URL gets a
+   new element, so a single-page sign-in still fills when it appears. */
+const filled = new WeakMap();
+function fill(input, value) {
+  if (!input || !value || input.value) return false;
+  if (filled.get(input) === value) return false;
+  setValue(input, value);
+  filled.set(input, value);
+  return true;
+}
 
+let filling = false;
 async function autofill() {
-  if (!isTop || !isWeb) return;
-  if (filledFor === location.href) return;
+  if (!isTop || !isWeb || filling) return;
   const fields = findLogin();
-  if (!fields) return;
-  /* The person has already typed something; never fight them. */
-  if (fields.password.value) return;
+  const userOnly = fields ? null : findUsernameOnly();
+  if (!fields && !userOnly) return;
+  if (fields && fields.password.value) return;
+  if (userOnly && userOnly.username.value) return;
+  filling = true;
   let result = null;
   try {
     result = await ipcRenderer.invoke('yoph:pm-lookup', { origin: location.origin });
   } catch {
+    filling = false;
     return;
   }
+  filling = false;
   if (!result || !result.ok || !result.credentials) return;
   const credentials = result.credentials;
-  if (!fields.password.value && credentials.password) setValue(fields.password, credentials.password);
-  if (!fields.username.value && credentials.username) setValue(fields.username, credentials.username);
-  filledFor = location.href;
+  if (fields) {
+    if (credentials.password) fill(fields.password, credentials.password);
+    if (fields.username && credentials.username) fill(fields.username, credentials.username);
+  } else if (userOnly && credentials.username) {
+    fill(userOnly.username, credentials.username);
+  }
 }
 
 let lastCapture = 0;
+let lastRemembered = '';
+
+function sendUsername(value) {
+  const text = String(value || '').trim();
+  const key = location.origin + '\n' + text;
+  if (!text || key === lastRemembered) return;
+  lastRemembered = key;
+  try {
+    ipcRenderer.send('yoph:pm-username', { origin: location.origin, username: text });
+  } catch { /* the page is going away */ }
+}
+
+function rememberUsername() {
+  if (!isTop || !isWeb) return;
+  const fields = findUsernameOnly();
+  if (!fields) return;
+  sendUsername(fields.username.value);
+}
 
 function capture() {
   if (!isTop || !isWeb) return;
   const fields = findLogin();
   if (!fields) return;
   const password = fields.password.value || '';
-  if (!password) return;
+  if (!password) {
+    if (fields.username) sendUsername(fields.username.value);
+    return;
+  }
   const now = Date.now();
   if (now - lastCapture < 800) return;
   lastCapture = now;
   try {
     ipcRenderer.send('yoph:pm-capture', {
       origin: location.origin,
-      username: fields.username.value || '',
+      username: fields.username ? fields.username.value || '' : '',
       password,
     });
   } catch { /* the page is going away */ }
@@ -208,10 +379,14 @@ function startPasswords() {
      from the back/forward cache is painted before its scripts run. */
   setTimeout(tryFill, 700);
   window.addEventListener('pageshow', () => setTimeout(tryFill, 200));
+  window.addEventListener('popstate', () => setTimeout(tryFill, 200));
+  window.addEventListener('hashchange', () => setTimeout(tryFill, 200));
 
   document.addEventListener('submit', event => {
     const form = event.target;
-    if (form && form.querySelector && form.querySelector('input[type="password"]')) capture();
+    if (!form || !form.querySelector) return;
+    if (form.querySelector('input[type="password"]')) capture();
+    else rememberUsername();
   }, true);
 
   document.addEventListener('click', event => {
@@ -223,17 +398,19 @@ function startPasswords() {
        a submit button, or one that says it signs in, counts as a login. */
     const kind = String(button.type || '').toLowerCase();
     const label = String(button.innerText || button.value || button.getAttribute('aria-label') || '');
-    if (kind !== 'submit' && !/sign in|log in|login|continue|submit|next/i.test(label)) return;
-    const form = button.form || button.closest('form');
+    if (kind !== 'submit' && !/sign in|log in|login|continue|next|submit|verify|unlock/i.test(label)) return;
+    const form = button.form || button.closest('form') || button.parentElement;
     if (form && form.querySelector && form.querySelector('input[type="password"]')) capture();
+    else rememberUsername();
   }, true);
 
   document.addEventListener('keydown', event => {
     if (event.key !== 'Enter') return;
     const target = event.target;
     if (!target || !textish(target)) return;
-    const form = target.form || target.closest('form');
+    const form = target.form || target.closest('form') || target.parentElement;
     if (form && form.querySelector && form.querySelector('input[type="password"]')) capture();
+    else rememberUsername();
   }, true);
 
   /* A single-page sign-in may replace the form without a navigation. A short
@@ -245,7 +422,7 @@ function startPasswords() {
       scheduled = setTimeout(() => { scheduled = null; tryFill(); }, 300);
     });
     observer.observe(document.documentElement, { childList: true, subtree: true });
-    setTimeout(() => observer.disconnect(), 15000);
+    setTimeout(() => observer.disconnect(), 30000);
   } catch { /* no MutationObserver */ }
 }
 

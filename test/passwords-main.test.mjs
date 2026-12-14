@@ -327,3 +327,121 @@ test('without an OS keyring the vault key is not written beside the vault', asyn
   assert.equal(restored.ok, false, 'a restart asks for the account password');
   assert.equal(second.status().unlocked, false);
 });
+
+test('signing in creates the account vault without a setup step', async () => {
+  const world = setup();
+  const passwords = world.passwords;
+  passwords.setSession(true, 'ada');
+
+  const result = await passwords.signIn('correct horse battery staple');
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(passwords.status().hasVault, true, 'the vault exists as soon as the account signs in');
+  assert.equal(passwords.status().unlocked, true);
+  assert.notEqual(world.account.vault, null);
+});
+
+test('a captured login unlocks the vault and saves in one step', async () => {
+  const world = setup();
+  const passwords = world.passwords;
+  passwords.setSession(true, 'ada');
+  assert.equal(passwords.status().hasVault, false, 'this account has no vault yet');
+
+  const captured = passwords.capture({
+    tabId: 'tab-locked', origin: 'https://example.com', username: 'ada@example.com', password: 'hunter2',
+  });
+  assert.equal(captured.ok, true, 'a locked vault still holds the login');
+  passwords.navigate('tab-locked');
+  const card = world.prompts.at(-1);
+  assert.equal(card.locked, true, 'the card asks for the account password');
+  assert.equal(card.hasVault, false);
+
+  const saved = await passwords.confirm('save', { unlock: 'correct horse battery staple' });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  assert.equal(passwords.status().unlocked, true);
+  assert.equal(passwords.status().hasVault, true);
+  assert.deepEqual(passwords.lookup('https://example.com'), {
+    username: 'ada@example.com', password: 'hunter2',
+  });
+});
+
+test('a username from the first step is used on the password page', async () => {
+  const world = setup();
+  const passwords = world.passwords;
+  passwords.setSession(true, 'ada');
+  await passwords.unlock('correct horse battery staple');
+
+  const remembered = passwords.rememberUsername({
+    tabId: 'tab-step', origin: 'https://example.com', username: 'ada@example.com',
+  });
+  assert.equal(remembered.ok, true);
+  passwords.capture({
+    tabId: 'tab-step', origin: 'https://example.com', username: '', password: 'hunter2',
+  });
+  passwords.navigate('tab-step');
+  const card = world.prompts.at(-1);
+  assert.equal(card.username, 'ada@example.com', 'the first step supplies the username');
+  assert.equal(card.password, 'hunter2');
+
+  passwords.cancel();
+  passwords.capture({
+    tabId: 'tab-step', origin: 'https://other.example', username: '', password: 'hunter2',
+  });
+  passwords.navigate('tab-step');
+  assert.equal(world.prompts.at(-1).username, '', 'the memory is tied to its origin');
+
+  passwords.cancel();
+  passwords.forgetTab('tab-step');
+  passwords.capture({
+    tabId: 'tab-step', origin: 'https://example.com', username: '', password: 'newpass',
+  });
+  passwords.navigate('tab-step');
+  assert.equal(world.prompts.at(-1).username, '', 'closing the tab forgets the username');
+});
+
+test('a vault saved in the account opens on another device', async () => {
+  const world = setup();
+  const first = world.passwords;
+  first.setSession(true, 'ada');
+  await first.unlock('correct horse battery staple');
+  await first.save({ origin: 'https://example.com', username: 'ada@example.com', password: 'hunter2' });
+
+  const other = createPasswords({
+    account: world.account,
+    file: path.join(world.dir, 'other-device.json'),
+    safeStorage: { isEncryptionAvailable: () => false },
+  });
+  other.setSession(true, 'ada');
+  const opened = await other.unlock('correct horse battery staple');
+  assert.equal(opened.ok, true, JSON.stringify(opened));
+  assert.equal(other.list().length, 1, 'the account carried the entry to the second device');
+  assert.deepEqual(other.lookup('https://example.com'), {
+    username: 'ada@example.com', password: 'hunter2',
+  });
+});
+
+test('a password-only update keeps the stored username', async () => {
+  const world = setup();
+  const passwords = world.passwords;
+  passwords.setSession(true, 'ada');
+  await passwords.unlock('correct horse battery staple');
+  await passwords.save({ origin: 'https://example.com', username: 'ada@example.com', password: 'hunter2' });
+
+  passwords.capture({ tabId: 'tab-user', origin: 'https://example.com', username: '', password: 'newpass' });
+  passwords.navigate('tab-user');
+  assert.equal(world.prompts.at(-1).username, 'ada@example.com', 'the saved username is offered');
+  const updated = await passwords.confirm('save', { password: 'newpass' });
+  assert.equal(updated.ok, true, JSON.stringify(updated));
+  assert.deepEqual(passwords.lookup('https://example.com'), {
+    username: 'ada@example.com', password: 'newpass',
+  });
+
+  passwords.lock();
+  passwords.capture({ tabId: 'tab-locked', origin: 'https://example.com', username: '', password: 'thirdpass' });
+  passwords.navigate('tab-locked');
+  assert.equal(world.prompts.at(-1).username, '', 'a locked vault cannot read the old username yet');
+  const saved = await passwords.confirm('save', { unlock: 'correct horse battery staple', password: 'thirdpass' });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  assert.deepEqual(passwords.lookup('https://example.com'), {
+    username: 'ada@example.com', password: 'thirdpass',
+  }, 'unlocking first recovers the username before the update');
+});

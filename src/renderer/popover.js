@@ -76,12 +76,17 @@ function account(root) {
   who.append(text);
   root.append(who, el('hr'));
 
+  const passwordHint = data.passwords
+    ? (data.passwords.unlocked && data.passwords.count
+      ? String(data.passwords.count)
+      : (data.passwords.hasVault && !data.passwords.unlocked ? 'Locked' : ''))
+    : '';
   const rows = [
     ['settings', 'Settings', 'Ctrl+,', 'settings'],
     ['history', 'History', 'Ctrl+H', 'history'],
     ['bookmarks', 'Bookmarks', '', 'bookmark'],
     ['cookies', 'Cookies', '', 'cookie'],
-    ['passwords', 'Passwords', data.passwords && data.passwords.count ? String(data.passwords.count) : '', 'key'],
+    ['passwords', 'Passwords', passwordHint, 'key'],
     ['sync', 'Sync now', '', 'sync'],
     ['incognito', data.incognito ? 'Incognito mode on' : 'Incognito mode', data.incognito ? 'On' : 'Off', 'shield'],
     ['signout', 'Sign out', '', 'logout'],
@@ -513,6 +518,16 @@ function passwordSave(root) {
     reveal.textContent = shown ? 'Show' : 'Hide';
   });
 
+  const locked = Boolean(data.locked);
+  let unlock = null;
+  if (locked) {
+    unlock = el('input');
+    unlock.name = 'unlock';
+    unlock.type = 'password';
+    unlock.placeholder = 'Yoph account password';
+    unlock.autocomplete = 'current-password';
+  }
+
   const buttons = el('div', 'buttons');
   const cancel = el('button', 'ghost', 'Not now');
   cancel.type = 'button';
@@ -521,15 +536,20 @@ function passwordSave(root) {
   buttons.append(cancel, save);
   const error = el('p', 'note bad');
   error.hidden = true;
-  form.append(username, password, reveal, buttons, error);
+  if (locked) {
+    const hint = el('p', 'pm-hint', 'Enter your Yoph account password to unlock the vault. It never leaves this device.');
+    form.append(username, password, reveal, unlock, hint, buttons, error);
+  } else {
+    form.append(username, password, reveal, buttons, error);
+  }
   root.append(form);
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
     save.disabled = true;
-    const result = await invoke('password.confirm', {
-      choice: 'save', username: username.value, password: password.value,
-    });
+    const payload = { choice: 'save', username: username.value, password: password.value };
+    if (locked) payload.unlock = unlock.value;
+    const result = await invoke('password.confirm', payload);
     save.disabled = false;
     if (result && result.ok) close();
     else {
@@ -543,7 +563,10 @@ function passwordSave(root) {
     close();
   });
 
-  setTimeout(() => { password.focus(); password.select(); }, 30);
+  setTimeout(() => {
+    if (locked) unlock.focus();
+    else { password.focus(); password.select(); }
+  }, 30);
 }
 
 /* ------------------------------------------------------------------ paint */

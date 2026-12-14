@@ -8,7 +8,7 @@
 import { createSecretStore } from './store.js';
 import { describe } from '../shared/account.js';
 import {
-  VAULT_ITERATIONS, normaliseOrigin, originFromInput, sameCredentials, credentialProblem,
+  VAULT_ITERATIONS, USERNAME_MAX, normaliseOrigin, originFromInput, sameCredentials, credentialProblem,
   newSalt, newVaultKey, deriveKek, wrapVaultKey, unwrapVaultKey, encryptEntry, decryptEntry,
 } from '../shared/passwords.js';
 
@@ -23,6 +23,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
   let vaultKey = null;
   let vault = null;
   let entries = new Map();
+  let remembered = new Map();
   let pending = null;
   let timer = null;
 
@@ -40,6 +41,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
     vaultKey = null;
     vault = null;
     entries = new Map();
+    remembered = new Map();
     pending = null;
   };
 
@@ -171,8 +173,20 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
       const made = await account.call('passwords.saveVault', {
         salt, iterations: VAULT_ITERATIONS, iv: wrapped.iv, wrappedKey: wrapped.data,
       });
-      if (!made.ok) return { ok: false, message: describe(made.json, 'The password vault could not be created.') };
-      vault = { salt, iterations: VAULT_ITERATIONS, iv: wrapped.iv, wrappedKey: wrapped.data };
+      if (!made.ok) {
+        /* Another device may have created the vault between the read and the
+           write. Read it again and try the same password against it. */
+        const again = await fetchVault();
+        let retryKek = null;
+        if (again.ok && vault) {
+          try { retryKek = await deriveKek(text, vault.salt, vault.iterations); } catch { retryKek = null; }
+        }
+        const retryKey = retryKek ? unwrapVaultKey(retryKek, vault.iv, vault.wrappedKey) : null;
+        if (!retryKey) return { ok: false, message: describe(made.json, 'The password vault could not be created.') };
+        key = retryKey;
+      } else {
+        vault = { salt, iterations: VAULT_ITERATIONS, iv: wrapped.iv, wrappedKey: wrapped.data };
+      }
     }
 
     vaultKey = key;
@@ -270,20 +284,41 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
   }
 
   /* --------------------------------------------------------------- capture */
+  /** The first step of a two-step sign-in has a username but no password.
+      Keep it for this tab so the password step can offer it with the save. */
+  function rememberUsername({ tabId, origin, username: user = '' } = {}) {
+    if (!enabled || !signedIn) return { ok: false };
+    const tab = String(tabId || '');
+    const site = normaliseOrigin(origin);
+    const value = String(user || '').trim();
+    if (!tab || !site || !value || value.length > USERNAME_MAX) return { ok: false };
+    remembered.set(tab, { origin: site, username: value });
+    return { ok: true };
+  }
+
   /** A page has just submitted a login. Hold it until the page has moved on,
-      then offer to save it. A login identical to the stored one says nothing. */
+      then offer to save it. A login identical to the stored one says nothing.
+      The vault may still be locked; the card asks for the account password
+      and opens it in the same step. */
   function capture({ tabId, origin, username: user = '', password = '' } = {}) {
-    if (!enabled || !signedIn || !vaultKey) return { ok: false };
+    if (!enabled || !signedIn) return { ok: false };
     const site = normaliseOrigin(origin);
     if (!site) return { ok: false };
-    if (credentialProblem(user, password)) return { ok: false };
-    const existing = findByOrigin(site);
-    if (existing && sameCredentials(existing, { username: user, password })) return { ok: false, unchanged: true };
+    const tab = String(tabId || '');
+    let name = String(user || '');
+    if (!name && tab) {
+      const memory = remembered.get(tab);
+      if (memory && memory.origin === site) name = memory.username;
+    }
+    if (credentialProblem(name, password)) return { ok: false };
+    const existing = vaultKey ? findByOrigin(site) : null;
+    if (!name && existing) name = existing.username;
+    if (existing && sameCredentials(existing, { username: name, password })) return { ok: false, unchanged: true };
 
     pending = {
-      tabId: String(tabId || ''),
+      tabId: tab,
       origin: site,
-      username: String(user),
+      username: name,
       password: String(password),
       mode: existing ? 'update' : 'save',
       at: Date.now(),
@@ -298,7 +333,16 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
     if (!pending) return;
     stopTimer();
     if (Date.now() - pending.at > PENDING_MAX_MS) { pending = null; return; }
-    if (onPrompt) onPrompt({ origin: pending.origin, username: pending.username, password: pending.password, mode: pending.mode });
+    if (onPrompt) {
+      onPrompt({
+        origin: pending.origin,
+        username: pending.username,
+        password: pending.password,
+        mode: pending.mode,
+        locked: !vaultKey,
+        hasVault: Boolean(vault),
+      });
+    }
   }
 
   /** A navigation is the signal the design asks for: the person has left the
@@ -310,16 +354,28 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
   async function confirm(choice, changes = {}) {
     stopTimer();
     const held = pending;
-    pending = null;
     if (String(choice) !== 'save' || !held) {
+      pending = null;
       notify();
       return { ok: true, saved: false };
     }
-    return save({
+    if (!vaultKey) {
+      const opened = await unlock(changes.unlock);
+      if (!opened.ok) return { ok: false, message: opened.message, locked: true };
+    }
+    let name = changes.username == null ? held.username : String(changes.username);
+    if (!name) {
+      const existing = findByOrigin(held.origin);
+      if (existing) name = existing.username;
+    }
+    const result = await save({
       ...held,
-      username: changes.username == null ? held.username : String(changes.username),
+      username: name,
       password: changes.password == null || changes.password === '' ? held.password : String(changes.password),
     });
+    if (result.ok) pending = null;
+    notify();
+    return result;
   }
 
   function cancel() {
@@ -330,7 +386,9 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
   }
 
   function forgetTab(tabId) {
-    if (pending && pending.tabId === String(tabId || '')) {
+    const tab = String(tabId || '');
+    remembered.delete(tab);
+    if (pending && pending.tabId === tab) {
       pending = null;
       stopTimer();
     }
@@ -362,6 +420,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
     save,
     remove,
     capture,
+    rememberUsername,
     navigate,
     confirm,
     cancel,

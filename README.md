@@ -58,10 +58,15 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
   remove one, or clear them all — reachable from the account menu whether or not
   you are signed in.
 - A password manager that fills a login form on the site it belongs to and
-  offers to save or update it once the page has moved on. Passwords are
-  encrypted on the device with a key derived from the Yoph account password;
-  the account stores only ciphertext. The Passwords page in the account menu
-  lists, reveals, copies and removes them, and locks with one press.
+  offers to save or update it once the page has moved on. Signing in creates
+  the account vault automatically; a locked vault asks for the account
+  password on the first save or when the Passwords page is opened. Two-step
+  logins are recognized, including a username page followed by a password
+  page. Passwords are encrypted on the device with a key derived from the Yoph
+  account password; the account stores only ciphertext, so the same saved
+  logins open on another device with the account password. The Passwords page
+  in the account menu lists, reveals, copies and removes them, and locks with
+  one press.
 - A bookmarks bar that keeps what fits and puts the rest behind one button, and
   a Settings card that makes Yophuim the default browser for links from other
   apps.

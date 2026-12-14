@@ -1,0 +1,366 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const source = fs.readFileSync(new URL('../src/preload/page.cjs', import.meta.url), 'utf8');
+
+/* A small DOM with the selectors the preload uses. It is deliberately
+   independent of the menu renderer's fake: this one needs form order and
+   input types, not classes and clicks. */
+class Node {
+  constructor(tag, attrs = {}, text = '') {
+    this.tagName = tag.toUpperCase();
+    this.attributes = { ...attrs };
+    this.children = [];
+    this.parent = null;
+    this.listeners = new Map();
+    this.value = attrs.value || '';
+    this.type = attrs.type !== undefined ? String(attrs.type) : (this.tagName === 'INPUT' ? 'text' : undefined);
+    this.name = attrs.name || '';
+    this.id = attrs.id || '';
+    this.disabled = Boolean(attrs.disabled);
+    this.readOnly = Boolean(attrs.readOnly);
+    this.hidden = Boolean(attrs.hidden);
+    this.textContent = text;
+    this.form = null;
+  }
+
+  append(...nodes) {
+    for (const node of nodes) {
+      const child = typeof node === 'string' ? new Node('#text', {}, node) : node;
+      child.parent = this;
+      child.form = this.tagName === 'FORM' ? this : this.form;
+      this.children.push(child);
+    }
+    return this;
+  }
+
+  getAttribute(name) { return this.attributes[name] ?? null; }
+  setAttribute(name, value) { this.attributes[name] = String(value); }
+
+  addEventListener(type, fn) {
+    if (!this.listeners.has(type)) this.listeners.set(type, []);
+    this.listeners.get(type).push(fn);
+  }
+
+  dispatchEvent(event) {
+    for (const fn of this.listeners.get(event.type) || []) fn(event);
+  }
+
+  get innerText() {
+    const own = this.tagName === '#TEXT' ? this.textContent : '';
+    return [own, ...this.children.map(child => child.innerText)]
+      .join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  matches(selector) {
+    return selector.split(',').some(part => {
+      const match = part.trim().match(/^([a-z0-9]+)?(?:\[([\w-]+)(?:="([^"]*)")?\])?$/i);
+      if (!match) return false;
+      const [, tag, attr, value] = match;
+      if (tag && this.tagName !== tag.toUpperCase()) return false;
+      if (attr) {
+        const actual = this.getAttribute(attr);
+        if (actual == null) return false;
+        if (value !== undefined && actual !== value) return false;
+      }
+      return true;
+    });
+  }
+
+  querySelectorAll(selector) {
+    const found = [];
+    const walk = node => {
+      for (const child of node.children) {
+        if (child.matches(selector)) found.push(child);
+        walk(child);
+      }
+    };
+    walk(this);
+    return found;
+  }
+
+  querySelector(selector) {
+    return this.querySelectorAll(selector)[0] || null;
+  }
+
+  closest(selector) {
+    let node = this;
+    while (node) {
+      if (node.matches && node.matches(selector)) return node;
+      node = node.parent;
+    }
+    return null;
+  }
+
+  get root() {
+    let node = this;
+    while (node.parent) node = node.parent;
+    return node;
+  }
+
+  compareDocumentPosition(other) {
+    const order = [];
+    const walk = node => { order.push(node); for (const child of node.children) walk(child); };
+    walk(this.root);
+    return order.indexOf(other) > order.indexOf(this) ? 4 : 2;
+  }
+
+  getBoundingClientRect() { return { width: 20, height: 20 }; }
+  focus() {}
+  select() {}
+}
+
+function buildPage({ pathname = '/login', title = 'Sign in', fields = [], buttons = [], headings = [], text = '', links = [], headerSearch = false } = {}) {
+  const html = new Node('html');
+  const body = new Node('body');
+  if (headerSearch) {
+    const header = new Node('header');
+    const searchForm = new Node('form');
+    searchForm.append(new Node('input', { type: 'text', name: 'q', placeholder: 'Search' }));
+    searchForm.append(new Node('button', { type: 'submit' }, 'Search'));
+    header.append(searchForm);
+    body.append(header);
+  }
+  const form = new Node('form');
+  for (const heading of headings) form.append(new Node('h1', {}, heading));
+  if (text) form.append(new Node('p', {}, text));
+  const inputs = fields.map(spec => {
+    const input = new Node('input', spec);
+    form.append(input);
+    return input;
+  });
+  const buttonNodes = buttons.map(spec => {
+    const button = new Node(spec.tag || 'button', spec, spec.text || '');
+    form.append(button);
+    return button;
+  });
+  for (const link of links) form.append(new Node('a', {}, link));
+  body.append(form);
+  html.append(body);
+
+  const document = {
+    title,
+    pathname,
+    readyState: 'complete',
+    body,
+    documentElement: html,
+    listeners: new Map(),
+    cookie: '',
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, []);
+      this.listeners.get(type).push(fn);
+    },
+    querySelectorAll(selector) { return html.querySelectorAll(selector); },
+  };
+  const window = {
+    top: null,
+    opener: undefined,
+    addEventListener() {},
+    getComputedStyle: node => ({
+      display: node.hidden ? 'none' : 'block',
+      visibility: 'visible',
+      opacity: '1',
+    }),
+  };
+  window.top = window;
+  return { document, window, form, inputs, buttons: buttonNodes };
+}
+
+function runPage(page, lookup = null) {
+  const sent = [];
+  const calls = [];
+  const ipcRenderer = {
+    sendSync: () => null,
+    send: (type, payload) => sent.push({ type, payload }),
+    invoke: async (type, payload) => {
+      calls.push({ type, payload });
+      return lookup ? { ok: true, credentials: lookup } : { ok: false, credentials: null };
+    },
+    on: () => {},
+    removeListener: () => {},
+  };
+  const context = {
+    require: name => (name === 'electron'
+      ? { contextBridge: { exposeInMainWorld() {} }, ipcRenderer }
+      : {}),
+    window: page.window,
+    document: page.document,
+    location: {
+      protocol: 'https:',
+      href: 'https://example.com' + page.document.pathname,
+      origin: 'https://example.com',
+      pathname: page.document.pathname,
+      search: '',
+    },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    MutationObserver: class { observe() {} disconnect() {} },
+    Event: class { constructor(type, opts = {}) { this.type = type; this.bubbles = opts.bubbles; } },
+    setTimeout: () => ({ unref() {} }),
+    clearTimeout: () => {},
+    console,
+  };
+  vm.runInNewContext(source, context);
+  return { sent, calls, document: page.document, form: page.form, inputs: page.inputs, buttons: page.buttons };
+}
+
+const settle = async () => {
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+};
+
+function fire(document, type, event) {
+  for (const fn of document.listeners.get(type) || []) fn(event);
+}
+
+test('a single-page login fills the username and the password', async () => {
+  const page = buildPage({
+    fields: [
+      { type: 'text', name: 'username', autocomplete: 'username' },
+      { type: 'password', name: 'password', autocomplete: 'current-password' },
+    ],
+    buttons: [{ type: 'submit', text: 'Sign in' }],
+  });
+  runPage(page, { username: 'ada', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada');
+  assert.equal(page.inputs[1].value, 'hunter2');
+});
+
+test('a username-first step fills the username and remembers it on submit', async () => {
+  const page = buildPage({
+    fields: [{ type: 'email', name: 'email', autocomplete: 'username' }],
+    buttons: [{ type: 'submit', text: 'Next' }],
+  });
+  const run = runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada@example.com');
+
+  fire(run.document, 'submit', { target: page.form, preventDefault() {} });
+  assert.equal(run.sent.length, 1);
+  assert.equal(run.sent[0].type, 'yoph:pm-username');
+  assert.equal(run.sent[0].payload.username, 'ada@example.com');
+});
+
+test('a password-only second step fills the password and captures it', async () => {
+  const page = buildPage({
+    pathname: '/login/password',
+    fields: [{ type: 'password', name: 'password', autocomplete: 'current-password' }],
+    buttons: [{ type: 'submit', text: 'Sign in' }],
+    links: ['Forgot password?'],
+  });
+  const run = runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'hunter2');
+
+  fire(run.document, 'submit', { target: page.form, preventDefault() {} });
+  assert.equal(run.sent.length, 1);
+  assert.equal(run.sent[0].type, 'yoph:pm-capture');
+  assert.equal(run.sent[0].payload.username, '');
+  assert.equal(run.sent[0].payload.password, 'hunter2');
+});
+
+test('a sign-up form is not filled or captured', async () => {
+  const page = buildPage({
+    pathname: '/signup',
+    title: 'Create your account',
+    fields: [
+      { type: 'text', name: 'username' },
+      { type: 'password', name: 'password', autocomplete: 'new-password' },
+    ],
+    buttons: [{ type: 'submit', text: 'Create account' }],
+  });
+  const run = runPage(page, { username: 'ada', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, '');
+  assert.equal(page.inputs[1].value, '');
+  fire(run.document, 'submit', { target: page.form, preventDefault() {} });
+  assert.equal(run.sent.length, 0);
+});
+
+test('a password reset form is not filled or captured', async () => {
+  const page = buildPage({
+    pathname: '/reset-password',
+    title: 'Reset password',
+    fields: [{ type: 'password', name: 'password' }],
+    buttons: [{ type: 'submit', text: 'Reset password' }],
+    headings: ['Reset password'],
+  });
+  const run = runPage(page, { username: 'ada', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, '');
+  fire(run.document, 'submit', { target: page.form, preventDefault() {} });
+  assert.equal(run.sent.length, 0);
+});
+
+test('a username reset page is not filled or remembered', async () => {
+  const page = buildPage({
+    pathname: '/forgot-password',
+    title: 'Reset password',
+    fields: [{ type: 'email', name: 'email' }],
+    buttons: [{ type: 'submit', text: 'Send reset link' }],
+  });
+  const run = runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, '');
+  fire(run.document, 'submit', { target: page.form, preventDefault() {} });
+  assert.equal(run.sent.length, 0);
+});
+
+test('a newsletter form is not remembered as a login', async () => {
+  const page = buildPage({
+    pathname: '/blog',
+    title: 'Blog',
+    fields: [{ type: 'email', name: 'email' }],
+    buttons: [{ type: 'submit', text: 'Subscribe' }],
+  });
+  const run = runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, '');
+  fire(run.document, 'submit', { target: page.form, preventDefault() {} });
+  assert.equal(run.sent.length, 0);
+});
+
+test('a login form with a forgot-password link still fills', async () => {
+  const page = buildPage({
+    fields: [
+      { type: 'email', name: 'email', autocomplete: 'username' },
+      { type: 'password', name: 'password', autocomplete: 'current-password' },
+    ],
+    buttons: [{ type: 'submit', text: 'Sign in' }],
+    links: ['Forgot password?'],
+  });
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada@example.com');
+  assert.equal(page.inputs[1].value, 'hunter2');
+});
+
+test('a sign-up form without autocomplete is not filled', async () => {
+  const page = buildPage({
+    pathname: '/signup',
+    title: 'Create your account',
+    fields: [
+      { type: 'text', name: 'username' },
+      { type: 'password', name: 'password' },
+    ],
+    buttons: [{ type: 'submit', text: 'Create account' }],
+  });
+  runPage(page, { username: 'ada', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, '');
+  assert.equal(page.inputs[1].value, '');
+});
+
+
+test('a header search box does not hide the username step', async () => {
+  const page = buildPage({
+    headerSearch: true,
+    fields: [{ type: 'email', name: 'email', autocomplete: 'username' }],
+    buttons: [{ type: 'submit', text: 'Next' }],
+  });
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada@example.com');
+});

@@ -807,7 +807,7 @@ function passwords(root) {
         <h1>Passwords</h1>
         <button class="btn" id="lock" type="button" hidden>Lock</button>
       </div>
-      <p class="lede">Saved passwords are encrypted on this device before they reach your Yoph account. Yoph cannot read them.</p>
+      <p class="lede">Saved passwords are encrypted on your device and stored in your Yoph account. Unlock them on any device with your Yoph account password. Yoph cannot read them.</p>
       <section class="card" id="gate"></section>
       <section class="card" id="add" hidden></section>
       <section class="card" id="list-card" hidden><ul class="list" id="list"></ul></section>
@@ -823,6 +823,9 @@ function passwords(root) {
   let state = { signedIn: false, enabled: true, unlocked: false, hasVault: false, count: 0 };
   let entries = [];
   let hiding = [];
+  /* The vault can be open for autofill while this page still asks for the
+     password: the list is the one place that shows every saved login. */
+  let pageUnlocked = false;
 
   const say = text => { note.textContent = text || ''; };
 
@@ -868,22 +871,20 @@ function passwords(root) {
       gate.append(row('Not available in incognito', 'Turn off incognito mode to use saved passwords.'));
       return;
     }
-    if (state.unlocked) { gate.hidden = true; return; }
+    if (state.unlocked && pageUnlocked) { gate.hidden = true; return; }
 
     gate.hidden = false;
     const form = el('form', 'pm-gate');
     const label = el('div', 'label');
     label.append(
-      el('b', null, state.hasVault ? 'Unlock saved passwords' : 'Set up saved passwords'),
-      el('span', null, state.hasVault
-        ? 'Enter your Yoph account password to unlock this device.'
-        : 'Your Yoph account password protects the vault. It is never sent to the server.'),
+      el('b', null, 'Unlock saved passwords'),
+      el('span', null, 'Enter your Yoph account password to see your saved passwords. They are stored encrypted in your Yoph account and work on every device.'),
     );
     const input = el('input');
     input.type = 'password';
-    input.autocomplete = state.hasVault ? 'current-password' : 'new-password';
+    input.autocomplete = 'current-password';
     input.placeholder = 'Yoph account password';
-    const go = el('button', 'btn primary', state.hasVault ? 'Unlock' : 'Create vault');
+    const go = el('button', 'btn primary', 'Unlock');
     go.type = 'submit';
     const buttons = el('div', 'buttons');
     buttons.append(go);
@@ -901,6 +902,7 @@ function passwords(root) {
       const result = await invoke('password.unlock', { password: input.value });
       go.disabled = false;
       if (result && result.ok) {
+        pageUnlocked = true;
         input.value = '';
         say('');
         await load();
@@ -941,6 +943,7 @@ function passwords(root) {
       const result = await invoke('password.reset', { password: input.value });
       go.disabled = false;
       if (result && result.ok) {
+        pageUnlocked = true;
         say('The old vault is gone and a new one is ready.');
         await load();
       } else {
@@ -1063,7 +1066,7 @@ function passwords(root) {
   const render = () => {
     hideSecrets();
     renderGate();
-    const open = state.signedIn && state.enabled && state.unlocked;
+    const open = state.signedIn && state.enabled && state.unlocked && pageUnlocked;
     addCard.hidden = !open;
     listCard.hidden = !open;
     lock.hidden = !open;
@@ -1083,7 +1086,8 @@ function passwords(root) {
     }
     const status = await invoke('password.state');
     if (status && status.ok) state = status;
-    if (state.signedIn && state.enabled && state.unlocked) {
+    if (!state.signedIn || !state.enabled || !state.unlocked) pageUnlocked = false;
+    if (state.signedIn && state.enabled && state.unlocked && pageUnlocked) {
       const result = await invoke('password.list');
       entries = result && result.ok ? result.entries : [];
       if (result && !result.ok) say(result.message || 'Saved passwords could not be read.');
@@ -1094,6 +1098,7 @@ function passwords(root) {
   };
 
   lock.addEventListener('click', async () => {
+    pageUnlocked = false;
     await invoke('password.lock');
     say('');
     await load();
