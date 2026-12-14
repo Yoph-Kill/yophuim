@@ -60,7 +60,9 @@ in the clear — the boot test asserts exactly that.
 - Signing out or locking the vault removes the vault key from memory and from
   the sealed file. Incognito removes it from memory only, so leaving incognito
   restores it without asking again. A new machine, or a changed account
-  password, leaves the vault locked until the account password is entered.
+  password, leaves the vault locked: enter the password that wrapped it, or
+  reset the vault with the current account password (the old entries are
+  removed).
 - Autofill only considers the tab's own `location.origin`. It refuses a page
   with two password fields (sign-up, change-password) and a page with no
   username field (reset, confirmation), and never overwrites a value the person
