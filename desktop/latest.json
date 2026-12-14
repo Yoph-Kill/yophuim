@@ -1,10 +1,10 @@
 {
-  "version": "10.2.0",
+  "version": "10.2.1",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "10.2.0 adds a Passwords section to the account menu so every saved site is one click away, and refuses to fill or save a login on a plain HTTP page. The save card now offers Cancel, and the password vault still works only while signed in to your Yoph account.",
+  "notes": "10.2.1 removes the saved-site preview from the account menu. Passwords now has a single Manage passwords button that opens the full page.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.0/Yophuim-Setup-10.2.0.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.0/Yophuim-10.2.0-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.0/Yophuim-10.2.0-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.1/Yophuim-Setup-10.2.1.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.1/Yophuim-10.2.1-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.1/Yophuim-10.2.1-arm64.dmg"
   }
 }

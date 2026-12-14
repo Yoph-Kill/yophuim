@@ -605,9 +605,7 @@ test('a signed-in account creates a vault and saves a password through IPC', asy
   const accountMenu = await ipcMain.invoke('yoph:action', { type: 'popover.state' });
   assert.equal(accountMenu.passwords.signedIn, true);
   assert.equal(accountMenu.passwords.unlocked, true);
-  assert.equal(accountMenu.passwords.entries.length, 1);
-  assert.equal(accountMenu.passwords.entries[0].username, 'ada');
-  assert.equal('password' in accountMenu.passwords.entries[0], false, 'the menu carries no plaintext');
+  assert.equal('entries' in accountMenu.passwords, false, 'the menu carries no saved sites');
   await ipcMain.invoke('yoph:action', { type: 'popover.close' });
 
   const locked = await ipcMain.invoke('yoph:action', { type: 'password.lock' });

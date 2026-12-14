@@ -95,9 +95,9 @@ in the clear — the boot test asserts exactly that.
 - The Passwords page reveals one password at a time, hides it after 15 seconds
   or when the page loses focus, and never puts a password in the list by
   default. Removal is a two-press action. The page itself is behind the
-  account password, and locks with one press. The account menu's Passwords
-  section lists saved sites and usernames only; a password is never sent to
-  that menu.
+  account password, and locks with one press. The account menu has only a
+  Manage passwords button; saved sites, usernames and passwords are never sent
+  to that menu.
 - The server refuses a plain HTTP origin (loopback excepted), an origin with a
   path or query, a non-base64 field, an entry over 16 KB and a second vault
   create without `replace: true`. Every read and delete is scoped to the

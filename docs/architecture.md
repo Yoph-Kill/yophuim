@@ -108,9 +108,9 @@ only sender, and the main process checks that the sender is a real tab.
 
 The account side is the `passwords.*` actions in the Worker: a vault row with
 the salt, work factor, wrap IV and wrapped key, and one row per origin with the
-entry IV and ciphertext. The account menu's Passwords section lists saved
-sites and usernames from `passwords.list`; it never receives a password. The
-Passwords page is the sixth internal page.
+entry IV and ciphertext. The account menu only receives the vault status and
+offers a Manage passwords button; saved sites and passwords stay on the
+Passwords page, the sixth internal page.
 
 ## The sidebar
 

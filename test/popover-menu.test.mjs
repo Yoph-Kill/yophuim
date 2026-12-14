@@ -270,7 +270,7 @@ function findClass(node, className) {
   return null;
 }
 
-test('the account menu lists saved sites and opens the Passwords page', async () => {
+test('the account menu offers Manage passwords without previewing saved sites', async () => {
   const menu = mount();
   menu.draw({
     ...accountMenu(),
@@ -284,13 +284,11 @@ test('the account menu lists saved sites and opens the Passwords page', async ()
   });
   await menu.settle();
 
-  const section = findClass(menu.body, 'pm-section');
-  assert.ok(section, 'the account menu has a Passwords section');
-  assert.equal(textIn(section, 'pm-entry-site'), 'example.com');
-  assert.equal(textIn(section, 'pm-entry-user'), 'ada@example.com');
-
+  assert.equal(findClass(menu.body, 'pm-section'), null, 'the account menu has no preview section');
+  assert.equal(findClass(menu.body, 'pm-entry'), null, 'no saved site is listed in the menu');
   const manage = findById(menu.body, 'passwords');
-  assert.ok(manage, 'the section offers a way to manage every login');
+  assert.ok(manage, 'the account menu has a Manage passwords button');
+  assert.equal(textIn(manage, 'label'), 'Manage passwords');
   manage.click();
   await menu.settle();
   assert.deepEqual(menu.calls.filter(call => call.type === 'tab.new').map(call => call.payload.url), ['yoph://passwords']);
