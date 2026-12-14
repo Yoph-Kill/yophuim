@@ -8,7 +8,7 @@ import { cleanText } from '../shared/aicontext.js';
 import * as model from '../shared/tabs.js';
 import { stepZoom } from '../shared/zoom.js';
 
-export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty, onFind, background, sessionFor }) {
+export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty, onFind, onNavigate, onTabClosed, background, sessionFor }) {
   const views = new Map();
   /* A page view is white until its page paints, which flashes a light
      rectangle over a dark window every time a tab opens. Painting the view in
@@ -156,8 +156,12 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
         canGoBack: contents.navigationHistory ? contents.navigationHistory.canGoBack() : contents.canGoBack(),
         canGoForward: contents.navigationHistory ? contents.navigationHistory.canGoForward() : contents.canGoForward(),
       });
+      if (onNavigate) onNavigate(tab.id, url);
     });
-    contents.on('did-navigate-in-page', (_event, url) => patch({ url }));
+    contents.on('did-navigate-in-page', (_event, url) => {
+      patch({ url });
+      if (onNavigate) onNavigate(tab.id, url);
+    });
     contents.on('page-favicon-updated', (_event, icons) => {
       if (Array.isArray(icons) && icons.length) patch({ favicon: icons[icons.length - 1] });
     });
@@ -249,6 +253,7 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     if (!view) return null;
     views.delete(id);
     if (host) host.contentView.removeChildView(view);
+    if (onTabClosed) onTabClosed(id);
     const result = model.remove(tabs, id, activeId);
     tabs = result.tabs;
     try { view.webContents.close(); } catch { /* already gone */ }
@@ -421,6 +426,20 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     describe: () => model.describe(tabs, activeId),
     readText,
     runOnSite,
+    /** Only a real tab may report a login; the chrome and the menus may not. */
+    ownsWebContents: contents => {
+      if (!contents) return false;
+      for (const view of views.values()) {
+        if (view.webContents === contents) return true;
+      }
+      return false;
+    },
+    idForWebContents: contents => {
+      for (const [id, view] of views) {
+        if (view.webContents === contents) return id;
+      }
+      return null;
+    },
     /** The chrome tells us the strip width so a dropped tab lands where it looks. */
     fileUrlFor: name => fileUrl(PAGES[name] || PAGES.newtab),
   };

@@ -59,3 +59,13 @@ test('the toolbar puts downloads between the assistant and the account', () => {
   assert.match(css, /\.dl\.has-new::after \{[^}]*background: var\(--accent\)/, 'a finished file is the accent');
   assert.match(css, /\.dl\.active::before \{[^}]*conic-gradient\(var\(--accent\) calc\(var\(--dl/, 'the ring is the progress');
 });
+
+test('the passwords page is served and reaches the vault through the same bridge', () => {
+  const html = fs.readFileSync(new URL('../src/renderer/pages/passwords.html', import.meta.url), 'utf8');
+  assert.match(html, /data-page="passwords"/);
+  assert.match(html, /Content-Security-Policy/);
+  assert.match(pages, /if \(page === 'passwords'\) passwords\(root\)/);
+  assert.match(pages, /password\.reveal/);
+  assert.match(pages, /password\.unlock/);
+  assert.match(css, /\.pm-secret/);
+});

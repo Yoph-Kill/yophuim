@@ -7,7 +7,7 @@ export const STATE = 'yoph:state';
 export const EVENT = 'yoph:event';
 
 export function registerActions({ electron, ipcMain, context }) {
-  const { tabs, account, sync, ai, chats, popover, window: win, shell, actions } = context;
+  const { tabs, account, sync, ai, chats, popover, window: win, shell, actions, passwords } = context;
 
   ipcMain.handle(CHANNEL, async (_event, message) => {
     const type = String((message && message.type) || '');
@@ -155,6 +155,29 @@ export function registerActions({ electron, ipcMain, context }) {
           return actions.mediaControl(payload.action);
         case 'account.state':
           return { ok: true, account: account.state() };
+        case 'account.prompt':
+          return actions.openSignIn();
+
+        case 'password.state':
+          return { ok: true, ...passwords.status() };
+        case 'password.restore':
+          return passwords.restore();
+        case 'password.list':
+          return { ok: true, entries: passwords.list() };
+        case 'password.reveal':
+          return passwords.reveal(payload.id);
+        case 'password.save':
+          return passwords.save(payload);
+        case 'password.remove':
+          return passwords.remove(payload.id);
+        case 'password.unlock':
+          return passwords.unlock(payload.password);
+        case 'password.lock':
+          return passwords.lock();
+        case 'password.reset':
+          return passwords.resetVault(payload.password);
+        case 'password.confirm':
+          return passwords.confirm(payload.choice, payload);
 
         case 'sync.now':
           return sync.sync();

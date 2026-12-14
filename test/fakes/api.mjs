@@ -50,6 +50,9 @@ export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName:
   }
 
   const state = { down: false };
+  let vault = null;
+  let passwordRows = [];
+  let passwordSeq = 0;
 
   async function handle(action, body) {
     if (state.down) return fail(500, 'The server is busy.');
@@ -165,6 +168,43 @@ export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName:
         chats.set(file.id, list);
         return reply({ message: { ...row } });
       }
+      case 'passwords.get':
+        return reply({ vault });
+      case 'passwords.saveVault':
+        if (vault && body.replace !== true) return fail(409, 'A password vault already exists for this account.');
+        vault = {
+          salt: body.salt, iterations: body.iterations, iv: body.iv,
+          wrappedKey: body.wrappedKey, updatedAt: stamp(),
+        };
+        return reply({ ok: true });
+      case 'passwords.list':
+        return reply({ entries: passwordRows.map(row => ({ ...row })) });
+      case 'passwords.save': {
+        if (!vault) return fail(409, 'Unlock your password vault first.');
+        const found = passwordRows.find(row => row.origin === body.origin);
+        if (found) {
+          found.iv = body.iv;
+          found.cipher = body.cipher;
+          found.updatedAt = stamp();
+          return reply({ entry: { id: found.id, origin: found.origin } });
+        }
+        const row = {
+          id: 'pw_' + (++passwordSeq), origin: body.origin, iv: body.iv,
+          cipher: body.cipher, updatedAt: stamp(),
+        };
+        passwordRows.push(row);
+        return reply({ entry: { id: row.id, origin: row.origin } });
+      }
+      case 'passwords.remove': {
+        const before = passwordRows.length;
+        passwordRows = passwordRows.filter(row => row.id !== body.id);
+        if (passwordRows.length === before) return fail(404, 'That saved password is gone.');
+        return reply({ ok: true });
+      }
+      case 'passwords.reset':
+        vault = null;
+        passwordRows = [];
+        return reply({ ok: true });
       case 'ai.generate': {
         const sent = body.body || {};
         const contents = sent.contents || [];

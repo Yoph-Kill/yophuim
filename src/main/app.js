@@ -15,10 +15,12 @@ import { createUpdater } from './update.js';
 import { createDownloads } from './downloads.js';
 import { createDefaultBrowser } from './defaultbrowser.js';
 import { createSystemMedia } from './systemmedia.js';
+import { createPasswords } from './passwords.js';
 import { registerActions, STATE, EVENT } from './ipc.js';
 import * as bookmarkModel from '../shared/bookmarks.js';
 import * as historyModel from '../shared/history.js';
 import { toUrl, SIGNUP_URL, PAGES as URL_PAGES } from '../shared/url.js';
+import { normaliseOrigin } from '../shared/passwords.js';
 import { stepZoom, zoomPercent } from '../shared/zoom.js';
 
 export const CHROME_TOP = 80;
@@ -63,6 +65,34 @@ export async function start(electron, options = {}) {
     dir: syncDir,
     now: options.now,
     debounceMs: options.debounceMs ?? 1500,
+  });
+
+  /* Saved passwords are encrypted here before they reach the account. The
+     vault key is sealed with the OS keyring, so a restart is quiet on this
+     machine and a new machine asks for the account password. */
+  const passwords = createPasswords({
+    account,
+    file: paths.vault,
+    safeStorage,
+    onPrompt: pending => {
+      if (!popover || incognito) return;
+      const [width] = win.getContentSize();
+      popover.show({
+        kind: 'password-save',
+        theme: settings.theme,
+        focus: true,
+        origin: pending.origin,
+        username: pending.username,
+        password: pending.password,
+        mode: pending.mode,
+      }, {
+        x: Math.max(8, width - 376),
+        y: chromeHeight() + 12,
+        width: 360,
+        height: 0,
+      });
+    },
+    onChange: () => broadcast(),
   });
 
   const defaultBrowser = createDefaultBrowser({ app, shell, platform: process.platform });
@@ -233,6 +263,7 @@ export async function start(electron, options = {}) {
       version: app.getVersion(),
       update: updater.state(),
       downloads: downloads.state(),
+      passwords: passwords.status(),
     });
   }
 
@@ -261,6 +292,8 @@ export async function start(electron, options = {}) {
     },
     onInput: (event, input) => shortcut(event, input),
     onEmpty: () => { if (win && !win.isDestroyed()) win.close(); },
+    onNavigate: tabId => passwords.navigate(tabId),
+    onTabClosed: tabId => passwords.forgetTab(tabId),
     onOpenExternal: url => {
       if (/^https?:/i.test(url)) tabs.open(url);
     },
@@ -571,6 +604,7 @@ export async function start(electron, options = {}) {
   async function signIn(username, password) {
     const result = await account.signIn(username, password);
     if (!result.ok) return result;
+    await passwords.signIn(password).catch(() => {});
     await sync.pull({ quiet: true });
     refreshFromSync();
     chats.refresh().then(() => broadcast()).catch(() => {});
@@ -581,6 +615,7 @@ export async function start(electron, options = {}) {
   async function signUp(username, password, displayName) {
     const result = await account.register(username, password, displayName);
     if (!result.ok) return result;
+    await passwords.signIn(password).catch(() => {});
     await sync.push();
     refreshFromSync();
     broadcast();
@@ -589,6 +624,7 @@ export async function start(electron, options = {}) {
 
   async function signOut() {
     await account.signOut();
+    passwords.lock();
     ai.reset();
     chats.reset();
     broadcast();
@@ -854,6 +890,7 @@ export async function start(electron, options = {}) {
     }
     incognito = want;
     chats.setEphemeral(want);
+    passwords.setEnabled(!want).catch(() => {});
     if (!want) downloads.forgetPrivate();
     const previous = incognitoSession;
     incognitoSession = want && session && typeof session.fromPartition === 'function'
@@ -1028,6 +1065,18 @@ export async function start(electron, options = {}) {
     bookmarkMenu,
     bookmarkItem: id => bookmarksStore.items.find(item => item.id === id && !item.deleted) || null,
     openPopover,
+    /** The Passwords page can send someone to the account menu's sign-in. */
+    openSignIn: () => {
+      if (!popover) return { ok: false };
+      const [width] = win.getContentSize();
+      return popover.show({
+        kind: 'signin',
+        theme: settings.theme,
+        focus: true,
+        signup: SIGNUP_URL,
+        incognito,
+      }, { x: Math.max(8, width - 316), y: chromeHeight() + 12, width: 300, height: 0 });
+    },
     notify: () => broadcast(),
     updatePopover: patch => (popover ? popover.update(patch) : { ok: false }),
     closePopover: () => (popover ? popover.close() : { ok: false }),
@@ -1070,6 +1119,7 @@ export async function start(electron, options = {}) {
       update: updater.state(),
       version: app.getVersion(),
       incognito,
+      passwords: passwords.status(),
       widgets: { audio: await mediaInfo() },
     }),
     downloadList: () => downloads.state(),
@@ -1117,7 +1167,10 @@ export async function start(electron, options = {}) {
   tabs.attachTo(win);
 
   popover = createPopover({ electron, win, onInput: shortcut });
-  popover.onClose(() => send(EVENT, { type: 'popover-closed' }));
+  popover.onClose(() => {
+    passwords.cancel();
+    send(EVENT, { type: 'popover-closed' });
+  });
 
   /* A click anywhere outside a menu closes it: in the chrome, in a page, or on
      the window itself. The page views report their own clicks through the
@@ -1125,10 +1178,36 @@ export async function start(electron, options = {}) {
   ipcMain.on('yoph:page-click', () => { if (popover) popover.close(); });
   win.on('blur', () => { if (popover) popover.close(); });
 
+  /* The page preload is the only thing that knows what a login form looks
+     like. It asks for the credential for its own origin and reports a submit;
+     both routes insist the sender is a real tab and the origin is a bare
+     http(s) site. A page cannot reach ipcRenderer, so it cannot spoof either. */
+  ipcMain.handle('yoph:pm-lookup', (event, payload) => {
+    if (!tabs.ownsWebContents(event.sender) || incognito) return { ok: false, credentials: null };
+    const sender = normaliseOrigin(event.sender.getURL());
+    const asked = normaliseOrigin(payload && payload.origin);
+    if (!sender || asked !== sender) return { ok: false, credentials: null };
+    return { ok: true, credentials: passwords.lookup(sender) };
+  });
+  ipcMain.on('yoph:pm-capture', (event, payload) => {
+    if (!tabs.ownsWebContents(event.sender) || incognito) return;
+    const origin = normaliseOrigin(payload && payload.origin);
+    const sender = normaliseOrigin(event.sender.getURL());
+    if (!origin || (sender && origin !== sender)) return;
+    const tabId = tabs.idForWebContents(event.sender);
+    if (!tabId) return;
+    passwords.capture({
+      tabId,
+      origin,
+      username: String(payload && payload.username || ''),
+      password: String(payload && payload.password || ''),
+    });
+  });
+
   registerActions({
     electron,
     ipcMain,
-    context: { tabs, account, sync, ai, chats, popover, window: win, shell, actions },
+    context: { tabs, account, sync, ai, chats, popover, passwords, window: win, shell, actions },
   });
 
   /* -------------------------------------------------------------- restore */
@@ -1194,7 +1273,12 @@ export async function start(electron, options = {}) {
     }
     broadcast();
   });
-  account.onChange(() => { broadcast(); pushSiteSession(); });
+  account.onChange(() => {
+    const state = account.state();
+    passwords.setSession(state.signedIn, state.username);
+    broadcast();
+    pushSiteSession();
+  });
 
   /* ------------------------------------------------------------- boot up */
   /* A renderer that never reports in must not hold the window hostage. */
@@ -1212,10 +1296,13 @@ export async function start(electron, options = {}) {
   if (account.state().signedIn) {
     account.refresh().then(result => {
       if (!result.ok) broadcast();
-      else sync.pull({ quiet: true }).then(pulled => {
-        if (pulled.changed) refreshFromSync();
-        broadcast();
-      });
+      else {
+        passwords.restore().catch(() => {});
+        sync.pull({ quiet: true }).then(pulled => {
+          if (pulled.changed) refreshFromSync();
+          broadcast();
+        });
+      }
     }).catch(() => {});
   }
 

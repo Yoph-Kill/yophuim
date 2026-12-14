@@ -13,6 +13,7 @@ export const PAGES = {
   history: path.join(RENDERER, 'pages', 'history.html'),
   bookmarks: path.join(RENDERER, 'pages', 'bookmarks.html'),
   cookies: path.join(RENDERER, 'pages', 'cookies.html'),
+  passwords: path.join(RENDERER, 'pages', 'passwords.html'),
 };
 
 export function fileUrl(file) {
@@ -25,6 +26,7 @@ export function localPaths(userData) {
     window: path.join(userData, 'window.json'),
     session: path.join(userData, 'session.json'),
     secret: path.join(userData, 'account.json'),
+    vault: path.join(userData, 'vault.json'),
     downloads: path.join(userData, 'downloads.json'),
     cache: path.join(userData, 'cache'),
   };

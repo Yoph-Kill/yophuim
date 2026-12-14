@@ -32,10 +32,11 @@ around it. Order, selection and "which tab takes over when this one closes" live
 in `src/shared/tabs.js` as pure functions, because those rules are easy to get
 subtly wrong and cheap to test.
 
-Internal pages are `yoph://newtab`, `yoph://settings`, `yoph://history` and
-`yoph://bookmarks`. They are really `file://` loads of `src/renderer/pages/*`,
-but a tab keeps showing the `yoph://` address; `shown()` in `tabs.js` is what
-stops the file path leaking into the address bar.
+Internal pages are `yoph://newtab`, `yoph://settings`, `yoph://history`,
+`yoph://bookmarks`, `yoph://cookies` and `yoph://passwords`. They are really
+`file://` loads of `src/renderer/pages/*`, but a tab keeps showing the `yoph://`
+address; `shown()` in `tabs.js` is what stops the file path leaking into the
+address bar.
 
 ## Colour and theme
 
@@ -87,6 +88,27 @@ merges the account copy into the local one with the rules in
 history, per-key for settings. Merging is idempotent — merging the same pair
 twice changes nothing the second time — and a push whose documents already
 match the account writes nothing at all.
+
+## Saved passwords
+
+`src/shared/passwords.js` is the rules and the cryptography: origin
+normalisation, AES-256-GCM seal/open, PBKDF2, the wrapped vault key and the
+entry payload. `src/main/passwords.js` holds the vault key while the account is
+signed in, seals it to `<userData>/vault.json` through the same
+`createSecretStore` as the session token, and exposes list, reveal, lookup, save
+and remove.
+
+`src/preload/page.cjs` does the DOM half. On load it finds one visible password
+field and one text or email field in the same form, asks the main process for a
+credential for its own origin, and fills only empty fields. On submit, Enter or
+a button press it sends the values to the main process; the main process holds
+them for 1.2 seconds, then shows the save card when the tab navigates, or after
+the delay if it does not. A page cannot call these messages: the preload is the
+only sender, and the main process checks that the sender is a real tab.
+
+The account side is the `passwords.*` actions in the Worker: a vault row with
+the salt, work factor, wrap IV and wrapped key, and one row per origin with the
+entry IV and ciphertext. The Passwords page is the sixth internal page.
 
 ## The sidebar
 

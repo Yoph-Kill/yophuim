@@ -550,3 +550,49 @@ test('with no update there is nothing to download', async () => {
   assert.equal(started.ok, false);
   assert.match(started.message, /no download/i);
 });
+
+test('the password vault starts locked, and the page can ask for a sign in', async () => {
+  const { ipcMain } = await boot();
+  const state = await ipcMain.invoke('yoph:action', { type: 'password.state' });
+  assert.equal(state.ok, true);
+  assert.equal(state.signedIn, false);
+  assert.equal(state.unlocked, false);
+  const list = await ipcMain.invoke('yoph:action', { type: 'password.list' });
+  assert.equal(list.ok, true);
+  assert.deepEqual(list.entries, []);
+  const prompt = await ipcMain.invoke('yoph:action', { type: 'account.prompt' });
+  assert.equal(prompt.ok, true, 'the sign-in card opened');
+});
+
+test('a signed-in account creates a vault and saves a password through IPC', async () => {
+  const dir = temp();
+  const api = createFakeApi();
+  const store = createSecretStore({ file: path.join(dir, 'account.json'), safeStorage: null });
+  store.save({ username: 'ada', token: 'token-1' });
+  const { ipcMain } = await boot({ dir, fetch: api.fetch });
+  await wait(80);
+
+  const state = await ipcMain.invoke('yoph:action', { type: 'password.state' });
+  assert.equal(state.signedIn, true);
+  assert.equal(state.unlocked, false, 'a new machine has no sealed key');
+
+  const unlock = await ipcMain.invoke('yoph:action', { type: 'password.unlock', password: 'password' });
+  assert.equal(unlock.ok, true, JSON.stringify(unlock));
+
+  const save = await ipcMain.invoke('yoph:action', {
+    type: 'password.save', origin: 'https://example.com', username: 'ada', password: 'hunter2',
+  });
+  assert.equal(save.ok, true, JSON.stringify(save));
+
+  const list = await ipcMain.invoke('yoph:action', { type: 'password.list' });
+  assert.equal(list.entries.length, 1);
+  assert.equal(list.entries[0].origin, 'https://example.com');
+  assert.equal(list.entries[0].username, 'ada');
+
+  const reveal = await ipcMain.invoke('yoph:action', { type: 'password.reveal', id: list.entries[0].id });
+  assert.equal(reveal.password, 'hunter2');
+
+  const locked = await ipcMain.invoke('yoph:action', { type: 'password.lock' });
+  assert.equal(locked.ok, true);
+  assert.equal((await ipcMain.invoke('yoph:action', { type: 'password.list' })).entries.length, 0);
+});

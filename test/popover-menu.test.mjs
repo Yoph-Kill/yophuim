@@ -259,3 +259,53 @@ test('an empty list says what the menu is for, with no text in the skeleton', as
   assert.match(textIn(empty, 'note'), /download/i);
   assert.ok(!findById(menu.body, 'clear'), 'nothing to clear');
 });
+
+test('the account menu opens the Passwords page', async () => {
+  const menu = mount();
+  menu.draw(accountMenu());
+  await menu.settle();
+
+  const passwords = findById(menu.body, 'passwords');
+  assert.ok(passwords, 'the account menu has a Passwords row');
+  passwords.click();
+  await menu.settle();
+
+  const opened = menu.calls.filter(call => call.type === 'tab.new');
+  assert.deepEqual(opened.map(call => call.payload.url), ['yoph://passwords']);
+});
+
+test('the save-password card names the site and cancels without saving', async () => {
+  const menu = mount();
+  menu.draw({
+    kind: 'password-save', origin: 'https://example.com',
+    username: 'ada@example.com', password: 'hunter2', mode: 'update',
+  });
+  await menu.settle();
+
+  assert.equal(textIn(menu.body, 'pm-site'), 'https://example.com');
+  const fields = [];
+  const walk = node => {
+    if (node.tagName === 'INPUT') fields.push({ name: node.name, type: node.type, value: node.value });
+    for (const child of node.children) walk(child);
+  };
+  walk(menu.body);
+  assert.deepEqual(fields.map(field => field.name), ['username', 'password']);
+  assert.equal(fields[0].value, 'ada@example.com');
+  assert.equal(fields[1].value, 'hunter2');
+  assert.equal(fields[1].type, 'password', 'the password starts masked');
+
+  let cancel = null;
+  const find = node => {
+    if (node.tagName === 'BUTTON' && node.textContent === 'Not now') cancel = node;
+    for (const child of node.children) find(child);
+  };
+  find(menu.body);
+  assert.ok(cancel, 'the card offers a way out');
+  cancel.click();
+  await menu.settle();
+
+  const call = menu.calls.find(entry => entry.type === 'password.confirm');
+  assert.ok(call, 'the answer goes back to the main process');
+  assert.equal(call.payload.choice, 'cancel');
+  assert.ok(menu.calls.some(entry => entry.type === 'popover.close'));
+});

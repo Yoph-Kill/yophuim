@@ -1,4 +1,4 @@
-/* Behaviour for the four pages Yophuim serves itself. One file, switched on
+/* Behaviour for the pages Yophuim serves itself. One file, switched on
    document.body.dataset.page, so the pages stay small and the shared pieces
    (links, times, empty states) are written once. */
 
@@ -796,6 +796,320 @@ function cookies(root) {
   load();
 }
 
+/* ---------------------------------------------------------------- passwords */
+/* The vault is unreadable without the account password, so this page has two
+   faces: a gate that unlocks or creates it, and the list once it is open.
+   Plaintext is only in the page while a row is deliberately shown. */
+function passwords(root) {
+  root.innerHTML = `
+    <div class="wrap">
+      <div class="page-head">
+        <h1>Passwords</h1>
+        <button class="btn" id="lock" type="button" hidden>Lock</button>
+      </div>
+      <p class="lede">Saved passwords are encrypted on this device before they reach your Yoph account. Yoph cannot read them.</p>
+      <section class="card" id="gate"></section>
+      <section class="card" id="add" hidden></section>
+      <section class="card" id="list-card" hidden><ul class="list" id="list"></ul></section>
+      <p class="note" id="note"></p>
+    </div>`;
+
+  const gate = root.querySelector('#gate');
+  const addCard = root.querySelector('#add');
+  const listCard = root.querySelector('#list-card');
+  const list = root.querySelector('#list');
+  const note = root.querySelector('#note');
+  const lock = root.querySelector('#lock');
+  let state = { signedIn: false, enabled: true, unlocked: false, hasVault: false, count: 0 };
+  let entries = [];
+  let hiding = [];
+
+  const say = text => { note.textContent = text || ''; };
+
+  const field = (label, placeholder, type) => {
+    const wrap = el('label', 'pm-field');
+    wrap.append(el('span', null, label));
+    const input = el('input');
+    input.type = type;
+    input.placeholder = placeholder;
+    input.autocomplete = type === 'password' ? 'new-password' : 'off';
+    input.spellcheck = false;
+    wrap.append(input);
+    return { wrap, input };
+  };
+
+  const hideSecrets = () => {
+    for (const restore of hiding) restore();
+    hiding = [];
+  };
+  window.addEventListener('blur', hideSecrets);
+
+  const row = (title, sub, action) => {
+    const line = el('div', 'row');
+    const label = el('div', 'label');
+    label.append(el('b', null, title), el('span', null, sub));
+    line.append(label);
+    if (action) line.append(action);
+    return line;
+  };
+
+  const renderGate = () => {
+    gate.textContent = '';
+    if (!state.signedIn) {
+      gate.hidden = false;
+      const signIn = el('button', 'btn primary', 'Sign in');
+      signIn.type = 'button';
+      signIn.addEventListener('click', () => invoke('account.prompt'));
+      gate.append(row('Sign in to save passwords', 'The vault belongs to your Yoph account.', signIn));
+      return;
+    }
+    if (!state.enabled) {
+      gate.hidden = false;
+      gate.append(row('Not available in incognito', 'Turn off incognito mode to use saved passwords.'));
+      return;
+    }
+    if (state.unlocked) { gate.hidden = true; return; }
+
+    gate.hidden = false;
+    const form = el('form', 'pm-gate');
+    const label = el('div', 'label');
+    label.append(
+      el('b', null, state.hasVault ? 'Unlock saved passwords' : 'Set up saved passwords'),
+      el('span', null, state.hasVault
+        ? 'Enter your Yoph account password to unlock this device.'
+        : 'Your Yoph account password protects the vault. It is never sent to the server.'),
+    );
+    const input = el('input');
+    input.type = 'password';
+    input.autocomplete = state.hasVault ? 'current-password' : 'new-password';
+    input.placeholder = 'Yoph account password';
+    const go = el('button', 'btn primary', state.hasVault ? 'Unlock' : 'Create vault');
+    go.type = 'submit';
+    const buttons = el('div', 'buttons');
+    buttons.append(go);
+    if (state.hasVault) {
+      const reset = el('button', 'btn', 'Reset saved passwords');
+      reset.type = 'button';
+      reset.addEventListener('click', () => renderReset(input.value));
+      buttons.append(reset);
+    }
+    form.append(label, input, buttons);
+    gate.append(form);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      go.disabled = true;
+      const result = await invoke('password.unlock', { password: input.value });
+      go.disabled = false;
+      if (result && result.ok) {
+        input.value = '';
+        say('');
+        await load();
+      } else {
+        say((result && result.message) || 'That password did not unlock your saved passwords.');
+        input.focus();
+        input.select();
+      }
+    });
+    setTimeout(() => input.focus(), 30);
+  };
+
+  const renderReset = password => {
+    gate.textContent = '';
+    const form = el('form', 'pm-gate');
+    const label = el('div', 'label');
+    label.append(
+      el('b', null, 'Reset saved passwords?'),
+      el('span', null, 'This removes every saved password for this account and starts a new vault. The old entries cannot be recovered.'),
+    );
+    const input = el('input');
+    input.type = 'password';
+    input.autocomplete = 'current-password';
+    input.placeholder = 'Yoph account password';
+    input.value = String(password || '');
+    const go = el('button', 'btn primary', 'Delete and start over');
+    go.type = 'submit';
+    const back = el('button', 'btn', 'Back');
+    back.type = 'button';
+    const buttons = el('div', 'buttons');
+    buttons.append(go, back);
+    form.append(label, input, buttons);
+    gate.append(form);
+    back.addEventListener('click', renderGate);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      go.disabled = true;
+      const result = await invoke('password.reset', { password: input.value });
+      go.disabled = false;
+      if (result && result.ok) {
+        say('The old vault is gone and a new one is ready.');
+        await load();
+      } else {
+        say((result && result.message) || 'The vault could not be reset.');
+      }
+    });
+    setTimeout(() => input.focus(), 30);
+  };
+
+  const renderAdd = () => {
+    addCard.textContent = '';
+    const form = el('form', 'pm-add');
+    const site = field('Website', 'example.com', 'text');
+    const user = field('Username or email', '', 'text');
+    const secret = field('Password', '', 'password');
+    const save = el('button', 'btn primary', 'Save password');
+    save.type = 'submit';
+    form.append(site.wrap, user.wrap, secret.wrap, save);
+    addCard.append(form);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      save.disabled = true;
+      const result = await invoke('password.save', {
+        origin: site.input.value, username: user.input.value, password: secret.input.value,
+      });
+      save.disabled = false;
+      if (result && result.ok) {
+        site.input.value = '';
+        user.input.value = '';
+        secret.input.value = '';
+        say('Password saved.');
+        await load();
+      } else {
+        say((result && result.message) || 'That password could not be saved.');
+      }
+    });
+  };
+
+  const renderList = () => {
+    list.textContent = '';
+    if (entries.length === 0) {
+      list.append(el('li', 'empty', 'No saved passwords yet. Add one above, or sign in to a site and Yophuim will offer to save it.'));
+      return;
+    }
+    for (const entry of entries) {
+      const item = el('li', 'pm-row');
+      const what = el('div', 'what');
+      what.append(
+        el('b', null, host(entry.origin)),
+        el('span', 'url', entry.username || 'No username'),
+        el('span', 'url', when(entry.updatedAt)),
+      );
+      const actions = el('div', 'pm-actions');
+      const secret = el('span', 'pm-secret', '••••••••');
+      const show = el('button', 'btn pm-small', 'Show');
+      show.type = 'button';
+      let shown = false;
+      let timer = null;
+      const hide = () => {
+        shown = false;
+        secret.textContent = '••••••••';
+        show.textContent = 'Show';
+        if (timer) { clearTimeout(timer); timer = null; }
+      };
+      hiding.push(hide);
+      show.addEventListener('click', async () => {
+        if (shown) { hide(); return; }
+        const result = await invoke('password.reveal', { id: entry.id });
+        if (!result || !result.ok) {
+          say((result && result.message) || 'That password could not be read.');
+          return;
+        }
+        secret.textContent = result.password;
+        shown = true;
+        show.textContent = 'Hide';
+        timer = setTimeout(hide, 15000);
+      });
+      const copy = el('button', 'btn pm-small', 'Copy');
+      copy.type = 'button';
+      copy.addEventListener('click', async () => {
+        const result = await invoke('password.reveal', { id: entry.id });
+        if (!result || !result.ok) {
+          say((result && result.message) || 'That password could not be read.');
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(result.password);
+          say('Password copied.');
+        } catch {
+          say('The clipboard is not available.');
+        }
+      });
+      const drop = el('button', 'drop');
+      drop.type = 'button';
+      drop.innerHTML = iconSvg('delete', 14);
+      drop.title = 'Remove saved password';
+      let armed = false;
+      drop.addEventListener('click', async () => {
+        if (!armed) {
+          armed = true;
+          drop.classList.add('armed');
+          say(`Press the bin again to remove ${host(entry.origin)}.`);
+          setTimeout(() => { armed = false; drop.classList.remove('armed'); }, 4000);
+          return;
+        }
+        const result = await invoke('password.remove', { id: entry.id });
+        if (result && result.ok) {
+          say('Saved password removed.');
+          await load();
+        } else {
+          say((result && result.message) || 'That password could not be removed.');
+        }
+      });
+      actions.append(secret, show, copy, drop);
+      item.append(what, actions);
+      list.append(item);
+    }
+  };
+
+  const render = () => {
+    hideSecrets();
+    renderGate();
+    const open = state.signedIn && state.enabled && state.unlocked;
+    addCard.hidden = !open;
+    listCard.hidden = !open;
+    lock.hidden = !open;
+    if (open) {
+      renderAdd();
+      renderList();
+    }
+  };
+
+  let restored = false;
+  const load = async () => {
+    /* A boot may still be learning whether a vault exists. Restoring once
+       here also opens it when this machine kept the sealed key. */
+    if (!restored) {
+      restored = true;
+      await invoke('password.restore');
+    }
+    const status = await invoke('password.state');
+    if (status && status.ok) state = status;
+    if (state.signedIn && state.enabled && state.unlocked) {
+      const result = await invoke('password.list');
+      entries = result && result.ok ? result.entries : [];
+      if (result && !result.ok) say(result.message || 'Saved passwords could not be read.');
+    } else {
+      entries = [];
+    }
+    render();
+  };
+
+  lock.addEventListener('click', async () => {
+    await invoke('password.lock');
+    say('');
+    await load();
+  });
+
+  let lastStatus = '';
+  window.yoph.onState(next => {
+    const key = JSON.stringify(next && next.passwords);
+    if (key === lastStatus) return;
+    lastStatus = key;
+    load();
+  });
+
+  load();
+}
+
 /* Every page follows the person's own theme, not only the desktop's. */
 if (window.yophTheme) {
   invoke('page.data').then(data => {
@@ -810,3 +1124,4 @@ if (page === 'settings') settings(root);
 if (page === 'history') history(root);
 if (page === 'bookmarks') bookmarks(root);
 if (page === 'cookies') cookies(root);
+if (page === 'passwords') passwords(root);

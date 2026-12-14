@@ -57,6 +57,11 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
 - A cookies page that lists what the session holds by site, can show the values,
   remove one, or clear them all — reachable from the account menu whether or not
   you are signed in.
+- A password manager that fills a login form on the site it belongs to and
+  offers to save or update it once the page has moved on. Passwords are
+  encrypted on the device with a key derived from the Yoph account password;
+  the account stores only ciphertext. The Passwords page in the account menu
+  lists, reveals, copies and removes them, and locks with one press.
 - A bookmarks bar that keeps what fits and puts the rest behind one button, and
   a Settings card that makes Yophuim the default browser for links from other
   apps.
@@ -100,13 +105,16 @@ docs/           architecture, security, updates, releasing
 - Local copy: `<userData>/cache/data/*.json`; session token sealed with the OS
   keyring, or a per-install key where there is none. `docs/security.md` is
   precise about the difference.
+- Saved passwords: ciphertext and a password-wrapped vault key in the account
+  (`passwords.*` actions), and the vault key sealed on this machine in
+  `<userData>/vault.json`. The plaintext never leaves the device.
 - Nothing else is sent anywhere. No analytics, no crash reporting, no accounts
   beyond your Yoph one.
 
 ## Limits, said plainly
 
-- No extensions and no profiles — the five internal pages (new tab, history,
-  bookmarks, settings, cookies) are the whole surface.
+- No extensions and no profiles — the six internal pages (new tab, history,
+  bookmarks, settings, cookies, passwords) are the whole surface.
 - History is capped at 5,000 rows per account; bookmarks keep tombstones for 90
   days so a delete can travel between machines.
 - Installers are unsigned. Windows shows SmartScreen and macOS needs the

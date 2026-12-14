@@ -6,6 +6,7 @@
 |---|---|---|
 | Session token | `<userData>/account.json` | `safeStorage` (OS keyring: DPAPI, Keychain, libsecret). With no keyring: AES-256-GCM with a per-install key in `account.json.key`, file mode `0600`. |
 | Bookmarks, history, settings | `<userData>/cache/data/*.json` | File mode `0600`, in the user's profile. |
+| Saved passwords | Ciphertext in the account; the vault key in `<userData>/vault.json` | AES-256-GCM on the device. The vault key is wrapped with a key derived from the account password (PBKDF2-SHA256, 600,000 rounds) and sealed again with `safeStorage` for this machine. |
 | The same three documents | The account, `/data/yophuim/` | The API's own auth: only the owner can read them. The website's Files app hides `/data`. |
 
 The keyring case is real encryption. The fallback is not: a key sitting next to
@@ -17,9 +18,14 @@ in the clear — the boot test asserts exactly that.
 ## The page sandbox
 
 - Every tab: `sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`,
-  `webviewTag: false`, no preload.
-- The chrome and the internal pages are the only renderers with a preload,
-  and that preload exposes one function that can send a fixed set of actions.
+  `webviewTag: false`.
+- Every tab carries `src/preload/page.cjs`, but it cannot reach Node. It writes
+  the Yoph token into Yoph's own pages, closes a menu when the page is clicked,
+  and runs the password manager's form detection. It exposes `window.yoph` only
+  to `file://` pages, so a website cannot call the browser's account, file or
+  password actions.
+- The chrome and the internal pages are the only renderers with an action
+  bridge, and that bridge sends a fixed set of actions.
 - `src/main/ipc.js` validates every action and refuses unknown ones by name.
 - The cookies page can read, remove and clear cookies in the default session.
   It never receives a cookie it did not ask for by name, and removal refuses any
@@ -31,6 +37,38 @@ in the clear — the boot test asserts exactly that.
   is denied without a prompt.
 - Both the chrome and the internal pages carry a CSP: `default-src 'none'` plus
   the few things each page actually needs. No inline scripts, no remote code.
+
+## Saved passwords
+
+- The vault key is 32 random bytes. It is wrapped with a key derived from the
+  Yoph account password (PBKDF2-SHA256, 600,000 rounds, 16-byte salt) and
+  sealed with AES-256-GCM. The account stores the salt, the work factor, the
+  wrap IV and the wrapped key; it never sees the account password or the vault
+  key.
+- Each entry is `{username, password}` sealed with the vault key and a fresh
+  12-byte IV. The server stores the origin, IV and ciphertext. It can see which
+  sites have a saved login, but not the login.
+- The vault key is sealed for this machine with `safeStorage`, so a restart
+  does not ask for the account password. With no keyring the same per-install
+  fallback as the session token is used; the section above is precise about
+  what that is and is not.
+- Signing out or locking the vault removes the vault key from memory and from
+  the sealed file. Incognito removes it from memory only, so leaving incognito
+  restores it without asking again. A new machine, or a changed account
+  password, leaves the vault locked until the account password is entered.
+- Autofill only considers the tab's own `location.origin`. It refuses a page
+  with two password fields (sign-up, change-password) and a page with no
+  username field (reset, confirmation), and never overwrites a value the person
+  has typed.
+- A captured login is held in the main process for 1.2 seconds after submit,
+  then offered once the page moves on. Nothing is saved unless the person
+  presses Save or Update. A login identical to the stored one is not offered.
+- The Passwords page reveals one password at a time, hides it after 15 seconds
+  or when the page loses focus, and never puts a password in the list by
+  default. Removal is a two-press action.
+- The server refuses a non-http(s) origin, an origin with a path or query, a
+  non-base64 field, an entry over 16 KB and a second vault create without
+  `replace: true`. Every read and delete is scoped to the signed-in account.
 
 ## What leaves the machine
 
@@ -53,3 +91,8 @@ them, because that is the feature.
   downloads are `https://` only; there is no signature over the manifest yet.
   When builds start shipping, a detached signature checked against a key in the
   app is the next step.
+- Saved passwords protect the account's copy from a database dump, not from a
+  compromised device. While the vault is unlocked, the key is in the app's
+  memory; with no OS keyring, the sealed key sits next to the ciphertext.
+- There is no breach check, password generator, TOTP or passkey support yet.
+  Two devices saving the same origin at the same moment keep the last write.

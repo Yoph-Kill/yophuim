@@ -81,6 +81,7 @@ function account(root) {
     ['history', 'History', 'Ctrl+H', 'history'],
     ['bookmarks', 'Bookmarks', '', 'bookmark'],
     ['cookies', 'Cookies', '', 'cookie'],
+    ['passwords', 'Passwords', data.passwords && data.passwords.count ? String(data.passwords.count) : '', 'key'],
     ['sync', 'Sync now', '', 'sync'],
     ['incognito', data.incognito ? 'Incognito mode on' : 'Incognito mode', data.incognito ? 'On' : 'Off', 'shield'],
     ['signout', 'Sign out', '', 'logout'],
@@ -106,6 +107,7 @@ function account(root) {
     if (id === 'history') { await invoke('tab.new', { url: 'yoph://history' }); close(); return; }
     if (id === 'bookmarks') { await invoke('tab.new', { url: 'yoph://bookmarks' }); close(); return; }
     if (id === 'cookies') { await invoke('tab.new', { url: 'yoph://cookies' }); close(); return; }
+    if (id === 'passwords') { await invoke('tab.new', { url: 'yoph://passwords' }); close(); return; }
     if (id === 'sync') {
       button.querySelector('.hint').textContent = 'Saving…';
       const result = await invoke('sync.now');
@@ -474,6 +476,76 @@ async function runDownload(action, id) {
   }
 }
 
+/* ---------------------------------------------------------- save password */
+/* The card is shown after the person has left the login page. The credential
+   is already held by the main process; this form only lets them correct it. */
+function passwordSave(root) {
+  root.className = 'pop password-save';
+  const update = data.mode === 'update';
+  const head = el('div', 'head');
+  const mark = el('span', 'sparkle');
+  mark.innerHTML = iconSvg('key', 15);
+  head.append(mark, el('span', null, update ? 'Update saved password?' : 'Save this password?'), el('span', 'grow'));
+  root.append(head);
+
+  const site = el('p', 'pm-site', String(data.origin || ''));
+  root.append(site);
+
+  const form = el('form');
+  const username = el('input');
+  username.name = 'username';
+  username.placeholder = 'Username or email';
+  username.autocomplete = 'off';
+  username.spellcheck = false;
+  username.value = String(data.username || '');
+  const password = el('input');
+  password.name = 'password';
+  password.type = 'password';
+  password.placeholder = 'Password';
+  password.autocomplete = 'off';
+  password.value = String(data.password || '');
+
+  const reveal = el('button', 'link pm-show', 'Show');
+  reveal.type = 'button';
+  reveal.addEventListener('click', () => {
+    const shown = password.type === 'text';
+    password.type = shown ? 'password' : 'text';
+    reveal.textContent = shown ? 'Show' : 'Hide';
+  });
+
+  const buttons = el('div', 'buttons');
+  const cancel = el('button', 'ghost', 'Not now');
+  cancel.type = 'button';
+  const save = el('button', 'primary', update ? 'Update' : 'Save');
+  save.type = 'submit';
+  buttons.append(cancel, save);
+  const error = el('p', 'note bad');
+  error.hidden = true;
+  form.append(username, password, reveal, buttons, error);
+  root.append(form);
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    save.disabled = true;
+    const result = await invoke('password.confirm', {
+      choice: 'save', username: username.value, password: password.value,
+    });
+    save.disabled = false;
+    if (result && result.ok) close();
+    else {
+      error.textContent = (result && result.message) || 'That password could not be saved.';
+      error.hidden = false;
+      measure();
+    }
+  });
+  cancel.addEventListener('click', async () => {
+    await invoke('password.confirm', { choice: 'cancel' });
+    close();
+  });
+
+  setTimeout(() => { password.focus(); password.select(); }, 30);
+}
+
 /* ------------------------------------------------------------------ paint */
 function paint() {
   /* A fresh root every time: the painters below attach their click handler to
@@ -492,6 +564,7 @@ function paint() {
   else if (kind === 'bookmark') bookmark(root);
   else if (kind === 'bookmarks') bookmarks(root);
   else if (kind === 'downloads') downloads(root);
+  else if (kind === 'password-save') passwordSave(root);
   measure();
 }
 
