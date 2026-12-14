@@ -46,9 +46,14 @@ const embedded = (() => {
 })();
 
 /* Only Yophuim's own pages get the action bridge. A website cannot call the
-   browser's account, file or password actions. */
+   browser's account, file or password actions, and neither can a downloaded
+   local file that happens to be file://. */
 const internal = (() => {
-  try { return location.protocol === 'file:'; } catch { return false; }
+  try {
+    if (location.protocol !== 'file:') return false;
+    const path = decodeURIComponent(new URL(location.href).pathname);
+    return /\/src\/renderer\/(?:pages\/)?[a-z0-9-]+\.html$/i.test(path);
+  } catch { return false; }
 })();
 
 if (!embedded && internal) {

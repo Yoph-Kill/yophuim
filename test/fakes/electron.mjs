@@ -255,7 +255,8 @@ export function createFakeElectron({ userData = '/tmp/yophuim-test', version = '
     invoke(channel, payload, sender = { id: 1 }) {
       const handler = handlers.get(channel);
       if (!handler) return Promise.reject(new Error('no handler for ' + channel));
-      return handler({ sender }, payload);
+      const event = { sender: { id: 1, getURL: () => 'file:///app/src/renderer/index.html', ...sender } };
+      return handler(event, payload);
     },
   };
 

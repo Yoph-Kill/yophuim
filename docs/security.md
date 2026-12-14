@@ -22,10 +22,12 @@ in the clear — the boot test asserts exactly that.
 - Every tab carries `src/preload/page.cjs`, but it cannot reach Node. It writes
   the Yoph token into Yoph's own pages, closes a menu when the page is clicked,
   and runs the password manager's form detection. It exposes `window.yoph` only
-  to `file://` pages, so a website cannot call the browser's account, file or
-  password actions.
+  to the app's own `src/renderer` pages, so a website or a downloaded local file
+  cannot call the browser's account, file or password actions.
 - The chrome and the internal pages are the only renderers with an action
-  bridge, and that bridge sends a fixed set of actions.
+  bridge, and that bridge sends a fixed set of actions. `src/main/ipc.js` also
+  checks the sender URL against the app's renderer pages, so a `file://` page
+  outside the app is refused even if it obtains the bridge.
 - `src/main/ipc.js` validates every action and refuses unknown ones by name.
 - The cookies page can read, remove and clear cookies in the default session.
   It never receives a cookie it did not ask for by name, and removal refuses any

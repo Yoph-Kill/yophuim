@@ -6,10 +6,25 @@ export const CHANNEL = 'yoph:action';
 export const STATE = 'yoph:state';
 export const EVENT = 'yoph:event';
 
+/* Only the app's own pages may use the action bridge. The preload already
+   hides it from websites, but a downloaded local file is also file://; this
+   check keeps that file away from the account, file and password actions. */
+function internalSender(event) {
+  try {
+    const url = String(event.sender.getURL() || '');
+    if (!url.startsWith('file://')) return false;
+    const path = decodeURIComponent(new URL(url).pathname);
+    return /\/src\/renderer\/(?:pages\/)?[a-z0-9-]+\.html$/i.test(path);
+  } catch {
+    return false;
+  }
+}
+
 export function registerActions({ electron, ipcMain, context }) {
   const { tabs, account, sync, ai, chats, popover, window: win, shell, actions, passwords } = context;
 
   ipcMain.handle(CHANNEL, async (_event, message) => {
+    if (!internalSender(_event)) return { ok: false, message: 'That page cannot use Yophuim actions.' };
     const type = String((message && message.type) || '');
     const payload = message || {};
     try {

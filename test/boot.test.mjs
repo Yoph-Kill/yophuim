@@ -596,3 +596,18 @@ test('a signed-in account creates a vault and saves a password through IPC', asy
   assert.equal(locked.ok, true);
   assert.equal((await ipcMain.invoke('yoph:action', { type: 'password.list' })).entries.length, 0);
 });
+
+test('a local file or a website cannot use the browser actions', async () => {
+  const { ipcMain } = await boot();
+  const local = await ipcMain.invoke('yoph:action', { type: 'page.data' }, {
+    id: 99, getURL: () => 'file:///home/user/evil.html',
+  });
+  assert.equal(local.ok, false);
+  assert.match(local.message, /cannot use/);
+
+  const web = await ipcMain.invoke('yoph:action', { type: 'page.data' }, {
+    id: 98, getURL: () => 'https://example.com/',
+  });
+  assert.equal(web.ok, false);
+  assert.match(web.message, /cannot use/);
+});
