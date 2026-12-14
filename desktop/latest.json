@@ -1,10 +1,10 @@
 {
-  "version": "0.9.2",
+  "version": "0.9.3",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.9.2 makes saved passwords part of the account from the first sign-in: no setup step, and the same vault opens on every device with your Yoph account password. Two-step logins are recognized, including a username page followed by a password page. A locked vault asks for the account password on the first save or when you open the Passwords page, and that page now locks itself again every time.",
+  "notes": "0.9.3 hardens saved passwords: each encrypted login is now bound to the site it belongs to, so a moved ciphertext cannot be shown for another site. The account-first vault from 0.9.2 is unchanged: no setup step, the same vault on every device, two-step logins recognized, and the Passwords page asks for your account password when it opens.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.9.2/Yophuim-Setup-0.9.2.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.9.2/Yophuim-0.9.2-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.9.2/Yophuim-0.9.2-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.9.3/Yophuim-Setup-0.9.3.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.9.3/Yophuim-0.9.3-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.9.3/Yophuim-0.9.3-arm64.dmg"
   }
 }

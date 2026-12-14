@@ -71,10 +71,12 @@ export function newVaultKey() {
   return crypto.randomBytes(32);
 }
 
-/** AES-256-GCM. `data` is the ciphertext with its 16-byte tag appended. */
-export function seal(key, text) {
+/** AES-256-GCM. `data` is the ciphertext with its 16-byte tag appended.
+    `aad` binds the ciphertext to a context, such as the entry's origin. */
+export function seal(key, text, aad = '') {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  if (aad) cipher.setAAD(Buffer.from(String(aad), 'utf8'));
   const body = Buffer.concat([cipher.update(String(text), 'utf8'), cipher.final()]);
   return {
     iv: iv.toString('base64'),
@@ -82,7 +84,7 @@ export function seal(key, text) {
   };
 }
 
-export function open(key, iv, data) {
+export function open(key, iv, data, aad = '') {
   try {
     if (!Buffer.isBuffer(key) || key.length !== 32) return null;
     const raw = Buffer.from(String(data || ''), 'base64');
@@ -90,6 +92,7 @@ export function open(key, iv, data) {
     const body = raw.subarray(0, raw.length - 16);
     const tag = raw.subarray(raw.length - 16);
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(String(iv || ''), 'base64'));
+    if (aad) decipher.setAAD(Buffer.from(String(aad), 'utf8'));
     decipher.setAuthTag(tag);
     return Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8');
   } catch {
@@ -128,13 +131,16 @@ export function unwrapVaultKey(kek, iv, wrappedKey) {
   }
 }
 
-export function encryptEntry(vaultKey, { username = '', password = '' } = {}) {
-  const sealed = seal(vaultKey, JSON.stringify({ u: String(username), p: String(password) }));
+export function encryptEntry(vaultKey, { origin = '', username = '', password = '' } = {}) {
+  const sealed = seal(vaultKey, JSON.stringify({ u: String(username), p: String(password) }), origin);
   return { iv: sealed.iv, cipher: sealed.data };
 }
 
-export function decryptEntry(vaultKey, iv, cipher) {
-  const text = open(vaultKey, iv, cipher);
+export function decryptEntry(vaultKey, iv, cipher, origin = '') {
+  /* Entries saved before 0.9.2 carry no origin in their AAD. Try the bound
+     form first, then the old form, so an upgrade does not lose a login. */
+  let text = origin ? open(vaultKey, iv, cipher, origin) : null;
+  if (!text) text = open(vaultKey, iv, cipher);
   if (!text) return null;
   try {
     const parsed = JSON.parse(text);

@@ -105,3 +105,21 @@ test('an entry keeps the username and password together, encrypted', () => {
 test('the default work factor is the one the app uses', () => {
   assert.equal(VAULT_ITERATIONS, 600000);
 });
+
+test('an entry is bound to the origin it was saved for', () => {
+  const key = newVaultKey();
+  const entry = encryptEntry(key, { origin: 'https://a.example', username: 'ada', password: 'hunter2' });
+  assert.deepEqual(decryptEntry(key, entry.iv, entry.cipher, 'https://a.example'), {
+    username: 'ada', password: 'hunter2',
+  });
+  assert.equal(decryptEntry(key, entry.iv, entry.cipher, 'https://b.example'), null,
+    'an entry moved to another origin does not open');
+});
+
+test('an entry saved before origin binding still opens', () => {
+  const key = newVaultKey();
+  const legacy = seal(key, JSON.stringify({ u: 'ada', p: 'hunter2' }));
+  assert.deepEqual(decryptEntry(key, legacy.iv, legacy.data, 'https://a.example'), {
+    username: 'ada', password: 'hunter2',
+  });
+});

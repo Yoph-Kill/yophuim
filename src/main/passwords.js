@@ -78,7 +78,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
       const id = String(row.id || '');
       const origin = normaliseOrigin(row.origin);
       if (!id || !origin) continue;
-      const read = decryptEntry(vaultKey, row.iv, row.cipher);
+      const read = decryptEntry(vaultKey, row.iv, row.cipher, origin);
       if (!read) continue;
       next.set(id, { id, origin, username: read.username, password: read.password, updatedAt: String(row.updatedAt || '') });
     }
@@ -259,7 +259,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
     const problem = credentialProblem(user, password);
     if (problem) return { ok: false, message: problem };
 
-    const encrypted = encryptEntry(vaultKey, { username: user, password });
+    const encrypted = encryptEntry(vaultKey, { origin: site, username: user, password });
     const result = await account.call('passwords.save', {
       origin: site, iv: encrypted.iv, cipher: encrypted.cipher,
     });

@@ -47,7 +47,10 @@ in the clear — the boot test asserts exactly that.
   key.
 - Each entry is `{username, password}` sealed with the vault key and a fresh
   12-byte IV. The server stores the origin, IV and ciphertext. It can see which
-  sites have a saved login, but not the login.
+  sites have a saved login, but not the login. The origin is authenticated
+  data too, so a ciphertext moved to another site does not open. Entries
+  written by 0.9.0/0.9.1 are read with a compatibility path and are bound when
+  the login is saved again.
 - The vault key is sealed for this machine with the OS keyring
   (`safeStorage`), so a restart does not ask for the account password.
   Without a keyring the key is not written at all: the vault stays locked
