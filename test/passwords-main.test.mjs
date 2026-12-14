@@ -260,6 +260,11 @@ test('resetting a forgotten vault deletes the old entries and starts a new key',
 
   const reset = await passwords.resetVault('new password');
   assert.equal(reset.ok, true, JSON.stringify(reset));
+  assert.deepEqual(
+    world.account.calls.find(call => call.action === 'passwords.reset').body,
+    { password: 'new password' },
+    'the account password goes with the reset',
+  );
   assert.equal(passwords.list().length, 0, 'the old entries are gone');
   assert.equal(world.account.rows.length, 0);
   assert.equal(passwords.status().unlocked, true);

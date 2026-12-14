@@ -1,10 +1,10 @@
 {
-  "version": "0.9.0",
+  "version": "0.9.1",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.9.0 adds saved passwords. Yophuim fills a login form on the site it belongs to, offers to save or update the login once the page moves on, and keeps the encrypted vault in your Yoph account. The Passwords page in the account menu lists, reveals, copies and removes them.",
+  "notes": "0.9.1 adds saved passwords. Yophuim fills a login form on the site it belongs to, offers to save or update the login once the page moves on, and keeps the encrypted vault in your Yoph account. The Passwords page in the account menu lists, reveals, copies and removes them. The vault key is kept only in the OS keyring, and resetting a vault needs your account password.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.9.0/Yophuim-Setup-0.9.0.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.9.0/Yophuim-0.9.0-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.9.0/Yophuim-0.9.0-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.9.1/Yophuim-Setup-0.9.1.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.9.1/Yophuim-0.9.1-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.9.1/Yophuim-0.9.1-arm64.dmg"
   }
 }

@@ -75,6 +75,8 @@ in the clear — the boot test asserts exactly that.
   non-base64 field, an entry over 16 KB and a second vault create without
   `replace: true`. Every read and delete is scoped to the signed-in account,
   and an account is capped at 1,000 saved logins.
+- Resetting a vault requires the current account password. A wrong password
+  leaves the old vault and every entry untouched.
 
 ## What leaves the machine
 

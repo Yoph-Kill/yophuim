@@ -209,7 +209,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
   }
 
   async function resetVault(password) {
-    const result = await account.call('passwords.reset');
+    const result = await account.call('passwords.reset', { password });
     if (!result.ok) return { ok: false, message: describe(result.json, 'The vault could not be reset.') };
     sealed.clear();
     clear();
