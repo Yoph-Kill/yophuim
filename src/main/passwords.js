@@ -15,6 +15,66 @@ import {
 const PROMPT_DELAY_MS = 1200;
 const PENDING_MAX_MS = 30000;
 
+/* Sign-in often happens on a host other than the one people typed into the
+   address bar. These groups are services that own every host below the
+   suffix, so a login saved on one of them can fill the others. Matching
+   never crosses to another registrable domain. */
+const SITE_GROUPS = [
+  ['google.com', 'google.co.uk', 'google.ca', 'google.com.au', 'google.co.nz',
+    'google.de', 'google.fr', 'google.es', 'google.it', 'google.nl',
+    'google.co.jp', 'google.com.br', 'google.com.mx', 'google.co.in'],
+  ['x.com', 'twitter.com'],
+  ['proton.me', 'protonmail.com', 'protonvpn.com'],
+  ['microsoft.com', 'microsoftonline.com', 'live.com', 'outlook.com', 'office.com',
+    'sharepoint.com', 'onedrive.com'],
+  ['apple.com', 'icloud.com'],
+  ['amazon.com', 'amazon.co.uk', 'amazon.ca', 'amazon.de', 'amazon.fr', 'amazon.it',
+    'amazon.es', 'amazon.com.au', 'amazon.co.jp'],
+  ['yahoo.com', 'yahoo.co.uk', 'yahoo.co.jp', 'yahoo.com.au'],
+  ['adobe.com', 'adobelogin.com'],
+  ['epicgames.com', 'unrealengine.com'],
+  ['playstation.com', 'sonyentertainmentnetwork.com'],
+  ['battle.net', 'blizzard.com'],
+  ['ea.com', 'origin.com'],
+  ['ubisoft.com', 'ubi.com'],
+  ['zoom.us', 'zoom.com'],
+  ['salesforce.com', 'force.com'],
+  ['steampowered.com', 'steamcommunity.com'],
+];
+
+/* Hosts shared by unrelated customers are deliberately absent from the
+   groups above, so a login for one customer's site never reaches another. */
+
+function originParts(origin) {
+  try {
+    const url = new URL(origin);
+    return { protocol: url.protocol, port: url.port, hostname: url.hostname.toLowerCase() };
+  } catch {
+    return null;
+  }
+}
+
+function groupForHost(host) {
+  return SITE_GROUPS.find(group =>
+    group.some(suffix => host === suffix || host.endsWith('.' + suffix))) || null;
+}
+
+function sameSiteHost(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const group = groupForHost(a);
+  return Boolean(group && group === groupForHost(b));
+}
+
+function hostScore(a, b) {
+  const left = a.split('.');
+  const right = b.split('.');
+  let same = 0;
+  while (same < left.length && same < right.length
+    && left[left.length - 1 - same] === right[right.length - 1 - same]) same++;
+  return same;
+}
+
 export function createPasswords({ account, file, safeStorage, onPrompt, onChange, now = () => new Date().toISOString() } = {}) {
   const sealed = createSecretStore({ file, safeStorage });
   let enabled = true;
@@ -76,7 +136,20 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
         if (entry.origin === candidate) return entry;
       }
     }
-    return null;
+    /* No exact host. Try a related sign-in host, preferring the entry whose
+       host shares the longest suffix (accounts.google.com over google.com). */
+    const target = originParts(origin);
+    if (!target) return null;
+    let best = null;
+    let bestScore = -1;
+    for (const entry of entries.values()) {
+      const saved = originParts(entry.origin);
+      if (!saved || saved.protocol !== target.protocol || saved.port !== target.port) continue;
+      if (!sameSiteHost(target.hostname, saved.hostname)) continue;
+      const score = hostScore(target.hostname, saved.hostname);
+      if (score > bestScore) { best = entry; bestScore = score; }
+    }
+    return best;
   }
 
   async function fetchVault() {

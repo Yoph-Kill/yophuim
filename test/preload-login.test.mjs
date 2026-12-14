@@ -168,9 +168,10 @@ function buildPage({ pathname = '/login', title = 'Sign in', fields = [], button
   return { document, window, form, inputs, buttons: buttonNodes };
 }
 
-function runPage(page, lookup = null) {
+function runPage(page, lookup = null, options = {}) {
   const sent = [];
   const calls = [];
+  const observers = [];
   const ipcRenderer = {
     sendSync: () => null,
     send: (type, payload) => sent.push({ type, payload }),
@@ -195,14 +196,21 @@ function runPage(page, lookup = null) {
       search: '',
     },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    MutationObserver: class { observe() {} disconnect() {} },
+    MutationObserver: class {
+      constructor(callback) { this.callback = callback; observers.push(this); }
+      observe() {}
+      disconnect() {}
+      trigger() { this.callback([]); }
+    },
     Event: class { constructor(type, opts = {}) { this.type = type; this.bubbles = opts.bubbles; } },
-    setTimeout: () => ({ unref() {} }),
+    setTimeout: options.syncTimers
+      ? (fn => { fn(); return { unref() {} }; })
+      : (() => ({ unref() {} })),
     clearTimeout: () => {},
     console,
   };
   vm.runInNewContext(source, context);
-  return { sent, calls, document: page.document, form: page.form, inputs: page.inputs, buttons: page.buttons };
+  return { sent, calls, document: page.document, form: page.form, inputs: page.inputs, buttons: page.buttons, observers };
 }
 
 const settle = async () => {
@@ -455,3 +463,68 @@ test('one unlabelled text field on a login page is treated as the username', asy
   assert.equal(page.inputs[0].value, 'ada@example.com');
 });
 
+
+test('a Google-style identifier step ignores its hidden password and challenge field', async () => {
+  const page = buildPage({
+    pathname: '/v3/signin/identifier',
+    title: 'Sign in - Google Accounts',
+    fields: [
+      { type: 'text', name: 'identifier', id: 'identifierId', autocomplete: 'username webauthn', 'aria-label': 'Email or phone' },
+      { type: 'password', name: 'hiddenPassword', 'aria-hidden': 'true' },
+      { type: 'text', name: 'ca', id: 'ca', 'aria-label': 'Type the text you hear or see' },
+    ],
+    buttons: [{ type: 'submit', text: 'Next' }],
+  });
+  runPage(page, { username: 'ada@gmail.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada@gmail.com');
+  assert.equal(page.inputs[1].value, '');
+  assert.equal(page.inputs[2].value, '');
+});
+
+test('a password step with a hidden password input still fills the real one', async () => {
+  const page = buildPage({
+    pathname: '/login/password',
+    title: 'Sign in',
+    fields: [
+      { type: 'password', name: 'hiddenPassword', 'aria-hidden': 'true' },
+      { type: 'password', name: 'Passwd', autocomplete: 'current-password' },
+    ],
+    buttons: [{ type: 'submit', text: 'Sign in' }],
+  });
+  runPage(page, { username: 'ada@gmail.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, '');
+  assert.equal(page.inputs[1].value, 'hunter2');
+});
+
+test('an unlabelled extra text field does not hide a clear username field', async () => {
+  const page = buildPage({
+    pathname: '/login',
+    title: 'Sign in',
+    fields: [
+      { type: 'text', name: 'identifier', autocomplete: 'username' },
+      { type: 'text', name: 'extra', placeholder: 'Optional' },
+    ],
+    buttons: [{ type: 'submit', text: 'Continue' }],
+  });
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada@example.com');
+  assert.equal(page.inputs[1].value, '');
+});
+
+test('a login form drawn after load is filled when it appears', async () => {
+  const page = buildPage({ fields: [], buttons: [] });
+  const run = runPage(page, { username: 'ada@example.com', password: 'hunter2' }, { syncTimers: true });
+  await settle();
+  assert.equal(run.calls.length, 0);
+
+  const username = new Node('input', { type: 'text', name: 'username', autocomplete: 'username' });
+  const password = new Node('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
+  page.form.append(username, password);
+  run.observers[0].trigger();
+  await settle();
+  assert.equal(username.value, 'ada@example.com');
+  assert.equal(password.value, 'hunter2');
+});

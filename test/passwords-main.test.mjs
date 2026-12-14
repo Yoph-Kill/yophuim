@@ -466,3 +466,72 @@ test('a login saved without www is found with www, and updates the same entry', 
   });
   assert.equal(passwords.lookup('http://www.example.com'), null, 'the scheme still has to match');
 });
+
+test('a login saved on the site fills its sign-in host', async () => {
+  const world = setup();
+  const passwords = world.passwords;
+  passwords.setSession(true, 'ada');
+  await passwords.unlock('correct horse battery staple');
+
+  await passwords.save({ origin: 'https://google.com', username: 'ada@gmail.com', password: 'hunter2' });
+  assert.deepEqual(passwords.lookup('https://accounts.google.com'), {
+    username: 'ada@gmail.com', password: 'hunter2',
+  });
+  assert.deepEqual(passwords.lookup('https://mail.google.com'), {
+    username: 'ada@gmail.com', password: 'hunter2',
+  });
+
+  await passwords.save({ origin: 'https://proton.me', username: 'ada@proton.me', password: 'hunter3' });
+  assert.deepEqual(passwords.lookup('https://account.proton.me'), {
+    username: 'ada@proton.me', password: 'hunter3',
+  });
+
+  await passwords.save({ origin: 'https://x.com', username: 'ada', password: 'hunter4' });
+  assert.deepEqual(passwords.lookup('https://twitter.com'), {
+    username: 'ada', password: 'hunter4',
+  });
+});
+
+test('a login saved on a sign-in host fills the bare site and updates one row', async () => {
+  const world = setup();
+  const passwords = world.passwords;
+  passwords.setSession(true, 'ada');
+  await passwords.unlock('correct horse battery staple');
+
+  await passwords.save({ origin: 'https://accounts.google.com', username: 'ada@gmail.com', password: 'hunter2' });
+  assert.deepEqual(passwords.lookup('https://google.com'), {
+    username: 'ada@gmail.com', password: 'hunter2',
+  });
+  const updated = await passwords.save({ origin: 'https://google.com', username: 'ada@gmail.com', password: 'newpass' });
+  assert.equal(updated.ok, true, JSON.stringify(updated));
+  assert.equal(world.account.rows.length, 1, 'related hosts share one saved login');
+  assert.deepEqual(passwords.lookup('https://accounts.google.com'), {
+    username: 'ada@gmail.com', password: 'newpass',
+  });
+});
+
+test('related hosts still need the same scheme and port', async () => {
+  const world = setup();
+  const passwords = world.passwords;
+  passwords.setSession(true, 'ada');
+  await passwords.unlock('correct horse battery staple');
+
+  await passwords.save({ origin: 'https://example.com', username: 'ada', password: 'hunter2' });
+  assert.equal(passwords.lookup('http://login.example.com'), null, 'no filling over plain HTTP');
+  assert.equal(passwords.lookup('https://login.example.com:8443'), null, 'the port still has to match');
+});
+
+test('unrelated hosts and shared hosting suffixes never share a login', async () => {
+  const world = setup();
+  const passwords = world.passwords;
+  passwords.setSession(true, 'ada');
+  await passwords.unlock('correct horse battery staple');
+
+  await passwords.save({ origin: 'https://example.com', username: 'ada', password: 'hunter2' });
+  assert.equal(passwords.lookup('https://notexample.com'), null);
+  assert.equal(passwords.lookup('https://evil.example.com'), null, 'a generic subdomain is a different site');
+  assert.equal(passwords.lookup('https://login.example.com'), null, 'only the bare site and its www form match');
+
+  await passwords.save({ origin: 'https://github.io', username: 'ada', password: 'hunter3' });
+  assert.equal(passwords.lookup('https://someone.github.io'), null, 'shared hosting is not one site');
+});

@@ -90,12 +90,24 @@ const isTop = (() => {
 })();
 
 const isWeb = (() => {
-  try { return location.protocol === 'https:' || location.protocol === 'http:'; } catch { return false; }
+  try {
+    if (location.protocol === 'https:') return true;
+    /* A password must never travel over plain HTTP. Local development is the
+       one exception, and only on the loopback host. */
+    return location.protocol === 'http:'
+      && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  } catch {
+    return false;
+  }
 })();
 
 function visible(element) {
   try {
     if (!element || element.disabled) return false;
+    /* Google and other two-step pages keep a real password input in the form
+       but mark it aria-hidden; it must not make the page look like a
+       password form. */
+    if (String(element.getAttribute && element.getAttribute('aria-hidden')) === 'true') return false;
     const style = window.getComputedStyle(element);
     if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
     const rect = element.getBoundingClientRect();
@@ -120,11 +132,13 @@ function usernameish(element) {
 }
 
 /* Fields that share a form with a password but are not a login name: a
-   captcha, a one-time code, a search box, a coupon, a billing field. */
+   captcha, a one-time code, a search box, a coupon, a billing field. Google
+   puts its "type the text you hear or see" challenge beside the identifier,
+   so the label has to count as well as the name. */
 function notUsernameField(element) {
   const hay = [element.name, element.id, element.getAttribute('placeholder'),
     element.getAttribute('aria-label'), element.getAttribute('autocomplete')].filter(Boolean).join(' ').toLowerCase();
-  return /captcha|otp|one-time|verification|verify|code|token|search|query|promo|coupon|discount|zip|postal|address|city|state|country|card|cvc|cvv|expiry|ext\b/.test(hay);
+  return /captcha|recaptcha|challenge|otp|one-time|verification|verify|hear or see|type the text|code|token|search|query|promo|coupon|discount|zip|postal|address|city|state|country|card|cvc|cvv|expiry|ext\b/.test(hay);
 }
 
 function looksLikeUsername(element) {
@@ -277,12 +291,20 @@ function findUsernameOnly() {
     seen.add(form);
     const fields = Array.from(form.querySelectorAll('input'))
       .filter(item => usernameish(item) && visible(item) && !notUsernameField(item));
-    if (fields.length !== 1) continue;
+    if (fields.length === 0) continue;
+    /* A login form can carry a second text field that is not a name, such as
+       Google's audio captcha. When the form is otherwise ambiguous, only a
+       field whose own labels say username/email/login is safe to fill. */
+    let username = fields.length === 1 ? fields[0] : null;
+    if (!username) {
+      const strong = fields.filter(looksLikeUsername);
+      if (strong.length !== 1) continue;
+      username = strong[0];
+    }
     /* A hidden password input is common on the first step (password managers
        use it); only a visible one means this is not a username step. */
     if (Array.from(form.querySelectorAll('input[type="password"]')).some(visible)) continue;
     if (formLooksLikeNotLogin(form, false) || notLoginButton(form)) continue;
-    const username = fields[0];
     const hinted = looksLikeUsername(username) || typeOf(username) === 'email';
     if (!hinted && !pageLooksLikeLogin()) continue;
     if (!(loginButton(form) || pageLooksLikeLogin())) continue;
@@ -323,6 +345,9 @@ function fill(input, value) {
 }
 
 let filling = false;
+let lastLookupAt = 0;
+const LOOKUP_COOLDOWN_MS = 2000;
+
 async function autofill() {
   if (!isTop || !isWeb || filling) return;
   const fields = findLogin();
@@ -330,6 +355,9 @@ async function autofill() {
   if (!fields && !userOnly) return;
   if (fields && fields.password.value) return;
   if (userOnly && userOnly.username.value) return;
+  const now = Date.now();
+  if (now - lastLookupAt < LOOKUP_COOLDOWN_MS) return;
+  lastLookupAt = now;
   filling = true;
   let result = null;
   try {
@@ -394,6 +422,16 @@ function startPasswords() {
   if (!isTop || !isWeb) return;
 
   const tryFill = () => { autofill().catch(() => {}); };
+  /* A login form can be drawn well after load, and a two-step sign-in replaces
+     the username step with a password step without a navigation. Retry a few
+     times after each sign-in action, but let autofill's cooldown keep this
+     from asking the vault over and over. */
+  const retryFill = () => {
+    for (const delay of [250, 900, 1800]) {
+      const timer = setTimeout(tryFill, delay);
+      if (timer && timer.unref) timer.unref();
+    }
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', tryFill, { once: true });
@@ -402,16 +440,25 @@ function startPasswords() {
   }
   /* Frameworks often draw the form a frame or two later, and a page restored
      from the back/forward cache is painted before its scripts run. */
-  setTimeout(tryFill, 700);
+  for (const delay of [400, 900, 1800, 3500, 7000]) {
+    const timer = setTimeout(tryFill, delay);
+    if (timer && timer.unref) timer.unref();
+  }
   window.addEventListener('pageshow', () => setTimeout(tryFill, 200));
-  window.addEventListener('popstate', () => setTimeout(tryFill, 200));
-  window.addEventListener('hashchange', () => setTimeout(tryFill, 200));
+  window.addEventListener('popstate', retryFill);
+  window.addEventListener('hashchange', retryFill);
+
+  document.addEventListener('focusin', () => {
+    const timer = setTimeout(tryFill, 80);
+    if (timer && timer.unref) timer.unref();
+  }, true);
 
   document.addEventListener('submit', event => {
     const form = event.target;
     if (!form || !form.querySelector) return;
     if (form.querySelector('input[type="password"]')) capture();
     else rememberUsername();
+    retryFill();
   }, true);
 
   document.addEventListener('click', event => {
@@ -427,6 +474,7 @@ function startPasswords() {
     const form = button.form || button.closest('form') || button.parentElement;
     if (form && form.querySelector && form.querySelector('input[type="password"]')) capture();
     else rememberUsername();
+    retryFill();
   }, true);
 
   document.addEventListener('keydown', event => {
@@ -436,18 +484,24 @@ function startPasswords() {
     const form = target.form || target.closest('form') || target.parentElement;
     if (form && form.querySelector && form.querySelector('input[type="password"]')) capture();
     else rememberUsername();
+    retryFill();
   }, true);
 
-  /* A single-page sign-in may replace the form without a navigation. A short
-     observer catches the form as it appears; it stops once the page is done. */
+  /* A single-page sign-in may replace the form without a navigation. Keep the
+     observer for the life of the page; the debounce and the lookup cooldown
+     keep it cheap. */
   try {
     let scheduled = null;
     const observer = new MutationObserver(() => {
       if (scheduled) return;
-      scheduled = setTimeout(() => { scheduled = null; tryFill(); }, 300);
+      scheduled = setTimeout(() => { scheduled = null; tryFill(); }, 250);
     });
-    observer.observe(document.documentElement, { childList: true, subtree: true });
-    setTimeout(() => observer.disconnect(), 30000);
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['type', 'autocomplete', 'hidden', 'aria-hidden'],
+    });
   } catch { /* no MutationObserver */ }
 }
 
