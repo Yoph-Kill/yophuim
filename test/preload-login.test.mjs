@@ -55,6 +55,7 @@ class Node {
   }
 
   matches(selector) {
+    if (selector.trim() === '*') return true;
     return selector.split(',').some(part => {
       const match = part.trim().match(/^([a-z0-9]+)?(?:\[([\w-]+)(?:="([^"]*)")?\])?$/i);
       if (!match) return false;
@@ -527,4 +528,92 @@ test('a login form drawn after load is filled when it appears', async () => {
   await settle();
   assert.equal(username.value, 'ada@example.com');
   assert.equal(password.value, 'hunter2');
+});
+
+test('an "Email address" label is a username, not a postal address', async () => {
+  const page = buildPage({
+    fields: [
+      { type: 'email', id: 'email', name: 'email' },
+      { type: 'password', name: 'password', autocomplete: 'current-password' },
+    ],
+    buttons: [{ type: 'submit', text: 'Sign in' }],
+  });
+  const label = new Node('label', { for: 'email' }, 'Email address');
+  label.parent = page.form;
+  label.form = page.form;
+  page.form.children.unshift(label);
+
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada@example.com');
+  assert.equal(page.inputs[1].value, 'hunter2');
+});
+
+test('fields inside an open shadow root are found and filled', async () => {
+  const page = buildPage({ fields: [], buttons: [] });
+  const host = new Node('div');
+  page.form.append(host);
+  const shadow = new Node('#shadow-root');
+  host.append(shadow);
+  host.shadowRoot = shadow;
+  const username = new Node('input', { type: 'text', name: 'username', autocomplete: 'username' });
+  const password = new Node('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
+  shadow.append(username, password, new Node('button', { type: 'submit' }, 'Sign in'));
+
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(username.value, 'ada@example.com');
+  assert.equal(password.value, 'hunter2');
+});
+
+test('two password fields use the one marked current-password', async () => {
+  const page = buildPage({
+    fields: [
+      { type: 'text', name: 'username', autocomplete: 'username' },
+      { type: 'password', name: 'new', autocomplete: 'new-password' },
+      { type: 'password', name: 'current', autocomplete: 'current-password' },
+    ],
+    buttons: [{ type: 'submit', text: 'Sign in' }],
+  });
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada@example.com');
+  assert.equal(page.inputs[1].value, '');
+  assert.equal(page.inputs[2].value, 'hunter2');
+});
+
+test('a username field marked username fills without a login title or button', async () => {
+  const page = buildPage({
+    pathname: '/',
+    title: 'Welcome',
+    fields: [{ type: 'text', name: 'login', autocomplete: 'username' }],
+    buttons: [],
+  });
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada@example.com');
+});
+
+test('a newsletter email field is not filled just because it is an email', async () => {
+  const page = buildPage({
+    pathname: '/blog',
+    title: 'Blog',
+    fields: [{ type: 'email', name: 'email', autocomplete: 'email' }],
+    buttons: [{ type: 'submit', text: 'Subscribe' }],
+  });
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, '');
+});
+
+test('a current-password field fills even when the page title says nothing', async () => {
+  const page = buildPage({
+    pathname: '/',
+    title: 'Welcome',
+    fields: [{ type: 'password', name: 'password', autocomplete: 'current-password' }],
+    buttons: [],
+  });
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'hunter2');
 });

@@ -42,8 +42,29 @@ const SITE_GROUPS = [
   ['steampowered.com', 'steamcommunity.com'],
 ];
 
-/* Hosts shared by unrelated customers are deliberately absent from the
-   groups above, so a login for one customer's site never reaches another. */
+/* Hosts shared by unrelated customers. A saved login for the suffix itself
+   must not be offered to every site below it. */
+const PUBLIC_SUFFIXES = new Set([
+  'co.uk', 'org.uk', 'ac.uk', 'gov.uk', 'com.au', 'net.au', 'org.au', 'co.nz',
+  'co.jp', 'ne.jp', 'or.jp', 'com.br', 'com.mx', 'com.ar', 'com.tr', 'com.cn',
+  'com.hk', 'com.sg', 'com.tw', 'co.kr', 'co.in', 'co.za', 'com.ng', 'com.eg',
+  'com.sa', 'com.ae', 'co.il', 'com.pl', 'com.ua', 'com.ru', 'co.id', 'com.my',
+  'com.ph', 'com.vn', 'co.th', 'com.pk', 'com.bd', 'com.co', 'com.pe', 'com.cl',
+  'github.io', 'gitlab.io', 'bitbucket.io', 'pages.dev', 'workers.dev',
+  'vercel.app', 'netlify.app', 'herokuapp.com', 'appspot.com', 'blogspot.com',
+  'cloudfront.net', 'azurewebsites.net', 'web.app', 'firebaseapp.com',
+  's3.amazonaws.com', 'notion.site', 'wordpress.com', 'tumblr.com',
+  'myshopify.com', 'wixsite.com', 'weebly.com', 'onrender.com', 'fly.dev',
+  'glitch.me', 'repl.co', 'replit.app', 'ngrok.io', 'ngrok-free.app',
+]);
+
+/* A site commonly puts its sign-in on one child host. Only these labels are
+   allowed to borrow a login from the bare site, and only one level deep. */
+const AUTH_LABELS = new Set([
+  'login', 'signin', 'sign-in', 'account', 'accounts', 'auth', 'sso', 'id',
+  'myaccount', 'secure', 'app', 'mail', 'portal', 'members', 'dashboard',
+  'console', 'web', 'admin', 'passport', 'identity', 'session', 'my', 'www',
+]);
 
 function originParts(origin) {
   try {
@@ -63,7 +84,27 @@ function sameSiteHost(a, b) {
   if (!a || !b) return false;
   if (a === b) return true;
   const group = groupForHost(a);
-  return Boolean(group && group === groupForHost(b));
+  if (group && group === groupForHost(b)) return true;
+
+  /* A bare site and its one sign-in child: example.com and
+     login.example.com. Sibling subdomains and deeper names do not match. */
+  if (!a.includes('.') || !b.includes('.')) return false;
+  const parent = a.length < b.length ? a : b;
+  const child = parent === a ? b : a;
+  if (child.endsWith('.' + parent)) {
+    if (PUBLIC_SUFFIXES.has(parent)) return false;
+    const label = child.slice(0, child.length - parent.length - 1);
+    if (!label.includes('.') && AUTH_LABELS.has(label)) return true;
+  }
+
+  /* Two sign-in hosts under the same site: login.example.com and
+     app.example.com. A shared hosting suffix is never one site. */
+  const parentA = a.slice(a.indexOf('.') + 1);
+  const parentB = b.slice(b.indexOf('.') + 1);
+  return parentA === parentB
+    && !PUBLIC_SUFFIXES.has(parentA)
+    && AUTH_LABELS.has(a.slice(0, a.indexOf('.')))
+    && AUTH_LABELS.has(b.slice(0, b.indexOf('.')));
 }
 
 function hostScore(a, b) {

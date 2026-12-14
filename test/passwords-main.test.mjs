@@ -529,9 +529,33 @@ test('unrelated hosts and shared hosting suffixes never share a login', async ()
 
   await passwords.save({ origin: 'https://example.com', username: 'ada', password: 'hunter2' });
   assert.equal(passwords.lookup('https://notexample.com'), null);
-  assert.equal(passwords.lookup('https://evil.example.com'), null, 'a generic subdomain is a different site');
-  assert.equal(passwords.lookup('https://login.example.com'), null, 'only the bare site and its www form match');
+  assert.equal(passwords.lookup('https://evil.example.com'), null, 'a non-sign-in subdomain is a different site');
+  assert.equal(passwords.lookup('https://login.evil.example.com'), null, 'only one level below the bare site matches');
 
   await passwords.save({ origin: 'https://github.io', username: 'ada', password: 'hunter3' });
   assert.equal(passwords.lookup('https://someone.github.io'), null, 'shared hosting is not one site');
+  assert.equal(passwords.lookup('https://login.github.io'), null, 'shared hosting is not one site');
+});
+
+test('a bare site fills a one-level sign-in host', async () => {
+  const world = setup();
+  const passwords = world.passwords;
+  passwords.setSession(true, 'ada');
+  await passwords.unlock('correct horse battery staple');
+
+  await passwords.save({ origin: 'https://example.com', username: 'ada', password: 'hunter2' });
+  assert.deepEqual(passwords.lookup('https://login.example.com'), {
+    username: 'ada', password: 'hunter2',
+  });
+  assert.deepEqual(passwords.lookup('https://accounts.example.com'), {
+    username: 'ada', password: 'hunter2',
+  });
+  assert.deepEqual(passwords.lookup('https://example.com'), {
+    username: 'ada', password: 'hunter2',
+  });
+
+  await passwords.save({ origin: 'https://login.example.org', username: 'ada', password: 'hunter3' });
+  assert.deepEqual(passwords.lookup('https://app.example.org'), {
+    username: 'ada', password: 'hunter3',
+  }, 'two sign-in hosts on the same site share the login');
 });
