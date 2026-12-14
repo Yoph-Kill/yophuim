@@ -617,3 +617,150 @@ test('a current-password field fills even when the page title says nothing', asy
   await settle();
   assert.equal(page.inputs[0].value, 'hunter2');
 });
+
+test('a login form with a "new account" heading still fills', async () => {
+  const page = buildPage({
+    pathname: '/login',
+    title: 'Netflix',
+    headings: ['Enter your info to sign in', 'Or get started with a new account.'],
+    fields: [
+      { type: 'text', name: 'userLoginId', autocomplete: 'email' },
+      { type: 'password', name: 'password', autocomplete: 'password' },
+    ],
+    buttons: [{ type: 'submit', text: 'Continue' }],
+  });
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada@example.com');
+  assert.equal(page.inputs[1].value, 'hunter2');
+});
+
+test('a sign-up button beside the primary continue button does not block a username step', async () => {
+  const page = buildPage({
+    pathname: '/login',
+    title: 'Log In',
+    fields: [{ type: 'text', id: 'login-username', autocomplete: 'username' }],
+    buttons: [
+      { type: 'submit', text: 'Continue' },
+      { type: 'submit', text: 'Continue with Google' },
+      { type: 'submit', text: "Don't have an account? Sign up" },
+    ],
+  });
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada@example.com');
+});
+
+test('a sign-in form inside a subframe is filled', async () => {
+  const page = buildPage({
+    fields: [
+      { type: 'text', name: 'username', autocomplete: 'username' },
+      { type: 'password', name: 'password', autocomplete: 'current-password' },
+    ],
+    buttons: [{ type: 'submit', text: 'Sign in' }],
+  });
+  page.window.top = { different: true };
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada@example.com');
+  assert.equal(page.inputs[1].value, 'hunter2');
+});
+
+test('two sign-in forms on one page are both filled', async () => {
+  const html = new Node('html');
+  const body = new Node('body');
+  const forms = [];
+  const inputs = [];
+  for (const id of ['header', 'main']) {
+    const form = new Node('form');
+    const username = new Node('input', { type: 'text', name: 'username', id: 'u-' + id, autocomplete: 'username' });
+    const password = new Node('input', { type: 'password', name: 'password', id: 'p-' + id, autocomplete: 'current-password' });
+    form.append(username, password, new Node('button', { type: 'submit' }, 'Sign in'));
+    body.append(form);
+    forms.push(form);
+    inputs.push(username, password);
+  }
+  html.append(body);
+  const document = {
+    title: 'Log in',
+    pathname: '/login',
+    readyState: 'complete',
+    body,
+    documentElement: html,
+    listeners: new Map(),
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, []);
+      this.listeners.get(type).push(fn);
+    },
+    querySelectorAll(selector) { return html.querySelectorAll(selector); },
+  };
+  const window = {
+    top: null,
+    opener: undefined,
+    addEventListener() {},
+    getComputedStyle: node => ({
+      display: node.hidden ? 'none' : 'block',
+      visibility: 'visible',
+      opacity: '1',
+    }),
+  };
+  window.top = window;
+  runPage({ document, window, form: forms[0], inputs, buttons: [] },
+    { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(inputs[0].value, 'ada@example.com');
+  assert.equal(inputs[1].value, 'hunter2');
+  assert.equal(inputs[2].value, 'ada@example.com');
+  assert.equal(inputs[3].value, 'hunter2');
+});
+
+test('submitting the second of two forms captures that form', async () => {
+  const html = new Node('html');
+  const body = new Node('body');
+  const forms = [];
+  const inputs = [];
+  for (const id of ['header', 'main']) {
+    const form = new Node('form');
+    const username = new Node('input', { type: 'text', name: 'username', id: 'u-' + id, autocomplete: 'username' });
+    const password = new Node('input', { type: 'password', name: 'password', id: 'p-' + id, autocomplete: 'current-password' });
+    form.append(username, password, new Node('button', { type: 'submit' }, 'Sign in'));
+    body.append(form);
+    forms.push(form);
+    inputs.push(username, password);
+  }
+  html.append(body);
+  const document = {
+    title: 'Log in',
+    pathname: '/login',
+    readyState: 'complete',
+    body,
+    documentElement: html,
+    listeners: new Map(),
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, []);
+      this.listeners.get(type).push(fn);
+    },
+    querySelectorAll(selector) { return html.querySelectorAll(selector); },
+  };
+  const window = {
+    top: null,
+    opener: undefined,
+    addEventListener() {},
+    getComputedStyle: node => ({
+      display: node.hidden ? 'none' : 'block',
+      visibility: 'visible',
+      opacity: '1',
+    }),
+  };
+  window.top = window;
+  const run = runPage({ document, window, form: forms[0], inputs, buttons: [] },
+    { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  inputs[2].value = 'typed@example.com';
+  inputs[3].value = 'typed-password';
+  fire(run.document, 'submit', { target: forms[1], preventDefault() {} });
+  assert.equal(run.sent.length, 1);
+  assert.equal(run.sent[0].type, 'yoph:pm-capture');
+  assert.equal(run.sent[0].payload.username, 'typed@example.com');
+  assert.equal(run.sent[0].payload.password, 'typed-password');
+});

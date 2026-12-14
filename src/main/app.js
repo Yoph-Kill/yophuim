@@ -1216,11 +1216,22 @@ export async function start(electron, options = {}) {
 
   /* The page preload is the only thing that knows what a login form looks
      like. It asks for the credential for its own origin and reports a submit;
-     both routes insist the sender is a real tab and the origin is a bare
-     http(s) site. A page cannot reach ipcRenderer, so it cannot spoof either. */
+     these routes insist the sender is a real tab and the origin is a bare
+     http(s) site. A page cannot reach ipcRenderer, so it cannot spoof either.
+     A tab can also host cross-origin sign-in iframes (Apple, for example), so
+     the sender frame, not the tab's top URL, owns the origin that asked. */
+  function senderOrigin(event) {
+    try {
+      const frame = event.senderFrame;
+      const origin = frame && frame.url ? originOf(frame.url) : '';
+      if (origin) return origin;
+    } catch { /* frame already gone */ }
+    return normaliseOrigin(event.sender.getURL());
+  }
+
   ipcMain.handle('yoph:pm-lookup', (event, payload) => {
     if (!tabs.ownsWebContents(event.sender) || incognito) return { ok: false, credentials: null };
-    const sender = normaliseOrigin(event.sender.getURL());
+    const sender = senderOrigin(event);
     const asked = normaliseOrigin(payload && payload.origin);
     if (!sender || asked !== sender) return { ok: false, credentials: null };
     return { ok: true, credentials: passwords.lookup(sender) };
@@ -1228,8 +1239,8 @@ export async function start(electron, options = {}) {
   ipcMain.on('yoph:pm-capture', (event, payload) => {
     if (!tabs.ownsWebContents(event.sender) || incognito) return;
     const origin = normaliseOrigin(payload && payload.origin);
-    const sender = normaliseOrigin(event.sender.getURL());
-    if (!origin || (sender && origin !== sender)) return;
+    const sender = senderOrigin(event);
+    if (!origin || !sender || origin !== sender) return;
     const tabId = tabs.idForWebContents(event.sender);
     if (!tabId) return;
     passwords.capture({
@@ -1245,8 +1256,8 @@ export async function start(electron, options = {}) {
   ipcMain.on('yoph:pm-username', (event, payload) => {
     if (!tabs.ownsWebContents(event.sender) || incognito) return;
     const origin = normaliseOrigin(payload && payload.origin);
-    const sender = normaliseOrigin(event.sender.getURL());
-    if (!origin || (sender && origin !== sender)) return;
+    const sender = senderOrigin(event);
+    if (!origin || !sender || origin !== sender) return;
     const tabId = tabs.idForWebContents(event.sender);
     if (!tabId) return;
     passwords.rememberUsername({

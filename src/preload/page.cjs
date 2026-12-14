@@ -85,10 +85,6 @@ try {
    own scripts never see a credential except as the value of its own inputs,
    which is what a person signing in would type anyway. */
 
-const isTop = (() => {
-  try { return window.top === window; } catch { return false; }
-})();
-
 const isWeb = (() => {
   try {
     if (location.protocol === 'https:') return true;
@@ -284,8 +280,10 @@ function loginButton(form) {
 }
 
 function notLoginButton(form) {
-  return submitLabels(form).some(label =>
-    /sign up|signup|register|create account|subscribe|newsletter|search|forgot|reset/i.test(label));
+  const first = submitLabels(form)[0] || '';
+  if (!first) return false;
+  return /sign up|signup|register|create account|subscribe|newsletter|search|forgot|reset/i.test(first)
+    && !/sign in|signin|log in|login|continue|next|verify|unlock|authorize|approve/i.test(first);
 }
 
 /* A reset, sign-up, change-password or subscribe form shares the shape of a
@@ -308,9 +306,10 @@ function formLooksLikeNotLogin(form, passwordOnly) {
   }
   const first = submitLabels(form)[0] || '';
   if (/sign\s*up|signup|register|create\s+account|join/i.test(first)) return true;
-  if (/(reset|forgot|recover|create|change|confirm|new|choose|set|update|sign\s*up|signup|register)\s*(your\s*)?(account\s*)?(password|account)/.test(headings)) {
+  if (/(reset|forgot|recover|create|change|confirm|choose|set|update|sign\s*up|signup|register)\s*(your\s*)?(account\s*)?(password|account)/.test(headings)) {
     return true;
   }
+  if (/\bnew\s+password\b/.test(headings)) return true;
   return passwordOnly
     && /new\s*password|confirm\s*password|re-?enter|repeat\s*password|choose\s*password|set\s*password|update\s*password|\b(reset|recover|change|create)\s+(your\s+|a\s+)?(account\s+)?password\b/.test(text);
 }
@@ -327,20 +326,33 @@ function pageLooksLikeLogin() {
 }
 
 /* One visible password field plus one username-like field is a login form.
-   Two password fields are a sign-up or change form. A password field with no
-   visible username is the second step of a two-step sign-in, or a
-   password-only prompt; it is filled only when the form or page says login. */
-function findLogin() {
-  const passwords = allInputs().filter(input => typeOf(input) === 'password' && visible(input));
-  if (!passwords.length) return null;
-  const current = passwords.filter(input =>
-    /(^|\s)current-password(\s|$)/.test(String(input.getAttribute('autocomplete') || '').toLowerCase()));
-  const password = current.length === 1 ? current[0] : (passwords.length === 1 ? passwords[0] : null);
-  if (!password) return null;
+   A password field with no visible username is the second step of a two-step
+   sign-in, or a password-only prompt; it is filled only when the form or page
+   says login. Several sign-in forms can share a page (a header form and a
+   main form), so each password field is considered separately. */
+function currentPassword(input) {
+  return /(^|\s)current-password(\s|$)/.test(
+    String(input.getAttribute('autocomplete') || '').toLowerCase());
+}
+
+function newPassword(input) {
+  return /(^|\s)new-password(\s|$)/.test(
+    String(input.getAttribute('autocomplete') || '').toLowerCase());
+}
+
+function orderedPasswords(inputs) {
+  const passwords = inputs.filter(input => typeOf(input) === 'password' && visible(input));
+  return [
+    ...passwords.filter(currentPassword),
+    ...passwords.filter(input => !currentPassword(input)),
+  ];
+}
+
+function loginFor(password, inputs) {
+  if (!password || newPassword(password)) return null;
   const autocomplete = String(password.getAttribute('autocomplete') || '').toLowerCase();
-  if (/(^|\s)new-password(\s|$)/.test(autocomplete)) return null;
   const form = formOf(password);
-  if (pageLooksLikeNotLogin() && !/(^|\s)current-password(\s|$)/.test(autocomplete)) return null;
+  if (pageLooksLikeNotLogin() && !currentPassword(password)) return null;
 
   const visibleText = Array.from(form.querySelectorAll('input'))
     .filter(input => usernameish(input) && visible(input) && !notUsernameField(input));
@@ -355,40 +367,32 @@ function findLogin() {
     /* Some sign-in pages draw the username and the password in separate
        wrappers rather than one form. One visible text field above the
        password on the whole page is safe enough to treat as the username. */
-    const pageFields = allInputs()
+    const pageFields = inputs
       .filter(input => usernameish(input) && visible(input) && !notUsernameField(input));
     if (pageFields.length === 1 && (pageFields[0].compareDocumentPosition(password) & 4)) {
       username = pageFields[0];
     }
   }
   if (formLooksLikeNotLogin(form, !username)) return null;
-  if (username) return { username, password };
+  if (username) return { username, password, form };
 
   const hiddenUsername = Array.from(form.querySelectorAll('input'))
     .some(input => usernameish(input) && !visible(input) && looksLikeUsername(input));
   const strong = !pageLooksLikeNotLogin()
-    && (/(^|\s)current-password(\s|$)/.test(autocomplete)
+    && (currentPassword(password)
       || hiddenUsername
       || loginButton(form)
       || pageLooksLikeLogin());
-  return strong ? { username: null, password } : null;
+  return strong ? { username: null, password, form } : null;
 }
 
 /* A second pass that does not depend on one form element or on the page
    title. It looks at every visible field, prefers the one that says
    current-password, and chooses a username by its own labels or its position
    above the password. */
-function scanLogin() {
-  const inputs = allInputs();
-  const passwords = inputs.filter(input => typeOf(input) === 'password' && visible(input));
-  if (!passwords.length) return null;
-  const current = passwords.filter(input =>
-    /(^|\s)current-password(\s|$)/.test(String(input.getAttribute('autocomplete') || '').toLowerCase()));
-  const password = current.length === 1 ? current[0] : (passwords.length === 1 ? passwords[0] : null);
-  if (!password) return null;
-  const autocomplete = String(password.getAttribute('autocomplete') || '').toLowerCase();
-  if (/(^|\s)new-password(\s|$)/.test(autocomplete)) return null;
-  if (pageLooksLikeNotLogin() && !/(^|\s)current-password(\s|$)/.test(autocomplete)) return null;
+function scanLoginFor(password, inputs) {
+  if (!password || newPassword(password)) return null;
+  if (pageLooksLikeNotLogin() && !currentPassword(password)) return null;
 
   const form = formOf(password);
   const texts = inputs.filter(input => usernameish(input) && visible(input) && !notUsernameField(input));
@@ -402,13 +406,41 @@ function scanLogin() {
     if (strong.length === 1 && (strong[0].compareDocumentPosition(password) & 4)) username = strong[0];
   }
   if (formLooksLikeNotLogin(form, !username)) return null;
-  if (username) return { username, password };
+  if (username) return { username, password, form };
 
   const strong = !pageLooksLikeNotLogin()
-    && (/(^|\s)current-password(\s|$)/.test(autocomplete)
+    && (currentPassword(password)
       || loginButton(form)
       || pageLooksLikeLogin());
-  return strong ? { username: null, password } : null;
+  return strong ? { username: null, password, form } : null;
+}
+
+function findLogins() {
+  const inputs = allInputs();
+  const found = [];
+  const seen = new Set();
+  for (const password of orderedPasswords(inputs)) {
+    const form = formOf(password);
+    if (seen.has(form)) continue;
+    const fields = loginFor(password, inputs) || scanLoginFor(password, inputs);
+    if (!fields) continue;
+    seen.add(form);
+    found.push(fields);
+  }
+  return found;
+}
+
+function findLogin() {
+  return findLogins()[0] || null;
+}
+
+function scanLogin() {
+  const inputs = allInputs();
+  for (const password of orderedPasswords(inputs)) {
+    const fields = scanLoginFor(password, inputs);
+    if (fields) return fields;
+  }
+  return null;
 }
 
 /* The first step of a two-step sign-in: one username-like field in a form
@@ -511,15 +543,16 @@ let lastLookupAt = 0;
 const LOOKUP_COOLDOWN_MS = 2000;
 
 async function autofill() {
-  if (!isTop || !isWeb || filling) return;
-  const fields = findLogin() || scanLogin();
-  const userOnly = fields ? null : (findUsernameOnly() || scanUsernameOnly());
-  if (!fields && !userOnly) return;
-  if (fields) {
-    const needPassword = !fields.password.value;
-    const needUsername = fields.username && !fields.username.value;
-    if (!needPassword && !needUsername) return;
-  } else if (userOnly && userOnly.username.value) {
+  if (!isWeb || filling) return;
+  const logins = findLogins();
+  const userOnly = logins.length ? null : (findUsernameOnly() || scanUsernameOnly());
+  if (!logins.length && !userOnly) return;
+  if (logins.length) {
+    const empty = logins.some(fields =>
+      (fields.password && !fields.password.value)
+      || (fields.username && !fields.username.value));
+    if (!empty) return;
+  } else if (userOnly.username.value) {
     return;
   }
   const now = Date.now();
@@ -536,12 +569,14 @@ async function autofill() {
   filling = false;
   if (!result || !result.ok || !result.credentials) return;
   const credentials = result.credentials;
-  if (fields) {
-    if (fields.password && credentials.password && !fields.password.value) {
-      fill(fields.password, credentials.password);
-    }
-    if (fields.username && credentials.username && !fields.username.value) {
-      fill(fields.username, credentials.username);
+  if (logins.length) {
+    for (const fields of logins) {
+      if (fields.password && credentials.password && !fields.password.value) {
+        fill(fields.password, credentials.password);
+      }
+      if (fields.username && credentials.username && !fields.username.value) {
+        fill(fields.username, credentials.username);
+      }
     }
   } else if (userOnly && credentials.username) {
     fill(userOnly.username, credentials.username);
@@ -561,16 +596,56 @@ function sendUsername(value) {
   } catch { /* the page is going away */ }
 }
 
-function rememberUsername() {
-  if (!isTop || !isWeb) return;
-  const fields = findUsernameOnly() || scanUsernameOnly();
+function inForm(input, form) {
+  return formOf(input) === form || Boolean(form.contains && form.contains(input));
+}
+
+/* The form that submitted knows which of several sign-in forms is real.
+   Read that form directly instead of guessing from the first password field
+   on the page. */
+function loginFieldsIn(form) {
+  if (!form) return null;
+  const inputs = allInputs();
+  const passwords = inputs.filter(input =>
+    typeOf(input) === 'password' && visible(input) && inForm(input, form));
+  const password = passwords.find(currentPassword)
+    || (passwords.length === 1 ? passwords[0] : passwords.find(input => !newPassword(input)));
+  if (!password || newPassword(password)) return null;
+  if (formLooksLikeNotLogin(form, false)) return null;
+  const texts = inputs.filter(input =>
+    usernameish(input) && visible(input) && !notUsernameField(input) && inForm(input, form));
+  const username = texts.find(strongUsernameField)
+    || texts.find(input => input.compareDocumentPosition(password) & 4)
+    || null;
+  return { username, password, form };
+}
+
+function usernameOnlyIn(form) {
+  if (!form || pageLooksLikeNotLogin()) return null;
+  const inputs = allInputs();
+  if (inputs.some(input =>
+    typeOf(input) === 'password' && visible(input) && inForm(input, form))) return null;
+  const fields = inputs.filter(input =>
+    usernameish(input) && visible(input) && !notUsernameField(input) && inForm(input, form));
+  const username = fields.find(strongUsernameField) || (fields.length === 1 ? fields[0] : null);
+  if (!username) return null;
+  if (formLooksLikeNotLogin(form, false) || notLoginButton(form)) return null;
+  const explicit = /(^|\s)username(\s|$)/.test(
+    String(username.getAttribute('autocomplete') || '').toLowerCase());
+  if (!loginButton(form) && !pageLooksLikeLogin() && !explicit) return null;
+  return { username, form };
+}
+
+function rememberUsername(form) {
+  if (!isWeb) return;
+  const fields = usernameOnlyIn(form) || findUsernameOnly() || scanUsernameOnly();
   if (!fields) return;
   sendUsername(fields.username.value);
 }
 
-function capture() {
-  if (!isTop || !isWeb) return;
-  const fields = findLogin() || scanLogin();
+function capture(form) {
+  if (!isWeb) return;
+  const fields = loginFieldsIn(form) || findLogin() || scanLogin();
   if (!fields) return;
   const password = fields.password.value || '';
   if (!password) {
@@ -590,7 +665,7 @@ function capture() {
 }
 
 function startPasswords() {
-  if (!isTop || !isWeb) return;
+  if (!isWeb) return;
 
   const tryFill = () => { autofill().catch(() => {}); };
   /* A login form can be drawn well after load, and a two-step sign-in replaces
@@ -627,8 +702,8 @@ function startPasswords() {
   document.addEventListener('submit', event => {
     const form = event.target;
     if (!form || !form.querySelector) return;
-    if (form.querySelector('input[type="password"]')) capture();
-    else rememberUsername();
+    if (form.querySelector('input[type="password"]')) capture(form);
+    else rememberUsername(form);
     retryFill();
   }, true);
 
@@ -643,8 +718,8 @@ function startPasswords() {
     const label = String(button.innerText || button.value || button.getAttribute('aria-label') || '');
     if (kind !== 'submit' && !/sign in|log in|login|continue|next|submit|verify|unlock/i.test(label)) return;
     const form = button.form || button.closest('form') || button.parentElement;
-    if (form && form.querySelector && form.querySelector('input[type="password"]')) capture();
-    else rememberUsername();
+    if (form && form.querySelector && form.querySelector('input[type="password"]')) capture(form);
+    else rememberUsername(form);
     retryFill();
   }, true);
 
@@ -653,8 +728,8 @@ function startPasswords() {
     const target = event.target;
     if (!target || !textish(target)) return;
     const form = target.form || target.closest('form') || target.parentElement;
-    if (form && form.querySelector && form.querySelector('input[type="password"]')) capture();
-    else rememberUsername();
+    if (form && form.querySelector && form.querySelector('input[type="password"]')) capture(form);
+    else rememberUsername(form);
     retryFill();
   }, true);
 

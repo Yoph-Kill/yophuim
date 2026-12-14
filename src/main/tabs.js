@@ -237,6 +237,7 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
+        nodeIntegrationInSubFrames: true,
         spellcheck: true,
         webviewTag: false,
         ...(sessionFor && sessionFor() ? { session: sessionFor() } : {}),
