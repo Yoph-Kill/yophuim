@@ -140,6 +140,8 @@ export function registerActions({ electron, ipcMain, context }) {
           return actions.closeFind();
         case 'bookmark.toggle':
           return actions.toggleBookmark(payload.url, payload.title, payload.favicon);
+        case 'bookmark.move':
+          return actions.moveBookmark(payload.id, payload.index);
         case 'bookmark.add':
           return actions.addBookmark(payload);
         case 'bookmark.update':

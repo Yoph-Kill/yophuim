@@ -271,7 +271,7 @@ export async function start(electron, options = {}) {
       sync: sync.state(),
       settings,
       bookmarks: bookmarkModel.itemsIn(bookmarksStore, bookmarkModel.ROOT).slice(0, 40),
-      bookmarked: Boolean(activeTab && bookmarkModel.itemsIn(bookmarksStore).some(item => item.url === activeTab.url)),
+      bookmarked: Boolean(activeTab && bookmarkModel.itemsIn(bookmarksStore).some(item => bookmarkModel.sameUrl(item.url, activeTab.url))),
       chats: chats.state(),
       incognito,
       bootMs,
@@ -533,7 +533,7 @@ export async function start(electron, options = {}) {
   function toggleBookmark(url, title, favicon) {
     const clean = String(url || '');
     if (!clean || !/^https?:/i.test(clean)) return { ok: false, message: 'This page cannot be bookmarked.' };
-    const existing = bookmarksStore.items.find(item => item.url === clean);
+    const existing = bookmarksStore.items.find(item => bookmarkModel.sameUrl(item.url, clean));
     if (existing) {
       bookmarksStore = bookmarkModel.remove(bookmarksStore, existing.id);
       syncBookmarks();
@@ -545,6 +545,17 @@ export async function start(electron, options = {}) {
     syncBookmarks();
     broadcast();
     return { ok: true, added: true };
+  }
+
+  function moveBookmark(id, index) {
+    const item = bookmarksStore.items.find(row => row.id === id && !row.deleted);
+    if (!item) return { ok: false, message: 'That bookmark is gone.' };
+    const next = bookmarkModel.move(bookmarksStore, id, index);
+    if (next === bookmarksStore) return { ok: true };
+    bookmarksStore = next;
+    syncBookmarks();
+    broadcast();
+    return { ok: true };
   }
 
   function addBookmark(payload) {
@@ -604,7 +615,7 @@ export async function start(electron, options = {}) {
        one in the folder the menu was opened from. */
     const item = bookmarksStore.items.find(row => row.id === id && !row.deleted);
     const ids = item
-      ? bookmarksStore.items.filter(row => row.url === item.url && !row.deleted).map(row => row.id)
+      ? bookmarksStore.items.filter(row => bookmarkModel.sameUrl(row.url, item.url) && !row.deleted).map(row => row.id)
       : [id];
     for (const rowId of ids) bookmarksStore = bookmarkModel.remove(bookmarksStore, rowId);
     syncBookmarks();
@@ -1108,6 +1119,7 @@ export async function start(electron, options = {}) {
     zoom: direction => zoomBy(direction),
     setSidebar,
     toggleBookmark,
+    moveBookmark,
     addBookmark,
     updateBookmark,
     removeBookmark,

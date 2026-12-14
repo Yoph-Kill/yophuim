@@ -48,6 +48,23 @@ export function cleanIcon(value) {
   return /^https?:\/\//i.test(text) ? text : '';
 }
 
+/** Two addresses that a person would call the same page. A trailing slash and
+    a fragment are the usual differences between the tab and the saved row. */
+export function sameUrl(a, b) {
+  const one = String(a || '').trim();
+  const two = String(b || '').trim();
+  if (one === two) return true;
+  try {
+    const left = new URL(one);
+    const right = new URL(two);
+    left.hash = '';
+    right.hash = '';
+    return left.href === right.href;
+  } catch {
+    return false;
+  }
+}
+
 export function titleFor(url, title) {
   const text = String(title || '').trim();
   if (text) return text.slice(0, 200);
@@ -66,9 +83,9 @@ export function add(store, { url, title, folder = ROOT, favicon = '', at = new D
   if (!clean) return { store, item: null, added: false };
   const parent = exists(store, folder) ? folder : ROOT;
   const icon = cleanIcon(favicon);
-  const twin = store.items.find(item => item.url === clean && item.folder === parent && live(item));
+  const twin = store.items.find(item => sameUrl(item.url, clean) && item.folder === parent && live(item));
   if (twin) return { store, item: twin, added: false };
-  const revived = store.items.find(item => item.url === clean && item.folder === parent && item.deleted);
+  const revived = store.items.find(item => sameUrl(item.url, clean) && item.folder === parent && item.deleted);
   if (revived) {
     const item = {
       ...revived,
@@ -202,6 +219,29 @@ export function moveTo(store, id, folder, at = new Date().toISOString()) {
     ...store,
     items: store.items.map(item => (item.id === id ? { ...item, folder: target, updatedAt: at } : item)),
   };
+}
+
+/** Put a bookmark at a new position among its own folder's live rows. The
+    flat item array is the order the bar draws, so moving the row moves it. */
+export function move(store, id, index, at = new Date().toISOString()) {
+  const item = store.items.find(row => row.id === id && live(row));
+  if (!item) return store;
+  const siblings = store.items.filter(row => row.folder === item.folder && live(row));
+  const from = siblings.indexOf(item);
+  const to = Number(index);
+  if (!Number.isFinite(to) || siblings.length < 2) return store;
+  const target = Math.max(0, Math.min(siblings.length - 1, Math.trunc(to)));
+  if (from === target) return store;
+  const order = siblings.slice();
+  order.splice(from, 1);
+  order.splice(target, 0, item);
+  let cursor = 0;
+  const items = store.items.map(row => {
+    if (row.folder !== item.folder || !live(row)) return row;
+    const next = order[cursor++];
+    return next.id === item.id ? { ...next, updatedAt: at } : next;
+  });
+  return { ...store, items };
 }
 
 /** Depth-first walk in folder order, for the bar and the manager. */

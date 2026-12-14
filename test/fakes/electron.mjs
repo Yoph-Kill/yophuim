@@ -10,6 +10,7 @@ class FakeWebContents extends EventEmitter {
     this.loaded = [];
     this.sent = [];
     this.url = '';
+    this.loading = false;
     this.destroyed = false;
     this.windowOpenHandler = null;
     this.zoomLevel = 0;
@@ -26,8 +27,10 @@ class FakeWebContents extends EventEmitter {
   loadFile(file) {
     this.loaded.push({ kind: 'file', value: file });
     this.url = 'file://' + file;
+    this.loading = true;
     queueMicrotask(() => {
       if (this.destroyed) return;
+      this.loading = false;
       this.emit('did-finish-load');
       this.emit('did-stop-loading');
     });
@@ -37,8 +40,10 @@ class FakeWebContents extends EventEmitter {
   loadURL(url) {
     this.loaded.push({ kind: 'url', value: url });
     this.url = url;
+    this.loading = true;
     queueMicrotask(() => {
       if (this.destroyed) return;
+      this.loading = false;
       this.emit('did-finish-load');
       this.emit('did-navigate', {}, url);
       this.emit('did-stop-loading');
@@ -80,6 +85,10 @@ class FakeWebContents extends EventEmitter {
 
   getURL() {
     return this.url;
+  }
+
+  isLoading() {
+    return Boolean(this.loading);
   }
 
   focus() {}

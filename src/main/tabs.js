@@ -161,17 +161,30 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
       emit();
     };
 
+    /* A favicon event can arrive before the new document has committed, and
+       the icon it carries can still be the page being left. Hold it until the
+       load stops, and only apply it if it belongs to the address now showing. */
+    let pendingFavicon = null;
+
     contents.on('page-title-updated', (_event, title) => patch({ title: String(title || '').slice(0, 300) }));
-    contents.on('did-start-loading', () => patch({ loading: true }));
+    contents.on('did-start-loading', () => {
+      pendingFavicon = null;
+      patch({ loading: true, favicon: '' });
+    });
     contents.on('did-stop-loading', () => {
+      const currentUrl = contents.getURL() || tab.url;
+      const icon = pendingFavicon && pendingFavicon.url === currentUrl ? pendingFavicon.icon : '';
+      pendingFavicon = null;
       patch({
         loading: false,
+        favicon: icon,
         canGoBack: contents.navigationHistory ? contents.navigationHistory.canGoBack() : contents.canGoBack(),
         canGoForward: contents.navigationHistory ? contents.navigationHistory.canGoForward() : contents.canGoForward(),
-        url: shown(contents.getURL() || tab.url),
+        url: shown(currentUrl),
       });
     });
     contents.on('did-navigate', (_event, url) => {
+      pendingFavicon = null;
       patch({
         url: shown(url),
         /* The old page's icon does not belong to the new address. Clear it
@@ -192,7 +205,9 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
          page also copes with a relative icon and with data: URLs. */
       let icon = String(icons[icons.length - 1] || '');
       try { icon = new URL(icon, contents.getURL()).href; } catch { /* keep the raw value */ }
-      if (icon) patch({ favicon: icon });
+      if (!icon) return;
+      pendingFavicon = { url: contents.getURL(), icon };
+      if (!contents.isLoading()) patch({ favicon: icon });
     });
     contents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
       if (!isMainFrame || code === -3) return;

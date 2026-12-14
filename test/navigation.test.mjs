@@ -72,3 +72,36 @@ test('the last tab closing tells the app, so it can close the window', () => {
   tabs.close(second);
   assert.equal(emptied, 1);
 });
+
+test('a page icon waits until the load stops and belongs to that address', async () => {
+  const { tabs } = makeTabs();
+  const id = tabs.open('https://example.com');
+  await tick();
+  const view = tabs.view(id);
+  const icon = () => tabs.state().tabs.find(item => item.id === id).favicon;
+
+  view.webContents.loading = true;
+  view.webContents.emit('did-start-loading');
+  view.webContents.emit('page-favicon-updated', {}, ['https://example.com/favicon.ico']);
+  assert.equal(icon(), '', 'an icon seen while loading is held back');
+
+  view.webContents.loading = false;
+  view.webContents.emit('did-stop-loading');
+  assert.equal(icon(), 'https://example.com/favicon.ico');
+
+  view.webContents.loading = true;
+  view.webContents.emit('did-start-loading');
+  assert.equal(icon(), '', 'a reload clears the old icon at once');
+
+  view.webContents.loading = false;
+  view.webContents.emit('page-favicon-updated', {}, ['https://example.com/late.ico']);
+  assert.equal(icon(), 'https://example.com/late.ico', 'an icon after the load applies at once');
+
+  view.webContents.loading = true;
+  view.webContents.emit('did-start-loading');
+  view.webContents.emit('page-favicon-updated', {}, ['https://old.test/favicon.ico']);
+  view.webContents.url = 'https://new.test/';
+  view.webContents.loading = false;
+  view.webContents.emit('did-stop-loading');
+  assert.equal(icon(), '', 'an icon from the page being left is dropped');
+});

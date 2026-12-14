@@ -89,11 +89,16 @@ test('bookmarking twice adds one, and the state says so', async () => {
 
   const first = await invoke({ type: 'bookmark.toggle', url: 'https://example.com', title: 'Example' });
   assert.equal(first.added, true);
+  const added = chrome.webContents.sent.filter(message => message.channel === 'yoph:state').at(-1);
+  assert.equal(added.payload.bookmarked, true, 'the star is on after adding');
+  assert.equal(added.payload.bookmarks.length, 1);
+
   const second = await invoke({ type: 'bookmark.toggle', url: 'https://example.com', title: 'Example' });
   assert.equal(second.added, false);
 
   const last = chrome.webContents.sent.filter(message => message.channel === 'yoph:state').at(-1);
   assert.equal(last.payload.bookmarks.length, 0, 'the bookmark was toggled off again');
+  assert.equal(last.payload.bookmarked, false, 'the star is off again');
 });
 
 test('bookmarks survive a restart', async () => {
@@ -642,4 +647,17 @@ test('site permissions are listed, saved per site, and answer a prompt', async (
   assert.equal(badKey.ok, false);
   const noPrompt = await invoke({ type: 'permission.answer', choice: 'allow' });
   assert.equal(noPrompt.ok, false, 'there is no prompt to answer');
+});
+
+test('bookmarks can be reordered from the bar', async () => {
+  const { ipcMain } = await boot();
+  const invoke = payload => ipcMain.invoke('yoph:action', payload);
+  const one = await invoke({ type: 'bookmark.add', url: 'https://one.test/', title: 'One' });
+  await invoke({ type: 'bookmark.add', url: 'https://two.test/', title: 'Two' });
+  await invoke({ type: 'bookmark.add', url: 'https://three.test/', title: 'Three' });
+
+  const moved = await invoke({ type: 'bookmark.move', id: one.item.id, index: 2 });
+  assert.equal(moved.ok, true);
+  const data = await invoke({ type: 'page.data' });
+  assert.deepEqual(data.bookmarks.items.map(item => item.title), ['Two', 'Three', 'One']);
 });

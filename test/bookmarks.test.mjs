@@ -159,3 +159,29 @@ test('an icon that arrives later fills empty bookmarks for that site only', () =
   assert.equal(filled.items.find(row => row.url === 'https://other.test/').favicon, '');
   assert.equal(b.fillIcons(filled, 'https://late.test', 'data:image/png;base64,AAAA'), filled);
 });
+
+test('a bookmark moves to a new position among its siblings', () => {
+  let store = b.empty();
+  store = b.add(store, { url: 'https://one.test/', title: 'One' }).store;
+  store = b.add(store, { url: 'https://two.test/', title: 'Two' }).store;
+  store = b.add(store, { url: 'https://three.test/', title: 'Three' }).store;
+  const ids = store.items.map(item => item.id);
+
+  const moved = b.move(store, ids[0], 2);
+  assert.deepEqual(moved.items.map(item => item.title), ['Two', 'Three', 'One']);
+  assert.equal(moved.items.find(item => item.id === ids[0]).updatedAt, moved.items.find(item => item.id === ids[0]).updatedAt);
+
+  const back = b.move(moved, ids[0], 0);
+  assert.deepEqual(back.items.map(item => item.title), ['One', 'Two', 'Three']);
+  assert.equal(b.move(back, ids[0], 0), back);
+  assert.equal(b.move(back, 'missing', 1), back);
+});
+
+test('a trailing slash or fragment does not make a second bookmark', () => {
+  const first = b.add(b.empty(), { url: 'https://same.test', title: 'Same' });
+  const second = b.add(first.store, { url: 'https://same.test/#top', title: 'Same again' });
+  assert.equal(second.added, false);
+  assert.equal(second.item.id, first.item.id);
+  assert.equal(b.sameUrl('https://same.test', 'https://same.test/#top'), true);
+  assert.equal(b.sameUrl('https://same.test/?a=1', 'https://same.test/?a=2'), false);
+});

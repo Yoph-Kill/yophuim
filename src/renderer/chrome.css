@@ -466,8 +466,11 @@ body.has-find.has-bookmarks .find { border-bottom: 0; }
   overflow: hidden;
 }
 
+.bookmarks.dragging { overflow: visible; position: relative; z-index: 6; }
 .bookmarks button {
   display: flex;
+  touch-action: none;
+  user-select: none;
   align-items: center;
   gap: 6px;
   max-width: 180px;
@@ -479,6 +482,7 @@ body.has-find.has-bookmarks .find { border-bottom: 0; }
 }
 
 .bookmarks button:hover { background: var(--hover); }
+.bookmarks button.dragging { position: relative; z-index: 7; background: var(--surface); box-shadow: 0 2px 8px color-mix(in srgb, #000 18%, transparent); }
 .bookmarks .dot { width: 12px; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--text) 32%, transparent); flex: none; }
 .bookmarks .fav { width: 14px; height: 14px; flex: none; border-radius: 3px; object-fit: contain; }
 .bookmarks span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

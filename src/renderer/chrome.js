@@ -166,7 +166,10 @@ function renderToolbar() {
   chip.hidden = percent === 100;
   chip.textContent = percent === 100 ? '' : percent + '%';
 
-  $('star').classList.toggle('on', Boolean(state.bookmarked));
+  const starred = Boolean(state.bookmarked);
+  $('star').classList.toggle('on', starred);
+  $('star').setAttribute('aria-pressed', starred ? 'true' : 'false');
+  $('star').title = starred ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)';
   $('ai-btn').classList.toggle('on', Boolean(state.layout.sidebar));
 
   const input = $('omnibox');
@@ -216,6 +219,7 @@ function renderBookmarks(items) {
     const fav = document.createElement('img');
     fav.className = 'fav';
     fav.alt = '';
+    fav.draggable = false;
     const sources = faviconCandidates(item.url, item.favicon);
     let source = 0;
     fav.onerror = () => {
@@ -233,7 +237,14 @@ function renderBookmarks(items) {
     const label = document.createElement('span');
     label.textContent = item.title;
     button.append(fav, label);
-    button.addEventListener('click', () => invoke('nav.go', { text: item.url }));
+    button.addEventListener('click', event => {
+      /* A pointer drag must not also open the bookmark it dropped. */
+      if (Date.now() - bookmarkDraggedAt < 300) {
+        event.preventDefault();
+        return;
+      }
+      invoke('nav.go', { text: item.url });
+    });
     button.addEventListener('auxclick', event => {
       if (event.button === 1) invoke('tab.new', { url: item.url, background: true });
     });
@@ -559,11 +570,23 @@ $('omni-icon').addEventListener('click', () => {
   }
   invoke('tab.new', { url: target });
 });
-$('star').addEventListener('click', async () => {
+$('star').addEventListener('click', async event => {
+  /* The star sits inside the address form; it is a button, not a submit. */
+  event.preventDefault();
+  event.stopPropagation();
   const tab = state && state.tabs.find(item => item.id === state.activeId);
   if (!tab) return;
-  const result = await invoke('bookmark.toggle', { url: tab.url, title: tab.title, favicon: tab.favicon });
-  if (!result.ok) showToast(result.message || 'Could not bookmark this page.');
+  if (!/^https?:\/\//i.test(String(tab.url || ''))) {
+    showToast('This page cannot be bookmarked.');
+    return;
+  }
+  try {
+    const result = await invoke('bookmark.toggle', { url: tab.url, title: tab.title, favicon: tab.favicon });
+    if (!result || !result.ok) showToast((result && result.message) || 'Could not bookmark this page.');
+    else showToast(result.added ? 'Bookmark added.' : 'Bookmark removed.');
+  } catch {
+    showToast('Could not bookmark this page.');
+  }
 });
 $('ai-btn').addEventListener('click', () => invoke('sidebar.set', { open: !state.layout.sidebar }));
 $('downloads').addEventListener('click', openDownloads);
@@ -698,6 +721,8 @@ function paintSideGreeting() {
    place the pointer picked it up and stays on the strip while the other tabs
    move around it. The main process is told once, on release. */
 let drag = null;
+let bookmarkDrag = null;
+let bookmarkDraggedAt = 0;
 
 function flip(nodes) {
   const before = new Map(nodes.map(node => [node, node.getBoundingClientRect()]));
@@ -773,6 +798,68 @@ function endDrag(event) {
 
 window.addEventListener('pointerup', endDrag);
 window.addEventListener('pointercancel', endDrag);
+
+/* The bookmarks bar reorders the same way the tab strip does: the row follows
+   the pointer, the others slide out of the way, and the drop saves the order. */
+function bookmarkNodes() {
+  return [...$('bookmarks').querySelectorAll('button[data-id]')];
+}
+
+$('bookmarks').addEventListener('pointerdown', event => {
+  const button = event.target.closest('button[data-id]');
+  if (!button || event.button !== 0) return;
+  const box = button.getBoundingClientRect();
+  bookmarkDrag = {
+    node: button,
+    id: button.dataset.id,
+    pointerId: event.pointerId,
+    grabX: event.clientX - box.left,
+    x: 0,
+    startX: event.clientX,
+  };
+  button.classList.add('dragging');
+  $('bookmarks').classList.add('dragging');
+  button.style.transition = 'none';
+  try { button.setPointerCapture(event.pointerId); } catch { /* older shells */ }
+});
+
+window.addEventListener('pointermove', event => {
+  if (!bookmarkDrag || event.pointerId !== bookmarkDrag.pointerId) return;
+  event.preventDefault();
+  const others = bookmarkNodes().filter(node => node !== bookmarkDrag.node);
+  const before = others.find(node => {
+    const box = node.getBoundingClientRect();
+    return event.clientX < box.left + box.width / 2;
+  });
+  if (before !== bookmarkDrag.node.nextElementSibling) {
+    const play = flip(others);
+    $('bookmarks').insertBefore(bookmarkDrag.node, before || null);
+    play();
+  }
+  const desired = event.clientX - bookmarkDrag.grabX;
+  const layoutLeft = bookmarkDrag.node.getBoundingClientRect().left - bookmarkDrag.x;
+  bookmarkDrag.x = desired - layoutLeft;
+  bookmarkDrag.node.style.transform = `translateX(${bookmarkDrag.x}px)`;
+});
+
+function endBookmarkDrag(event) {
+  if (!bookmarkDrag || event.pointerId !== bookmarkDrag.pointerId) return;
+  const { node, id, pointerId, startX } = bookmarkDrag;
+  const moved = Math.abs(event.clientX - startX) > 3;
+  bookmarkDrag = null;
+  node.classList.remove('dragging');
+  $('bookmarks').classList.remove('dragging');
+  node.style.transform = '';
+  node.style.transition = '';
+  try { node.releasePointerCapture(pointerId); } catch { /* already released */ }
+  if (!moved) return;
+  bookmarkDraggedAt = Date.now();
+  const index = bookmarkNodes().indexOf(node);
+  if (index >= 0) invoke('bookmark.move', { id, index });
+}
+
+window.addEventListener('pointerup', endBookmarkDrag);
+window.addEventListener('pointercancel', endBookmarkDrag);
 
 /* A link dragged from a page onto the strip opens in a new tab, the way every
    other browser treats it. The strip is not a window-drag region for this
