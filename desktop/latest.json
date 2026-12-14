@@ -1,10 +1,10 @@
 {
-  "version": "10.0.3",
+  "version": "10.0.4",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "10.0.3 remembers site icons that arrive after a bookmark is made, accepts inline PNG/SVG favicons and falls back to /favicon.png and apple-touch-icon.png when /favicon.ico is missing. It also clears a stale tab icon when the address changes. The account icon's update dot is no longer clipped. X-style sign-in dialogs and username steps without a form are detected and filled.",
+  "notes": "10.0.4 makes the bookmark star confirm an add or remove, lets you drag bookmarks on the bar to reorder them, and waits for a page to finish loading before using its icon, so a new bookmark cannot pick up the previous page's icon. Bookmark matching also ignores a trailing slash or fragment.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.3/Yophuim-Setup-10.0.3.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.3/Yophuim-10.0.3-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.3/Yophuim-10.0.3-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.4/Yophuim-Setup-10.0.4.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.4/Yophuim-10.0.4-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.4/Yophuim-10.0.4-arm64.dmg"
   }
 }
