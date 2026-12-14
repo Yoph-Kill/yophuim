@@ -1,10 +1,10 @@
 {
-  "version": "10.0.0",
+  "version": "10.0.1",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "10.0.0 makes saved passwords work on more sign-in pages. It now fills Google, X/Twitter and Proton sign-in hosts even when the login is saved on the bare site, ignores hidden password and captcha fields, and keeps watching single-page forms after they load. Passwords are only handled over HTTPS (or localhost), and related-host matching is limited to known provider groups.",
+  "notes": "10.0.1 makes saved passwords easier to find and fill. It reads field labels, autocomplete hints and open shadow roots, handles forms without a form element, ignores hidden password and captcha fields, and fills whichever of the username or password is empty. A login saved on a bare site now also fills its one-level sign-in hosts such as login.example.com and app.example.com. Passwords are still handled only over HTTPS (or localhost) and stay encrypted on the device.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.0/Yophuim-Setup-10.0.0.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.0/Yophuim-10.0.0-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.0/Yophuim-10.0.0-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.1/Yophuim-Setup-10.0.1.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.1/Yophuim-10.0.1-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.1/Yophuim-10.0.1-arm64.dmg"
   }
 }
