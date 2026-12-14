@@ -53,6 +53,50 @@ function row(root, { label, hint, accent, sub, id, picked, icon }) {
   return button;
 }
 
+/* The account menu shows the saved sites, never a password. The Passwords
+   page is the one place that reveals a secret. */
+function passwordSection(vault) {
+  const section = el('section', 'pm-section');
+  const head = el('div', 'pm-section-head');
+  head.append(el('span', null, 'Passwords'));
+  const entries = Array.isArray(vault.entries) ? vault.entries : [];
+  const hint = !vault.enabled ? 'Incognito'
+    : !vault.unlocked ? 'Locked'
+      : entries.length ? entries.length + ' saved' : '';
+  if (hint) head.append(el('span', 'hint', hint));
+  section.append(head);
+
+  if (!vault.enabled) {
+    section.append(el('p', 'pm-empty', 'Saved passwords are off in incognito.'));
+  } else if (!vault.unlocked) {
+    row(section, { id: 'passwords', label: 'Unlock saved passwords', sub: 'Enter your Yoph account password', hint: 'Locked', icon: 'key' });
+  } else if (!entries.length) {
+    section.append(el('p', 'pm-empty', 'No saved passwords yet.'));
+  } else {
+    for (const entry of entries.slice(0, 4)) {
+      const button = el('button', 'pm-entry');
+      button.type = 'button';
+      button.dataset.id = 'passwords';
+      let site = String(entry.origin || '');
+      try { site = new URL(site).host.replace(/^www\./, ''); } catch { /* keep the stored text */ }
+      button.append(
+        el('span', 'pm-entry-site', site),
+        el('span', 'pm-entry-user', entry.username || 'No username'),
+      );
+      section.append(button);
+    }
+    if (entries.length > 4) {
+      section.append(el('p', 'pm-empty', 'and ' + (entries.length - 4) + ' more'));
+    }
+  }
+  if (vault.enabled && vault.unlocked) {
+    row(section, { id: 'passwords', label: entries.length ? 'Manage passwords' : 'Open Passwords', icon: 'key' });
+  } else if (!vault.enabled) {
+    row(section, { id: 'passwords', label: 'Open Passwords', icon: 'key' });
+  }
+  return section;
+}
+
 /* --------------------------------------------------------------- account */
 function account(root) {
   root.className = 'pop account';
@@ -76,17 +120,15 @@ function account(root) {
   who.append(text);
   root.append(who, el('hr'));
 
-  const passwordHint = data.passwords
-    ? (data.passwords.unlocked && data.passwords.count
-      ? String(data.passwords.count)
-      : (data.passwords.hasVault && !data.passwords.unlocked ? 'Locked' : ''))
-    : '';
+  const vault = data.passwords || null;
+  const signedIn = Boolean(vault && vault.signedIn);
+  if (signedIn) root.append(passwordSection(vault), el('hr'));
   const rows = [
     ['settings', 'Settings', 'Ctrl+,', 'settings'],
     ['history', 'History', 'Ctrl+H', 'history'],
     ['bookmarks', 'Bookmarks', '', 'bookmark'],
     ['cookies', 'Cookies', '', 'cookie'],
-    ['passwords', 'Passwords', passwordHint, 'key'],
+    ...(signedIn ? [] : [['passwords', 'Passwords', '', 'key']]),
     ['sync', 'Sync now', '', 'sync'],
     ['incognito', data.incognito ? 'Incognito mode on' : 'Incognito mode', data.incognito ? 'On' : 'Off', 'shield'],
     ['signout', 'Sign out', '', 'logout'],
@@ -524,7 +566,7 @@ function passwordSave(root) {
   }
 
   const buttons = el('div', 'buttons');
-  const cancel = el('button', 'ghost', 'Not now');
+  const cancel = el('button', 'ghost', 'Cancel');
   cancel.type = 'button';
   const save = el('button', 'primary', update ? 'Update' : 'Save');
   save.type = 'submit';

@@ -152,6 +152,33 @@ test('a saved password is encrypted, found by origin, and never listed in the cl
   assert.equal(passwords.lookup('https://example.com'), null);
 });
 
+test('a password is never filled or saved on a plain HTTP page', async () => {
+  const world = setup();
+  const passwords = world.passwords;
+  passwords.setSession(true, 'ada');
+  await passwords.unlock('correct horse battery staple');
+
+  const insecure = await passwords.save({
+    origin: 'http://example.com', username: 'ada', password: 'hunter2',
+  });
+  assert.equal(insecure.ok, false);
+  assert.match(insecure.message, /https/);
+  assert.equal(world.account.rows.length, 0, 'nothing reaches the account');
+
+  const secure = await passwords.save({
+    origin: 'https://example.com', username: 'ada', password: 'hunter2',
+  });
+  assert.equal(secure.ok, true);
+  assert.equal(passwords.lookup('http://example.com'), null, 'the same host over HTTP gets nothing');
+  assert.deepEqual(passwords.lookup('https://example.com'), { username: 'ada', password: 'hunter2' });
+
+  const local = await passwords.save({
+    origin: 'http://localhost:3000', username: 'dev', password: 'localpass',
+  });
+  assert.equal(local.ok, true, 'loopback HTTP stays usable for development');
+  assert.deepEqual(passwords.lookup('http://localhost:3000'), { username: 'dev', password: 'localpass' });
+});
+
 test('a submitted login is offered after the page moves on, and only saved on yes', async () => {
   const world = setup();
   const passwords = world.passwords;

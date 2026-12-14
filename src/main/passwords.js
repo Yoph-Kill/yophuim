@@ -9,6 +9,7 @@ import { createSecretStore } from './store.js';
 import { describe } from '../shared/account.js';
 import {
   VAULT_ITERATIONS, USERNAME_MAX, normaliseOrigin, originFromInput, sameCredentials, credentialProblem,
+  isSecureOrigin,
   newSalt, newVaultKey, deriveKek, wrapVaultKey, unwrapVaultKey, encryptEntry, decryptEntry,
 } from '../shared/passwords.js';
 
@@ -375,7 +376,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
   function lookup(origin) {
     if (!enabled || !vaultKey) return null;
     const site = normaliseOrigin(origin);
-    if (!site) return null;
+    if (!site || !isSecureOrigin(site)) return null;
     const entry = findByOrigin(site);
     return entry ? { username: entry.username, password: entry.password } : null;
   }
@@ -386,6 +387,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
     if (!vaultKey) return { ok: false, message: 'Unlock your saved passwords first.' };
     const site = originFromInput(origin);
     if (!site) return { ok: false, message: 'That website address is not valid.' };
+    if (!isSecureOrigin(site)) return { ok: false, message: 'Passwords are only saved on an https website.' };
     const problem = credentialProblem(user, password);
     if (problem) return { ok: false, message: problem };
 
@@ -425,7 +427,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
     const tab = String(tabId || '');
     const site = normaliseOrigin(origin);
     const value = String(user || '').trim();
-    if (!tab || !site || !value || value.length > USERNAME_MAX) return { ok: false };
+    if (!tab || !site || !isSecureOrigin(site) || !value || value.length > USERNAME_MAX) return { ok: false };
     remembered.set(tab, { origin: site, username: value });
     return { ok: true };
   }
@@ -437,7 +439,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
   function capture({ tabId, origin, username: user = '', password = '' } = {}) {
     if (!enabled || !signedIn) return { ok: false };
     const site = normaliseOrigin(origin);
-    if (!site) return { ok: false };
+    if (!site || !isSecureOrigin(site)) return { ok: false };
     const tab = String(tabId || '');
     let name = String(user || '');
     if (!name && tab) {

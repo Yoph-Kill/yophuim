@@ -759,6 +759,7 @@ export async function start(electron, options = {}) {
         update: updater.state(),
         version: app.getVersion(),
         incognito,
+        passwords: { ...passwords.status(), entries: passwords.list() },
       }, anchor);
     }
     if (kind === 'signin') {

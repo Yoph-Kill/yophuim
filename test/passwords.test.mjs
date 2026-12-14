@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   VAULT_ITERATIONS, normaliseOrigin, originFromInput, originLabel, sameCredentials,
-  credentialProblem, isBase64, newSalt, newVaultKey, seal, open, deriveKek,
+  credentialProblem, isSecureOrigin, isBase64, newSalt, newVaultKey, seal, open, deriveKek,
   wrapVaultKey, unwrapVaultKey, encryptEntry, decryptEntry,
 } from '../src/shared/passwords.js';
 
@@ -27,6 +27,15 @@ test('a typed host gets https, and a label is the host without www', () => {
   assert.equal(originFromInput(''), '');
   assert.equal(originLabel('https://www.example.com'), 'example.com');
   assert.equal(originLabel('https://accounts.example.com:8443'), 'accounts.example.com:8443');
+});
+
+test('a login is only used on an encrypted page or loopback', () => {
+  assert.equal(isSecureOrigin('https://example.com'), true);
+  assert.equal(isSecureOrigin('http://localhost:12000'), true);
+  assert.equal(isSecureOrigin('http://127.0.0.1:3000'), true);
+  assert.equal(isSecureOrigin('http://example.com'), false, 'plain HTTP is not a password page');
+  assert.equal(isSecureOrigin('file:///tmp/login.html'), false);
+  assert.equal(isSecureOrigin(''), false);
 });
 
 test('the same login is recognised exactly', () => {

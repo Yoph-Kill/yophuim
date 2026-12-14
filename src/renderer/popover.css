@@ -268,3 +268,39 @@ input:focus { border-color: var(--accent); background: var(--surface); }
 /* A cancelled download keeps its place in the list, but its name reads as
    struck through rather than as a file that is still there. */
 .dl-row.cancelled .dl-name { text-decoration: line-through; }
+
+/* The account menu's saved-site section. It lists where a login is saved and
+   which username it uses; a password is only shown on the Passwords page. */
+.pm-section { padding: 2px 0 2px; }
+.pm-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 4px;
+  color: var(--dim);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.pm-section-head .hint { margin-left: auto; letter-spacing: 0; text-transform: none; font-weight: 400; }
+.pm-empty { color: var(--dim); font-size: 11.5px; padding: 2px 10px 6px; }
+.pm-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+}
+.pm-entry:hover { background: var(--surface-2); }
+.pm-entry-site { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.pm-entry-user {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim);
+  font-size: 11.5px;
+}

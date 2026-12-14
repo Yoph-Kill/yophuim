@@ -22,6 +22,7 @@ function mount({ answer = () => ({ ok: true }) } = {}) {
   const context = vm.createContext({
     window,
     document,
+    URL,
     setTimeout,
     clearTimeout,
     console,
@@ -260,6 +261,41 @@ test('an empty list says what the menu is for, with no text in the skeleton', as
   assert.ok(!findById(menu.body, 'clear'), 'nothing to clear');
 });
 
+function findClass(node, className) {
+  for (const child of node.children) {
+    if (child.className === className) return child;
+    const found = findClass(child, className);
+    if (found) return found;
+  }
+  return null;
+}
+
+test('the account menu lists saved sites and opens the Passwords page', async () => {
+  const menu = mount();
+  menu.draw({
+    ...accountMenu(),
+    passwords: {
+      signedIn: true, enabled: true, unlocked: true, count: 2,
+      entries: [
+        { id: 'pw_1', origin: 'https://www.example.com', username: 'ada@example.com' },
+        { id: 'pw_2', origin: 'https://mail.example.org', username: 'ada' },
+      ],
+    },
+  });
+  await menu.settle();
+
+  const section = findClass(menu.body, 'pm-section');
+  assert.ok(section, 'the account menu has a Passwords section');
+  assert.equal(textIn(section, 'pm-entry-site'), 'example.com');
+  assert.equal(textIn(section, 'pm-entry-user'), 'ada@example.com');
+
+  const manage = findById(menu.body, 'passwords');
+  assert.ok(manage, 'the section offers a way to manage every login');
+  manage.click();
+  await menu.settle();
+  assert.deepEqual(menu.calls.filter(call => call.type === 'tab.new').map(call => call.payload.url), ['yoph://passwords']);
+});
+
 test('the account menu opens the Passwords page', async () => {
   const menu = mount();
   menu.draw(accountMenu());
@@ -296,7 +332,7 @@ test('the save-password card names the site and cancels without saving', async (
 
   let cancel = null;
   const find = node => {
-    if (node.tagName === 'BUTTON' && node.textContent === 'Not now') cancel = node;
+    if (node.tagName === 'BUTTON' && node.textContent === 'Cancel') cancel = node;
     for (const child of node.children) find(child);
   };
   find(menu.body);

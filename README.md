@@ -65,8 +65,10 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
   page. Passwords are encrypted on the device with a key derived from the Yoph
   account password; the account stores only ciphertext, so the same saved
   logins open on another device with the account password. Each ciphertext is
-  bound to the site it was saved for. The Passwords page in the account menu
-  lists, reveals, copies and removes them, and locks with one press.
+  bound to the site it was saved for. The account menu has a Passwords section
+  that lists the saved sites and opens the page; the page reveals, copies and
+  removes them, and locks with one press. Autofill and saving refuse a plain
+  HTTP page, except loopback addresses used for development.
 - A bookmarks bar that keeps what fits and puts the rest behind one button, and
   a Settings card that makes Yophuim the default browser for links from other
   apps.
