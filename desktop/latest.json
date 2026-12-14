@@ -1,10 +1,10 @@
 {
-  "version": "10.0.1",
+  "version": "10.0.2",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "10.0.1 makes saved passwords easier to find and fill. It reads field labels, autocomplete hints and open shadow roots, handles forms without a form element, ignores hidden password and captcha fields, and fills whichever of the username or password is empty. A login saved on a bare site now also fills its one-level sign-in hosts such as login.example.com and app.example.com. Passwords are still handled only over HTTPS (or localhost) and stay encrypted on the device.",
+  "notes": "10.0.2 fills sign-in forms in cross-origin iframes, such as Apple's account frame, and fills every sign-in form on a page, such as a header form plus a main form. It recognises a Continue button, stops treating a 'new account' heading as a sign-up form, and captures the form that was actually submitted. Passwords still stay encrypted on the device and are only handled over HTTPS (or localhost).",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.1/Yophuim-Setup-10.0.1.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.1/Yophuim-10.0.1-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.1/Yophuim-10.0.1-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.2/Yophuim-Setup-10.0.2.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.2/Yophuim-10.0.2-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.2/Yophuim-10.0.2-arm64.dmg"
   }
 }
