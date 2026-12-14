@@ -538,6 +538,15 @@ $('reload').addEventListener('click', () => {
   invoke(tab && tab.loading ? 'nav.stop' : 'nav.reload');
 });
 $('home').addEventListener('click', () => invoke('nav.home'));
+$('omni-icon').addEventListener('click', () => {
+  const tab = state && state.tabs.find(item => item.id === state.activeId);
+  const url = tab && tab.url;
+  let target = 'yoph://permissions';
+  if (/^https?:\/\//i.test(String(url || ''))) {
+    try { target += '?site=' + encodeURIComponent(new URL(url).origin); } catch { /* keep the full list */ }
+  }
+  invoke('tab.new', { url: target });
+});
 $('star').addEventListener('click', async () => {
   const tab = state && state.tabs.find(item => item.id === state.activeId);
   if (!tab) return;

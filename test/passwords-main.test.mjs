@@ -445,3 +445,24 @@ test('a password-only update keeps the stored username', async () => {
     username: 'ada@example.com', password: 'thirdpass',
   }, 'unlocking first recovers the username before the update');
 });
+
+test('a login saved without www is found with www, and updates the same entry', async () => {
+  const world = setup();
+  const passwords = world.passwords;
+  passwords.setSession(true, 'ada');
+  await passwords.unlock('correct horse battery staple');
+
+  const saved = await passwords.save({ origin: 'https://example.com', username: 'ada', password: 'hunter2' });
+  assert.equal(saved.ok, true, JSON.stringify(saved));
+  assert.deepEqual(passwords.lookup('https://www.example.com'), {
+    username: 'ada', password: 'hunter2',
+  });
+
+  const updated = await passwords.save({ origin: 'https://www.example.com', username: 'ada', password: 'newpass' });
+  assert.equal(updated.ok, true, JSON.stringify(updated));
+  assert.equal(world.account.rows.length, 1, 'the same site does not get a second row');
+  assert.deepEqual(passwords.lookup('https://example.com'), {
+    username: 'ada', password: 'newpass',
+  });
+  assert.equal(passwords.lookup('http://www.example.com'), null, 'the scheme still has to match');
+});

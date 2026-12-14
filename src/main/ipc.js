@@ -194,6 +194,15 @@ export function registerActions({ electron, ipcMain, context }) {
         case 'password.confirm':
           return passwords.confirm(payload.choice, payload);
 
+        case 'permission.list':
+          return actions.permissionList();
+        case 'permission.site':
+          return actions.permissionSite(payload.origin);
+        case 'permission.set':
+          return actions.permissionSet(payload);
+        case 'permission.answer':
+          return actions.permissionAnswer(payload.choice);
+
         case 'sync.now':
           return sync.sync();
 

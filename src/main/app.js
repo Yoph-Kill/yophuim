@@ -16,11 +16,13 @@ import { createDownloads } from './downloads.js';
 import { createDefaultBrowser } from './defaultbrowser.js';
 import { createSystemMedia } from './systemmedia.js';
 import { createPasswords } from './passwords.js';
+import { createPermissions } from './permissions.js';
 import { registerActions, STATE, EVENT } from './ipc.js';
 import * as bookmarkModel from '../shared/bookmarks.js';
 import * as historyModel from '../shared/history.js';
-import { toUrl, SIGNUP_URL, PAGES as URL_PAGES } from '../shared/url.js';
+import { toUrl, SIGNUP_URL, PAGES as URL_PAGES, originOf } from '../shared/url.js';
 import { normaliseOrigin } from '../shared/passwords.js';
+import { permissionKeysFor } from '../shared/permissions.js';
 import { stepZoom, zoomPercent } from '../shared/zoom.js';
 
 export const CHROME_TOP = 80;
@@ -34,7 +36,7 @@ const nowMs = () => (globalThis.performance && globalThis.performance.now
 
 export async function start(electron, options = {}) {
   const startedAt = options.startedAt ?? nowMs();
-  const { app, ipcMain, safeStorage, shell, Menu, session, nativeTheme, dialog } = electron;
+  const { app, ipcMain, safeStorage, shell, Menu, session, nativeTheme } = electron;
   const Window = electron.BaseWindow || electron.BrowserWindow;
 
   app.setName('Yophuim');
@@ -67,6 +69,14 @@ export async function start(electron, options = {}) {
     debounceMs: options.debounceMs ?? 1500,
   });
 
+  let permissionsRevision = 0;
+  let permissionPrompt = null;
+  const permissionQueue = [];
+  const permissions = createPermissions({
+    file: paths.permissions,
+    onChange: () => { permissionsRevision += 1; broadcast(); },
+  });
+
   /* Saved passwords are encrypted here before they reach the account. The
      vault key is sealed with the OS keyring, so a restart is quiet on this
      machine and a new machine asks for the account password. */
@@ -76,6 +86,9 @@ export async function start(electron, options = {}) {
     safeStorage,
     onPrompt: pending => {
       if (!popover || incognito) return;
+      /* A permission question must not be left waiting behind a password
+         card; a dismissed question is the safe answer. */
+      if (permissionPrompt) settlePermission('', { close: false });
       const [width] = win.getContentSize();
       popover.show({
         kind: 'password-save',
@@ -266,6 +279,7 @@ export async function start(electron, options = {}) {
       update: updater.state(),
       downloads: downloads.state(),
       passwords: passwords.status(),
+      permissions: { revision: permissionsRevision },
     });
   }
 
@@ -803,74 +817,85 @@ export async function start(electron, options = {}) {
     return { ok: true, removed };
   }
 
+  /* A page asks for a permission; the answer is kept per site and can be
+     block, ask or allow. An ask opens the small card under the lock, the same
+     way a saved password asks after a login. */
+  function showPermissionPrompt() {
+    if (permissionPrompt || permissionQueue.length === 0 || !popover) return;
+    if (popover.isOpen()) return;
+    const next = permissionQueue[0];
+    permissionPrompt = next;
+    popover.show({
+      kind: 'permission',
+      theme: settings.theme,
+      focus: true,
+      origin: next.origin,
+      keys: next.keys,
+    }, {
+      x: 8,
+      y: chromeHeight() + 12,
+      width: 360,
+      height: 0,
+    });
+  }
+
+  function settlePermission(choice, { close = true } = {}) {
+    const active = permissionPrompt;
+    if (!active) return { ok: false };
+    permissionPrompt = null;
+    const at = permissionQueue.indexOf(active);
+    if (at >= 0) permissionQueue.splice(at, 1);
+    const answer = choice === 'allow' ? 'allow' : choice === 'block' ? 'block' : '';
+    if (answer) {
+      for (const key of active.keys) permissions.set(active.origin, key, answer);
+    }
+    active.callback(answer === 'allow');
+    if (close && popover && popover.isOpen()) popover.close();
+    showPermissionPrompt();
+    return { ok: true, choice: answer || 'dismiss' };
+  }
+
+  function requestPermission({ origin, keys, callback }) {
+    const site = normaliseOrigin(origin) || originOf(origin);
+    if (!site || !Array.isArray(keys) || keys.length === 0 || !popover) {
+      callback(false);
+      return;
+    }
+    permissionQueue.push({ origin: site, keys: [...new Set(keys)], callback });
+    showPermissionPrompt();
+  }
+
   /* Electron approves every permission when no handler is set, so each
-     session — including the in-memory incognito one — gets the same narrow
-     allowlist. */
+     session — including the in-memory incognito one — gets the same policy. */
   function guardPermissions(ses) {
     if (!ses || !ses.setPermissionRequestHandler) return;
-    const notificationAllowed = new Set();
-    const notificationDenied = new Set();
-    const notificationPrompts = new Map();
 
-    const originOf = url => {
-      try { return new URL(url).origin; } catch { return ''; }
-    };
-    const trustedOrigin = url => {
-      const text = String(url || '');
-      return text.startsWith('file://')
-        || /^https:\/\/yoph-kill\.github\.io(?:\/|$)/.test(text)
-        || /^https:\/\/yoph\.yoph-tools\.workers\.dev(?:\/|$)/.test(text);
-    };
+    ses.setPermissionRequestHandler((contents, permission, callback, details) => {
+      if (permission === 'clipboard-sanitized-write') return callback(true);
+      const url = String((details && details.requestingUrl)
+        || (contents && contents.getURL && contents.getURL()) || '');
+      const origin = normaliseOrigin(url) || originOf(url);
+      const keys = permissionKeysFor(permission, details || {});
+      if (!origin || keys.length === 0) return callback(false);
 
-    const askNotifications = origin => {
-      if (notificationAllowed.has(origin)) return Promise.resolve(true);
-      if (notificationDenied.has(origin)) return Promise.resolve(false);
-      if (notificationPrompts.has(origin)) return notificationPrompts.get(origin);
-      if (!dialog || !dialog.showMessageBox) return Promise.resolve(false);
-      const prompt = dialog.showMessageBox({
-        type: 'question',
-        buttons: ['Allow', 'Block'],
-        defaultId: 1,
-        cancelId: 1,
-        title: 'Notifications',
-        message: 'Allow notifications from ' + origin + '?',
-        detail: 'The site will be able to show system notifications while Yophuim is running.',
-      }).then(result => {
-        const allowed = result && result.response === 0;
-        (allowed ? notificationAllowed : notificationDenied).add(origin);
-        notificationPrompts.delete(origin);
-        return allowed;
-      }).catch(() => {
-        notificationPrompts.delete(origin);
-        return false;
-      });
-      notificationPrompts.set(origin, prompt);
-      return prompt;
-    };
+      const states = keys.map(key => permissions.get(origin, key));
+      if (states.includes('block')) return callback(false);
+      if (states.every(state => state === 'allow')) return callback(true);
 
-    ses.setPermissionRequestHandler((_contents, permission, callback, details) => {
-      const url = String((details && details.requestingUrl) || '');
-      const trusted = trustedOrigin(url);
-      if (permission === 'notifications') {
-        if (trusted) return callback(true);
-        const origin = originOf(url);
-        if (!origin || !/^https:\/\//i.test(url)) return callback(false);
-        askNotifications(origin).then(callback);
-        return;
-      }
-      const allowed = ['clipboard-sanitized-write', 'clipboard-read', 'fullscreen', 'geolocation', 'media'];
-      callback(Boolean(trusted) && allowed.includes(permission));
+      const asked = keys.filter(key => permissions.get(origin, key) === 'ask');
+      requestPermission({ origin, keys: asked, callback });
     });
+
     if (ses.setPermissionCheckHandler) {
-      ses.setPermissionCheckHandler((_contents, permission, requestingOrigin) => {
-        if (permission !== 'notifications') {
-          return trustedOrigin(requestingOrigin)
-            && ['clipboard-sanitized-write', 'clipboard-read', 'fullscreen', 'geolocation', 'media'].includes(permission);
-        }
-        const origin = originOf(requestingOrigin);
-        if (trustedOrigin(requestingOrigin) || (origin && notificationAllowed.has(origin))) return true;
-        /* Let the request handler ask; only an explicit block answers false. */
-        return Boolean(origin) && !notificationDenied.has(origin);
+      ses.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) => {
+        if (permission === 'clipboard-sanitized-write') return true;
+        const origin = normaliseOrigin(requestingOrigin) || originOf(requestingOrigin);
+        const keys = permissionKeysFor(permission, details || {});
+        if (!origin || keys.length === 0) return false;
+        const states = keys.map(key => permissions.get(origin, key));
+        /* Only an explicit allow passes a synchronous check. An ask still
+           reaches the request handler, which is where the card appears. */
+        return states.every(state => state === 'allow');
       });
     }
   }
@@ -1141,6 +1166,13 @@ export async function start(electron, options = {}) {
     clearCookies,
     defaultBrowser: () => ({ ok: true, isDefault: defaultBrowser.isDefault() }),
     setDefaultBrowser: () => defaultBrowser.request(),
+    permissionList: () => permissions.list([
+      ...(incognito ? [] : historyList.map(row => row.url)),
+      ...(bookmarksStore.items || []).map(item => item.url),
+    ]),
+    permissionSite: origin => permissions.site(origin),
+    permissionSet: payload => permissions.set(payload && payload.origin, payload && payload.key, payload && payload.value),
+    permissionAnswer: choice => settlePermission(choice),
     checkForUpdate: force => updater.check({ force }),
     openUpdate: () => updater.open(),
   };
@@ -1171,7 +1203,9 @@ export async function start(electron, options = {}) {
   popover = createPopover({ electron, win, onInput: shortcut });
   popover.onClose(() => {
     passwords.cancel();
+    if (permissionPrompt) settlePermission('', { close: false });
     send(EVENT, { type: 'popover-closed' });
+    showPermissionPrompt();
   });
 
   /* A click anywhere outside a menu closes it: in the chrome, in a page, or on

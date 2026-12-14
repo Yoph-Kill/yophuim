@@ -364,3 +364,94 @@ test('a header search box does not hide the username step', async () => {
   await settle();
   assert.equal(page.inputs[0].value, 'ada@example.com');
 });
+
+test('a username step with a hidden password input still fills', async () => {
+  const page = buildPage({
+    fields: [
+      { type: 'email', name: 'email', autocomplete: 'username' },
+      { type: 'password', name: 'password', hidden: true },
+    ],
+    buttons: [{ type: 'submit', text: 'Continue' }],
+  });
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada@example.com');
+});
+
+test('a create-account button beside the login does not hide the username step', async () => {
+  const page = buildPage({
+    fields: [{ type: 'email', name: 'email', autocomplete: 'username' }],
+    buttons: [
+      { type: 'submit', text: 'Continue' },
+      { type: 'button', text: 'Create account' },
+    ],
+  });
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada@example.com');
+});
+
+test('a username and password drawn in separate wrappers still fill together', async () => {
+  const html = new Node('html');
+  const body = new Node('body');
+  const left = new Node('div');
+  const username = new Node('input', { type: 'email', name: 'email', autocomplete: 'username' });
+  left.append(username);
+  const right = new Node('div');
+  const password = new Node('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
+  right.append(password);
+  body.append(left, right);
+  html.append(body);
+
+  const document = {
+    title: 'Sign in',
+    pathname: '/',
+    readyState: 'complete',
+    body,
+    documentElement: html,
+    listeners: new Map(),
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, []);
+      this.listeners.get(type).push(fn);
+    },
+    querySelectorAll(selector) { return html.querySelectorAll(selector); },
+  };
+  const window = {
+    top: null,
+    addEventListener() {},
+    getComputedStyle: node => ({ display: node.hidden ? 'none' : 'block', visibility: 'visible', opacity: '1' }),
+  };
+  window.top = window;
+  runPage({ document, window, form: null, inputs: [username, password], buttons: [] },
+    { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(username.value, 'ada@example.com');
+  assert.equal(password.value, 'hunter2');
+});
+
+test('a read-only password field is still filled', async () => {
+  const page = buildPage({
+    fields: [
+      { type: 'text', name: 'username', autocomplete: 'username' },
+      { type: 'password', name: 'password', autocomplete: 'current-password', readOnly: true },
+    ],
+    buttons: [{ type: 'submit', text: 'Sign in' }],
+  });
+  runPage(page, { username: 'ada', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada');
+  assert.equal(page.inputs[1].value, 'hunter2');
+});
+
+test('one unlabelled text field on a login page is treated as the username', async () => {
+  const page = buildPage({
+    pathname: '/login',
+    title: 'Sign in',
+    fields: [{ type: 'text', name: 'field1' }],
+    buttons: [{ type: 'submit', text: '' }],
+  });
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada@example.com');
+});
+

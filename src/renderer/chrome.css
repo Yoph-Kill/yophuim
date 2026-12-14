@@ -325,7 +325,8 @@ body.has-find.has-bookmarks .find { border-bottom: 0; }
 .omnibox:hover { border-color: var(--line); }
 .omnibox:focus-within { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 
-.omni-icon { display: grid; place-items: center; color: var(--dim); flex: none; }
+.omni-icon { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--dim); flex: none; }
+.omni-icon:hover { background: var(--surface-2); color: var(--text); }
 .omni-icon svg { width: 14px; height: 14px; fill: currentColor; }
 
 .omnibox input {

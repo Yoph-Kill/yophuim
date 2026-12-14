@@ -346,6 +346,23 @@ test('a locked save card sends the account password with the save', async () => 
   assert.equal(call.payload.unlock, 'correct horse battery staple');
 });
 
+test('a permission card names the site and answers once', async () => {
+  const menu = mount();
+  menu.draw({ kind: 'permission', origin: 'https://example.com', keys: ['camera', 'microphone'] });
+  await menu.settle();
+
+  assert.match(textIn(menu.body, 'pm-site'), /example\.com/);
+  assert.match(textIn(menu.body, 'perm-title'), /permissions/);
+  const allow = findById(menu.body, 'allow');
+  assert.ok(allow, 'the card offers Allow');
+  allow.click();
+  await menu.settle();
+
+  const answer = menu.calls.find(call => call.type === 'permission.answer');
+  assert.equal(answer.payload.choice, 'allow');
+  assert.ok(menu.calls.some(call => call.type === 'popover.close'), 'and the card gets out of the way');
+});
+
 test('the account menu says when the vault is locked', async () => {
   const menu = mount();
   menu.draw({

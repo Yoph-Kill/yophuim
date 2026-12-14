@@ -10,6 +10,30 @@ export const SEARCH_ENGINES = {
 
 export const DEFAULT_ENGINE = 'yoph';
 
+/** A bare http(s) origin, or '' when the value is anything else. Paths and
+    query strings are refused rather than silently dropped: a credential is
+    for the site, not for one page on it. */
+export function normaliseOrigin(value) {
+  const text = String(value || '').trim();
+  if (!text || text.length > 300) return '';
+  let url;
+  try { url = new URL(text); } catch { return ''; }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return '';
+  if (url.username || url.password) return '';
+  if ((url.pathname && url.pathname !== '/') || url.search || url.hash) return '';
+  return url.origin;
+}
+
+/** The origin of any http(s) URL, including one with a path. */
+export function originOf(value) {
+  try {
+    const url = new URL(String(value || ''));
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : '';
+  } catch {
+    return '';
+  }
+}
+
 /** Accounts are made on the site, not inside the browser: the sign-in menu
     sends people there instead of growing a second copy of the form. */
 export const SIGNUP_URL = 'https://yoph-kill.github.io/yoph-tools/signup.html';
@@ -21,6 +45,7 @@ export const PAGES = {
   bookmarks: 'yoph://bookmarks',
   cookies: 'yoph://cookies',
   passwords: 'yoph://passwords',
+  permissions: 'yoph://permissions',
 };
 
 const PAGE_NAMES = new Set(Object.values(PAGES).map(url => url.slice('yoph://'.length)));

@@ -134,6 +134,16 @@ input:focus { border-color: var(--accent); background: var(--surface); }
   line-height: 1.4;
 }
 
+/* --------------------------------------------------------- site permissions */
+.pop.permission-prompt { padding-bottom: 10px; }
+.permission-prompt .perm-title {
+  margin: 0 10px 2px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.permission-prompt .note { padding-left: 10px; padding-right: 10px; }
+.permission-prompt .buttons { padding: 2px 4px 0; }
+
 /* ------------------------------------------------------------- downloads */
 /* Chrome's shape: a glyph, a name, one line of state, a bar while it moves,
    and the buttons that can act on the file. */

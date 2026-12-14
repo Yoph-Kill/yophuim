@@ -42,9 +42,30 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
   function resolve(url) {
     if (isInternal(url)) {
       const name = internalName(url) || 'newtab';
-      return { url: 'yoph://' + name, file: PAGES[name] || PAGES.newtab, internal: name };
+      let search = '';
+      let hash = '';
+      try {
+        const parsed = new URL(String(url));
+        search = parsed.search || '';
+        hash = parsed.hash || '';
+      } catch { /* a bare yoph:// address */ }
+      return {
+        url: 'yoph://' + name + search + hash,
+        file: PAGES[name] || PAGES.newtab,
+        internal: name,
+        search,
+        hash,
+      };
     }
     return { url, file: '', internal: '' };
+  }
+
+  function loadInto(view, target) {
+    if (!target.file) return view.webContents.loadURL(target.url).catch(() => {});
+    if (target.search || target.hash) {
+      return view.webContents.loadURL(fileUrl(target.file) + (target.search || '') + (target.hash || '')).catch(() => {});
+    }
+    return view.webContents.loadFile(target.file);
   }
 
   /* Sizes from a window.open feature string, clamped to something a person can
@@ -226,8 +247,7 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     attach(view, tab);
     if (host) host.contentView.addChildView(view);
     place(view);
-    if (target.file) view.webContents.loadFile(target.file);
-    else view.webContents.loadURL(target.url).catch(() => {});
+    loadInto(view, target);
     if (!background) activate(tab.id);
     else {
       view.setVisible(false);
@@ -281,9 +301,11 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     if (!view) return;
     const target = resolve(url);
     const tab = tabFor(id);
-    if (tab) tab.internal = target.internal;
-    if (target.file) view.webContents.loadFile(target.file);
-    else view.webContents.loadURL(target.url).catch(() => {});
+    if (tab) {
+      tab.internal = target.internal;
+      tab.url = target.url;
+    }
+    loadInto(view, target);
   }
 
   function act(id, action) {

@@ -318,6 +318,68 @@ function paintGroup(group, value) {
   }
 }
 
+/** A modal dialog for the pages that need one. It returns a promise: null when
+    the person cancels, or the field values when they confirm. */
+function showModal({ title, message, fields = [], confirm = 'Continue', cancel = 'Cancel', danger = false } = {}) {
+  return new Promise(resolve => {
+    const scrim = el('div', 'modal-scrim');
+    const card = el('div', 'modal-card');
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    if (title) card.append(el('h2', null, title));
+    if (message) card.append(el('p', 'modal-copy', message));
+
+    const form = el('form');
+    const inputs = [];
+    for (const spec of fields) {
+      const field = el('label', 'field');
+      field.append(el('span', null, spec.label || spec.name));
+      const input = el('input', 'input');
+      input.type = spec.type || 'text';
+      input.name = spec.name;
+      input.placeholder = spec.placeholder || '';
+      input.value = spec.value || '';
+      input.autocomplete = spec.autocomplete || 'off';
+      field.append(input);
+      form.append(field);
+      inputs.push(input);
+    }
+
+    const actions = el('div', 'modal-actions');
+    const cancelButton = el('button', 'btn', cancel);
+    cancelButton.type = 'button';
+    const confirmButton = el('button', 'btn ' + (danger ? 'danger' : 'primary'), confirm);
+    confirmButton.type = 'submit';
+    actions.append(cancelButton, confirmButton);
+    form.append(actions);
+    card.append(form);
+    scrim.append(card);
+
+    const onKey = event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      close(null);
+    };
+    const close = value => {
+      document.removeEventListener('keydown', onKey);
+      scrim.remove();
+      resolve(value);
+    };
+    cancelButton.addEventListener('click', () => close(null));
+    scrim.addEventListener('click', event => { if (event.target === scrim) close(null); });
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const values = {};
+      for (const input of inputs) values[input.name] = input.value;
+      close(values);
+    });
+    document.addEventListener('keydown', onKey);
+    document.body.append(scrim);
+    setTimeout(() => (inputs[0] || confirmButton).focus(), 20);
+  });
+}
+window.yophModal = showModal;
+
 function settings(root) {
   root.innerHTML = `
     <div class="wrap">
@@ -364,6 +426,10 @@ function settings(root) {
         <div class="row">
           <div class="label"><b>Make Yophuim your default browser</b><span id="default-note">Links you click elsewhere open here.</span></div>
           <button class="btn" id="default">Set as default</button>
+        </div>
+        <div class="row">
+          <div class="label"><b>Site permissions</b><span>Camera, microphone, location, notifications and more, for each website.</span></div>
+          <button class="btn" id="permissions">Manage permissions</button>
         </div>
       </section>
       <section class="card"><h2>Data</h2>
@@ -424,6 +490,7 @@ function settings(root) {
   });
 
   root.querySelector('#open-history').addEventListener('click', () => invoke('tab.new', { url: 'yoph://history' }));
+  root.querySelector('#permissions').addEventListener('click', () => invoke('tab.new', { url: 'yoph://permissions' }));
 
   root.querySelector('#clear').addEventListener('click', async () => {
     await invoke('history.clear');
@@ -805,10 +872,10 @@ function passwords(root) {
     <div class="wrap">
       <div class="page-head">
         <h1>Passwords</h1>
+        <button class="btn" id="reset" type="button" hidden>Reset</button>
         <button class="btn" id="lock" type="button" hidden>Lock</button>
       </div>
-      <p class="lede">Saved passwords are encrypted on your device and stored in your Yoph account. Unlock them on any device with your Yoph account password. Yoph cannot read them.</p>
-      <section class="card" id="gate"></section>
+      <section class="auth-card" id="gate"></section>
       <section class="card" id="add" hidden></section>
       <section class="card" id="list-card" hidden><ul class="list" id="list"></ul></section>
       <p class="note" id="note"></p>
@@ -820,6 +887,7 @@ function passwords(root) {
   const list = root.querySelector('#list');
   const note = root.querySelector('#note');
   const lock = root.querySelector('#lock');
+  const reset = root.querySelector('#reset');
   let state = { signedIn: false, enabled: true, unlocked: false, hasVault: false, count: 0 };
   let entries = [];
   let hiding = [];
@@ -830,9 +898,9 @@ function passwords(root) {
   const say = text => { note.textContent = text || ''; };
 
   const field = (label, placeholder, type) => {
-    const wrap = el('label', 'pm-field');
+    const wrap = el('label', 'field');
     wrap.append(el('span', null, label));
-    const input = el('input');
+    const input = el('input', 'input');
     input.type = type;
     input.placeholder = placeholder;
     input.autocomplete = type === 'password' ? 'new-password' : 'off';
@@ -875,26 +943,16 @@ function passwords(root) {
 
     gate.hidden = false;
     const form = el('form', 'pm-gate');
-    const label = el('div', 'label');
-    label.append(
-      el('b', null, 'Unlock saved passwords'),
-      el('span', null, 'Enter your Yoph account password to see your saved passwords. They are stored encrypted in your Yoph account and work on every device.'),
-    );
-    const input = el('input');
+    const label = el('label', 'field');
+    label.append(el('span', null, 'Password'));
+    const input = el('input', 'input');
     input.type = 'password';
     input.autocomplete = 'current-password';
     input.placeholder = 'Yoph account password';
+    label.append(input);
     const go = el('button', 'btn primary', 'Unlock');
     go.type = 'submit';
-    const buttons = el('div', 'buttons');
-    buttons.append(go);
-    if (state.hasVault) {
-      const reset = el('button', 'btn', 'Reset saved passwords');
-      reset.type = 'button';
-      reset.addEventListener('click', () => renderReset(input.value));
-      buttons.append(reset);
-    }
-    form.append(label, input, buttons);
+    form.append(label, go);
     gate.append(form);
     form.addEventListener('submit', async event => {
       event.preventDefault();
@@ -910,44 +968,6 @@ function passwords(root) {
         say((result && result.message) || 'That password did not unlock your saved passwords.');
         input.focus();
         input.select();
-      }
-    });
-    setTimeout(() => input.focus(), 30);
-  };
-
-  const renderReset = password => {
-    gate.textContent = '';
-    const form = el('form', 'pm-gate');
-    const label = el('div', 'label');
-    label.append(
-      el('b', null, 'Reset saved passwords?'),
-      el('span', null, 'This removes every saved password for this account and starts a new vault. The old entries cannot be recovered.'),
-    );
-    const input = el('input');
-    input.type = 'password';
-    input.autocomplete = 'current-password';
-    input.placeholder = 'Yoph account password';
-    input.value = String(password || '');
-    const go = el('button', 'btn primary', 'Delete and start over');
-    go.type = 'submit';
-    const back = el('button', 'btn', 'Back');
-    back.type = 'button';
-    const buttons = el('div', 'buttons');
-    buttons.append(go, back);
-    form.append(label, input, buttons);
-    gate.append(form);
-    back.addEventListener('click', renderGate);
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      go.disabled = true;
-      const result = await invoke('password.reset', { password: input.value });
-      go.disabled = false;
-      if (result && result.ok) {
-        pageUnlocked = true;
-        say('The old vault is gone and a new one is ready.');
-        await load();
-      } else {
-        say((result && result.message) || 'The vault could not be reset.');
       }
     });
     setTimeout(() => input.focus(), 30);
@@ -1070,6 +1090,7 @@ function passwords(root) {
     addCard.hidden = !open;
     listCard.hidden = !open;
     lock.hidden = !open;
+    reset.hidden = !open;
     if (open) {
       renderAdd();
       renderList();
@@ -1104,11 +1125,188 @@ function passwords(root) {
     await load();
   });
 
+  reset.addEventListener('click', async () => {
+    const values = await window.yophModal({
+      title: 'Reset saved passwords?',
+      message: 'This removes every saved password for this account and starts a new vault. The old entries cannot be recovered.',
+      fields: [{ name: 'password', label: 'Yoph account password', type: 'password', autocomplete: 'current-password' }],
+      confirm: 'Delete and start over',
+      danger: true,
+    });
+    if (!values) return;
+    const result = await invoke('password.reset', { password: values.password });
+    if (result && result.ok) {
+      pageUnlocked = true;
+      say('The old vault is gone and a new one is ready.');
+      await load();
+    } else {
+      say((result && result.message) || 'The vault could not be reset.');
+    }
+  });
+
   let lastStatus = '';
   window.yoph.onState(next => {
     const key = JSON.stringify(next && next.passwords);
     if (key === lastStatus) return;
     lastStatus = key;
+    load();
+  });
+
+  load();
+}
+
+/* -------------------------------------------------------------- permissions */
+/* Every site keeps three answers per permission: block, ask or allow. The
+   card under the lock asks when the answer is ask; this page is where the
+   answer can be changed without waiting for a prompt. */
+function permissionsPage(root) {
+  const rows = [
+    { key: 'camera', label: 'Camera' },
+    { key: 'microphone', label: 'Microphone' },
+    { key: 'geolocation', label: 'Location' },
+    { key: 'notifications', label: 'Notifications' },
+    { key: 'clipboard', label: 'Clipboard' },
+    { key: 'fullscreen', label: 'Full screen' },
+  ];
+  const choices = [
+    { value: 'block', label: 'Block' },
+    { value: 'ask', label: 'Ask' },
+    { value: 'allow', label: 'Allow' },
+  ];
+  const params = new URLSearchParams(location.search);
+  const focusSite = params.get('site') || '';
+
+  root.innerHTML = `
+    <div class="wrap wide">
+      <h1>Permissions</h1>
+      <p class="lede">Choose what each website may use. Block stops it, Ask shows a card under the lock, and Allow lets it through.</p>
+      <div class="searchline">
+        <input class="input" id="perm-search" type="search" placeholder="Search websites" autocomplete="off" spellcheck="false">
+      </div>
+      <label class="perm-pick"><span>Jump to</span><select id="perm-picker" aria-label="Jump to a website"></select></label>
+      <div id="perm-list"></div>
+      <p class="note" id="perm-note"></p>
+    </div>`;
+
+  const search = root.querySelector('#perm-search');
+  const picker = root.querySelector('#perm-picker');
+  const list = root.querySelector('#perm-list');
+  const note = root.querySelector('#perm-note');
+  let sites = [];
+
+  const match = site => {
+    const needle = search.value.trim().toLowerCase();
+    return !needle
+      || site.label.toLowerCase().includes(needle)
+      || site.origin.toLowerCase().includes(needle);
+  };
+
+  const paintPicker = () => {
+    const matches = sites.filter(match);
+    picker.textContent = '';
+    const first = el('option', null, matches.length ? 'Choose a website' : 'No websites match');
+    first.value = '';
+    picker.append(first);
+    for (const site of matches) {
+      const option = el('option', null, site.label);
+      option.value = site.origin;
+      picker.append(option);
+    }
+  };
+
+  const focusCard = site => {
+    const card = [...list.querySelectorAll('.perm-site')].find(node => node.dataset.origin === site);
+    if (!card) return;
+    card.scrollIntoView({ block: 'center' });
+    card.classList.add('focus');
+    setTimeout(() => card.classList.remove('focus'), 1400);
+  };
+
+  const paint = () => {
+    const matches = sites.filter(match);
+    list.textContent = '';
+    if (matches.length === 0) {
+      list.append(el('p', 'empty', search.value.trim() ? 'No websites match that search.' : 'No websites yet.'));
+      return;
+    }
+    for (const site of matches) {
+      const card = el('section', 'card perm-site');
+      card.dataset.origin = site.origin;
+      const head = el('div', 'perm-head');
+      const what = el('div', 'what');
+      what.append(el('b', null, site.label), el('span', 'url', site.origin));
+      head.append(favicon(site.origin), what);
+      card.append(head);
+
+      const grid = el('div', 'perm-grid');
+      for (const row of rows) {
+        const line = el('div', 'perm-row');
+        line.append(el('span', 'perm-label', row.label));
+        const group = el('div', 'segmented');
+        group.setAttribute('role', 'radiogroup');
+        group.setAttribute('aria-label', row.label + ' for ' + site.label);
+        for (const choice of choices) {
+          const button = el('button', null, choice.label);
+          button.type = 'button';
+          button.dataset.value = choice.value;
+          button.setAttribute('role', 'radio');
+          button.setAttribute('aria-checked', String(site.permissions[row.key] === choice.value));
+          button.addEventListener('click', async () => {
+            const result = await invoke('permission.set', {
+              origin: site.origin, key: row.key, value: choice.value,
+            });
+            if (!result || !result.ok) {
+              note.textContent = (result && result.message) || 'That permission could not be saved.';
+              return;
+            }
+            site.permissions[row.key] = choice.value;
+            for (const other of group.querySelectorAll('button[data-value]')) {
+              other.setAttribute('aria-checked', String(other.dataset.value === choice.value));
+            }
+            note.textContent = `${row.label} for ${site.label}: ${choice.label.toLowerCase()}.`;
+          });
+          group.append(button);
+        }
+        line.append(group);
+        grid.append(line);
+      }
+      card.append(grid);
+      list.append(card);
+    }
+  };
+
+  const load = async () => {
+    const result = await invoke('permission.list');
+    sites = result && result.ok && Array.isArray(result.sites) ? result.sites : [];
+    if (result && !result.ok) note.textContent = result.message || 'Permissions could not be read.';
+    if (focusSite && !sites.some(site => site.origin === focusSite)) {
+      const one = await invoke('permission.site', { origin: focusSite });
+      if (one && one.ok) {
+        sites.push({ origin: one.origin, label: one.label, permissions: one.permissions });
+        sites.sort((a, b) => a.label.localeCompare(b.label) || a.origin.localeCompare(b.origin));
+      }
+    }
+    paintPicker();
+    paint();
+    if (focusSite) setTimeout(() => focusCard(focusSite), 40);
+  };
+
+  search.addEventListener('input', () => { paintPicker(); paint(); });
+  picker.addEventListener('change', () => {
+    if (!picker.value) return;
+    if (![...list.querySelectorAll('.perm-site')].some(node => node.dataset.origin === picker.value)) {
+      search.value = '';
+      paintPicker();
+      paint();
+    }
+    focusCard(picker.value);
+  });
+
+  let lastRevision = null;
+  window.yoph.onState(next => {
+    const revision = next && next.permissions && next.permissions.revision;
+    if (revision == null || revision === lastRevision) return;
+    lastRevision = revision;
     load();
   });
 
@@ -1130,3 +1328,4 @@ if (page === 'history') history(root);
 if (page === 'bookmarks') bookmarks(root);
 if (page === 'cookies') cookies(root);
 if (page === 'passwords') passwords(root);
+if (page === 'permissions') permissionsPage(root);

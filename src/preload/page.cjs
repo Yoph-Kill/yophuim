@@ -95,7 +95,7 @@ const isWeb = (() => {
 
 function visible(element) {
   try {
-    if (!element || element.disabled || element.readOnly) return false;
+    if (!element || element.disabled) return false;
     const style = window.getComputedStyle(element);
     if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
     const rect = element.getBoundingClientRect();
@@ -172,7 +172,7 @@ function loginButton(form) {
 }
 
 function notLoginButton(form) {
-  return buttonLabels(form).some(label =>
+  return submitLabels(form).some(label =>
     /sign up|signup|register|create account|subscribe|newsletter|search|forgot|reset/i.test(label));
 }
 
@@ -236,6 +236,16 @@ function findLogin() {
       if (input.compareDocumentPosition(password) & 4) { username = input; break; }
     }
   }
+  if (!username) {
+    /* Some sign-in pages draw the username and the password in separate
+       wrappers rather than one form. One visible text field above the
+       password on the whole page is safe enough to treat as the username. */
+    const pageFields = Array.from(document.querySelectorAll('input'))
+      .filter(input => usernameish(input) && visible(input) && !notUsernameField(input));
+    if (pageFields.length === 1 && (pageFields[0].compareDocumentPosition(password) & 4)) {
+      username = pageFields[0];
+    }
+  }
   if (formLooksLikeNotLogin(form, !username)) return null;
   if (username) return { username, password };
 
@@ -268,10 +278,14 @@ function findUsernameOnly() {
     const fields = Array.from(form.querySelectorAll('input'))
       .filter(item => usernameish(item) && visible(item) && !notUsernameField(item));
     if (fields.length !== 1) continue;
-    if (form.querySelector('input[type="password"]')) continue;
+    /* A hidden password input is common on the first step (password managers
+       use it); only a visible one means this is not a username step. */
+    if (Array.from(form.querySelectorAll('input[type="password"]')).some(visible)) continue;
     if (formLooksLikeNotLogin(form, false) || notLoginButton(form)) continue;
     const username = fields[0];
-    if (!looksLikeUsername(username) || !(loginButton(form) || pageLooksLikeLogin())) continue;
+    const hinted = looksLikeUsername(username) || typeOf(username) === 'email';
+    if (!hinted && !pageLooksLikeLogin()) continue;
+    if (!(loginButton(form) || pageLooksLikeLogin())) continue;
     candidates.push({ username });
   }
   return candidates.length === 1 ? candidates[0] : null;
@@ -291,14 +305,20 @@ function setValue(input, value) {
   } catch { /* an older page */ }
 }
 
-/* The same field is filled once. A form drawn later on the same URL gets a
-   new element, so a single-page sign-in still fills when it appears. */
-const filled = new WeakMap();
+/* Some sites mark the fields read-only until a person touches them. The value
+   is written while the lock is off, then the page keeps its own behaviour. */
 function fill(input, value) {
   if (!input || !value || input.value) return false;
-  if (filled.get(input) === value) return false;
+  const locked = Boolean(input.readOnly);
+  if (locked) {
+    try { input.readOnly = false; } catch { /* the page owns it */ }
+  }
   setValue(input, value);
-  filled.set(input, value);
+  if (locked) {
+    setTimeout(() => {
+      try { input.readOnly = true; } catch { /* the page owns it */ }
+    }, 0);
+  }
   return true;
 }
 

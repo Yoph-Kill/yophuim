@@ -569,6 +569,49 @@ function passwordSave(root) {
   }, 30);
 }
 
+/* ------------------------------------------------------------- permissions */
+/* The question a site gets when its answer is Ask. The answer is remembered
+   for that site, so the same question does not return until it is changed on
+   the Permissions page. */
+function permissionPrompt(root) {
+  root.className = 'pop permission-prompt';
+  const labels = {
+    camera: 'camera', microphone: 'microphone', geolocation: 'location',
+    notifications: 'notifications', clipboard: 'clipboard', fullscreen: 'full screen',
+  };
+  const keys = Array.isArray(data.keys) ? data.keys.filter(key => labels[key]) : [];
+  const names = keys.map(key => labels[key]);
+  const title = names.length === 1
+    ? `Allow ${names[0]}?`
+    : names.length > 1 ? 'Allow these permissions?' : 'Allow this site?';
+
+  const head = el('div', 'head');
+  const mark = el('span', 'sparkle');
+  mark.innerHTML = iconSvg('shield', 15);
+  head.append(mark, el('span', null, 'Site permission'), el('span', 'grow'));
+  root.append(head, el('p', 'pm-site', String(data.origin || '')), el('p', 'perm-title', title));
+  if (names.length > 1) root.append(el('p', 'note', names.join(', ')));
+  root.append(el('p', 'note', 'The site will remember this answer. You can change it under the lock at any time.'));
+
+  const buttons = el('div', 'buttons');
+  const block = el('button', 'ghost', 'Block');
+  block.type = 'button';
+  block.dataset.id = 'block';
+  const allow = el('button', 'primary', 'Allow');
+  allow.type = 'button';
+  allow.dataset.id = 'allow';
+  buttons.append(block, allow);
+  root.append(buttons);
+
+  root.addEventListener('click', async event => {
+    const button = event.target.closest('button[data-id]');
+    if (!button) return;
+    button.disabled = true;
+    await invoke('permission.answer', { choice: button.dataset.id });
+    close();
+  });
+}
+
 /* ------------------------------------------------------------------ paint */
 function paint() {
   /* A fresh root every time: the painters below attach their click handler to
@@ -588,6 +631,7 @@ function paint() {
   else if (kind === 'bookmarks') bookmarks(root);
   else if (kind === 'downloads') downloads(root);
   else if (kind === 'password-save') passwordSave(root);
+  else if (kind === 'permission') permissionPrompt(root);
   measure();
 }
 

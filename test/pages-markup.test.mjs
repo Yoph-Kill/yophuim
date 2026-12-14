@@ -67,8 +67,51 @@ test('the passwords page is served and reaches the vault through the same bridge
   assert.match(pages, /if \(page === 'passwords'\) passwords\(root\)/);
   assert.match(pages, /password\.reveal/);
   assert.match(pages, /password\.unlock/);
-  assert.match(pages, /Unlock saved passwords/);
+  assert.doesNotMatch(pages, /Unlock saved passwords/, 'the unlock card has no second heading');
+  assert.doesNotMatch(pages, /Enter your Yoph account password to see/, 'and no explanatory paragraph');
+  assert.match(pages, /id="reset"/, 'Reset is available once the vault is open');
+  assert.match(pages, /reset\.hidden = !open/, 'and not while it is locked');
+  assert.match(pages, /window\.yophModal/, 'resetting asks in a modal dialog');
   assert.match(pages, /pageUnlocked/);
   assert.doesNotMatch(pages, /Set up saved passwords/, 'the vault is part of the account, not a setup step');
   assert.match(css, /\.pm-secret/);
+  assert.match(css, /\.auth-card/);
+});
+
+test('the permissions page is served and lists every site with three answers', () => {
+  const html = fs.readFileSync(new URL('../src/renderer/pages/permissions.html', import.meta.url), 'utf8');
+  assert.match(html, /data-page="permissions"/);
+  assert.match(html, /Content-Security-Policy/);
+  assert.match(pages, /if \(page === 'permissions'\) permissionsPage\(root\)/);
+  assert.match(pages, /permission\.list/);
+  assert.match(pages, /permission\.set/);
+  assert.match(pages, /permission\.site/);
+  assert.match(pages, /id="perm-search"/);
+  assert.match(pages, /id="perm-picker"/);
+  assert.match(pages, /Block/);
+  assert.match(pages, /Ask/);
+  assert.match(pages, /Allow/);
+  assert.match(css, /\.perm-row/);
+  assert.match(css, /\.perm-head \.fav/);
+});
+
+test('settings links to the permissions page', () => {
+  assert.match(pages, /id="permissions"/);
+  assert.match(pages, /invoke\('tab\.new', \{ url: 'yoph:\/\/permissions' \}\)/);
+});
+
+test('the lock in the address bar opens the current site in a new tab', () => {
+  const html = fs.readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8');
+  assert.match(html, /<button class="omni-icon" id="omni-icon"/);
+  const chrome = fs.readFileSync(new URL('../src/renderer/chrome.js', import.meta.url), 'utf8');
+  assert.match(chrome, /yoph:\/\/permissions/);
+  assert.match(chrome, /\?site=/);
+  assert.match(chrome, /invoke\('tab\.new', \{ url: target \}\)/);
+});
+
+test('a page can show a modal dialog', () => {
+  assert.match(pages, /function showModal/);
+  assert.match(pages, /window\.yophModal = showModal/);
+  assert.match(css, /\.modal-scrim/);
+  assert.match(css, /\.modal-card/);
 });

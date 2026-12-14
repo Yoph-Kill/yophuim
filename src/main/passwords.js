@@ -56,9 +56,25 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
     };
   }
 
+  /** The same site often answers on both example.com and www.example.com.
+      Only the host changes; the scheme and port must still match. */
+  function originVariants(origin) {
+    try {
+      const url = new URL(origin);
+      const other = url.hostname.startsWith('www.')
+        ? url.hostname.slice(4)
+        : 'www.' + url.hostname;
+      return [origin, url.protocol + '//' + other + (url.port ? ':' + url.port : '')];
+    } catch {
+      return [origin];
+    }
+  }
+
   function findByOrigin(origin) {
-    for (const entry of entries.values()) {
-      if (entry.origin === origin) return entry;
+    for (const candidate of originVariants(origin)) {
+      for (const entry of entries.values()) {
+        if (entry.origin === candidate) return entry;
+      }
     }
     return null;
   }
@@ -259,14 +275,18 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
     const problem = credentialProblem(user, password);
     if (problem) return { ok: false, message: problem };
 
-    const encrypted = encryptEntry(vaultKey, { origin: site, username: user, password });
+    /* If the login was saved on the other host form, update that row rather
+       than making a second entry for the same site. */
+    const existing = findByOrigin(site);
+    const target = existing ? existing.origin : site;
+    const encrypted = encryptEntry(vaultKey, { origin: target, username: user, password });
     const result = await account.call('passwords.save', {
-      origin: site, iv: encrypted.iv, cipher: encrypted.cipher,
+      origin: target, iv: encrypted.iv, cipher: encrypted.cipher,
     });
     if (!result.ok) return { ok: false, message: describe(result.json, 'That password could not be saved.') };
     const id = String(result.json && result.json.entry && result.json.entry.id || '');
     if (id) {
-      entries.set(id, { id, origin: site, username: String(user), password: String(password), updatedAt: now() });
+      entries.set(id, { id, origin: target, username: String(user), password: String(password), updatedAt: now() });
     }
     notify();
     return { ok: true, id };

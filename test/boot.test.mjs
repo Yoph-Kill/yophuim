@@ -611,3 +611,35 @@ test('a local file or a website cannot use the browser actions', async () => {
   assert.equal(web.ok, false);
   assert.match(web.message, /cannot use/);
 });
+
+test('site permissions are listed, saved per site, and answer a prompt', async () => {
+  const { ipcMain } = await boot();
+  const invoke = payload => ipcMain.invoke('yoph:action', payload);
+
+  const listed = await invoke({ type: 'permission.list' });
+  assert.equal(listed.ok, true);
+  const suite = listed.sites.find(site => site.origin === 'https://yoph-kill.github.io');
+  assert.ok(suite, 'the suite site is in the list');
+  assert.equal(suite.permissions.notifications, 'allow', 'its notification default is allow');
+  assert.equal(suite.permissions.camera, 'ask');
+
+  const saved = await invoke({
+    type: 'permission.set', origin: 'https://example.com', key: 'camera', value: 'allow',
+  });
+  assert.equal(saved.ok, true);
+  const one = await invoke({ type: 'permission.site', origin: 'https://example.com' });
+  assert.equal(one.ok, true);
+  assert.equal(one.permissions.camera, 'allow');
+  assert.equal(one.permissions.microphone, 'ask');
+
+  const badSite = await invoke({
+    type: 'permission.set', origin: 'not a site', key: 'camera', value: 'allow',
+  });
+  assert.equal(badSite.ok, false);
+  const badKey = await invoke({
+    type: 'permission.set', origin: 'https://example.com', key: 'midi', value: 'allow',
+  });
+  assert.equal(badKey.ok, false);
+  const noPrompt = await invoke({ type: 'permission.answer', choice: 'allow' });
+  assert.equal(noPrompt.ok, false, 'there is no prompt to answer');
+});

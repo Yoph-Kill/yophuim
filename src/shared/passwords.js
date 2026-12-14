@@ -7,30 +7,18 @@
    the vault key and a fresh IV each time. */
 
 import crypto from 'node:crypto';
+import { normaliseOrigin } from './url.js';
+
+export { normaliseOrigin };
 
 export const VAULT_ITERATIONS = 600000;
 export const MIN_ITERATIONS = 100000;
 export const MAX_ITERATIONS = 2000000;
-export const ORIGIN_MAX = 300;
 export const CIPHER_MAX = 16 * 1024;
 export const USERNAME_MAX = 320;
 export const PASSWORD_MAX = 4096;
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
-
-/** A bare http(s) origin, or '' when the value is anything else. Paths and
-    query strings are refused rather than silently dropped: a credential is
-    for the site, not for one page on it. */
-export function normaliseOrigin(value) {
-  const text = String(value || '').trim();
-  if (!text || text.length > ORIGIN_MAX) return '';
-  let url;
-  try { url = new URL(text); } catch { return ''; }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return '';
-  if (url.username || url.password) return '';
-  if ((url.pathname && url.pathname !== '/') || url.search || url.hash) return '';
-  return url.origin;
-}
 
 /** What a person types into the add form: a bare host gets https://. */
 export function originFromInput(value) {
