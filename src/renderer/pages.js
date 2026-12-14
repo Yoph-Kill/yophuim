@@ -53,12 +53,17 @@ const link = (url, className) => {
   return node;
 };
 
-const faviconFor = url => {
+const faviconCandidates = (url, stored) => {
+  const list = [];
+  if (stored) list.push(stored);
   try {
-    return new URL(url).origin + '/favicon.ico';
-  } catch {
-    return '';
-  }
+    const origin = new URL(url).origin;
+    for (const path of ['/favicon.ico', '/favicon.png', '/apple-touch-icon.png']) {
+      const src = origin + path;
+      if (!list.includes(src)) list.push(src);
+    }
+  } catch { /* not a web address */ }
+  return list;
 };
 
 /** A page's icon. The picture is only put in the row once it has loaded, so a
@@ -66,15 +71,20 @@ const faviconFor = url => {
 const favicon = (url, stored) => {
   const box = el('span', 'fav');
   box.append(el('i', 'letter', firstLetter(url)));
-  const src = stored || faviconFor(url);
-  if (!src) return box;
+  const sources = faviconCandidates(url, stored);
+  if (!sources.length) return box;
   const probe = new Image();
   probe.alt = '';
+  let source = 0;
   probe.addEventListener('load', () => {
     box.classList.add('has-img');
     box.append(probe);
   });
-  probe.src = src;
+  probe.addEventListener('error', () => {
+    if (source < sources.length) probe.src = sources[source++];
+    else probe.remove();
+  });
+  probe.src = sources[source++];
   return box;
 };
 

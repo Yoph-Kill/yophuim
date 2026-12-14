@@ -325,6 +325,20 @@ function pageLooksLikeLogin() {
   return /signin|sign-in|login|log-in|password|account|auth|session|continue|next|verify|unlock/.test(hay);
 }
 
+/* A sign-in dialog drawn over a page whose address or title says nothing
+   about logging in (X does this from its home page). The dialog's own words
+   are the evidence. */
+function inLoginDialog(element) {
+  try {
+    const dialog = element.closest('[role="dialog"], dialog');
+    if (!dialog) return false;
+    const text = String(dialog.innerText || '').slice(0, 2000);
+    return /sign\s*in|signin|log\s*in|login/i.test(text);
+  } catch {
+    return false;
+  }
+}
+
 /* One visible password field plus one username-like field is a login form.
    A password field with no visible username is the second step of a two-step
    sign-in, or a password-only prompt; it is filled only when the form or page
@@ -382,7 +396,8 @@ function loginFor(password, inputs) {
     && (currentPassword(password)
       || hiddenUsername
       || loginButton(form)
-      || pageLooksLikeLogin());
+      || pageLooksLikeLogin()
+      || inLoginDialog(password));
   return strong ? { username: null, password, form } : null;
 }
 
@@ -411,7 +426,8 @@ function scanLoginFor(password, inputs) {
   const strong = !pageLooksLikeNotLogin()
     && (currentPassword(password)
       || loginButton(form)
-      || pageLooksLikeLogin());
+      || pageLooksLikeLogin()
+      || inLoginDialog(password));
   return strong ? { username: null, password, form } : null;
 }
 
@@ -446,64 +462,81 @@ function scanLogin() {
 /* The first step of a two-step sign-in: one username-like field in a form
    with no password. Scoping to the field's own form keeps a header search box
    from hiding the login. It is only a login step when the field or the page
-   says so. */
-function findUsernameOnly() {
-  const passwords = allInputs().filter(input => typeOf(input) === 'password' && visible(input));
-  if (passwords.length) return null;
-  if (pageLooksLikeNotLogin()) return null;
+   says so. A page can show more than one such form (a dialog plus a header),
+   so each form is considered separately. */
+function usernameOnlyFor(form, inputs) {
+  const inForm = item => formOf(item) === form || Boolean(form.contains && form.contains(item));
+  const fields = inputs.filter(item =>
+    usernameish(item) && visible(item) && !notUsernameField(item) && inForm(item));
+  if (!fields.length) return null;
+  /* A login form can carry a second text field that is not a name, such as
+     Google's audio captcha. When the form is otherwise ambiguous, only a
+     field whose own labels say username/email/login is safe to fill. */
+  let username = fields.length === 1 ? fields[0] : null;
+  if (!username) {
+    const strong = fields.filter(strongUsernameField);
+    if (strong.length !== 1) return null;
+    username = strong[0];
+  }
+  /* A hidden password input is common on the first step (password managers
+     use it); only a visible one means this is not a username step. */
+  if (inputs.some(item => typeOf(item) === 'password' && visible(item) && inForm(item))) return null;
+  if (formLooksLikeNotLogin(form, false) || notLoginButton(form)) return null;
+  const hinted = looksLikeUsername(username) || typeOf(username) === 'email';
+  if (!hinted && !pageLooksLikeLogin()) return null;
+  if (!(loginButton(form) || pageLooksLikeLogin() || inLoginDialog(username))) return null;
+  return { username, form };
+}
 
+function findUsernames() {
+  const inputs = allInputs();
+  if (inputs.some(input => typeOf(input) === 'password' && visible(input))) return [];
+  if (pageLooksLikeNotLogin()) return [];
+
+  const found = [];
   const seen = new Set();
-  const candidates = [];
-  for (const input of allInputs()) {
+  for (const input of inputs) {
     if (!usernameish(input) || !visible(input) || notUsernameField(input)) continue;
     const form = formOf(input);
     if (seen.has(form)) continue;
     seen.add(form);
-    const fields = Array.from(form.querySelectorAll('input'))
-      .filter(item => usernameish(item) && visible(item) && !notUsernameField(item));
-    if (fields.length === 0) continue;
-    /* A login form can carry a second text field that is not a name, such as
-       Google's audio captcha. When the form is otherwise ambiguous, only a
-       field whose own labels say username/email/login is safe to fill. */
-    let username = fields.length === 1 ? fields[0] : null;
-    if (!username) {
-      const strong = fields.filter(strongUsernameField);
-      if (strong.length !== 1) continue;
-      username = strong[0];
-    }
-    /* A hidden password input is common on the first step (password managers
-       use it); only a visible one means this is not a username step. */
-    if (Array.from(form.querySelectorAll('input[type="password"]')).some(visible)) continue;
-    if (formLooksLikeNotLogin(form, false) || notLoginButton(form)) continue;
-    const hinted = looksLikeUsername(username) || typeOf(username) === 'email';
-    if (!hinted && !pageLooksLikeLogin()) continue;
-    if (!(loginButton(form) || pageLooksLikeLogin())) continue;
-    candidates.push({ username });
+    const fields = usernameOnlyFor(form, inputs);
+    if (fields) found.push(fields);
   }
-  return candidates.length === 1 ? candidates[0] : null;
+  return found;
 }
 
-/* The username-only counterpart to scanLogin: one field that clearly names
+function findUsernameOnly() {
+  return findUsernames()[0] || null;
+}
+
+/* The username-only counterpart to scanLogin: a field that clearly names
    itself as a username, with no password anywhere on the page. */
-function scanUsernameOnly() {
+function scanUsernames() {
   const inputs = allInputs();
-  if (inputs.some(input => typeOf(input) === 'password' && visible(input))) return null;
-  if (pageLooksLikeNotLogin()) return null;
+  if (inputs.some(input => typeOf(input) === 'password' && visible(input))) return [];
+  if (pageLooksLikeNotLogin()) return [];
 
   const candidates = inputs.filter(input => usernameish(input) && visible(input) && !notUsernameField(input));
   const strong = candidates.filter(strongUsernameField);
-  let pool = [];
-  if (strong.length === 1) pool = strong;
-  else if (strong.length === 0 && pageLooksLikeLogin() && candidates.length === 1) pool = candidates;
-  if (pool.length !== 1) return null;
+  const pool = strong.length ? strong : (pageLooksLikeLogin() ? candidates : []);
+  const found = [];
+  const seen = new Set();
+  for (const username of pool) {
+    const form = formOf(username);
+    if (seen.has(form)) continue;
+    seen.add(form);
+    if (formLooksLikeNotLogin(form, false) || notLoginButton(form)) continue;
+    const explicit = /(^|\s)username(\s|$)/.test(
+      String(username.getAttribute('autocomplete') || '').toLowerCase());
+    if (!loginButton(form) && !pageLooksLikeLogin() && !explicit && !inLoginDialog(username)) continue;
+    found.push({ username, form });
+  }
+  return found;
+}
 
-  const username = pool[0];
-  const form = formOf(username);
-  if (formLooksLikeNotLogin(form, false) || notLoginButton(form)) return null;
-  const explicit = /(^|\s)username(\s|$)/.test(
-    String(username.getAttribute('autocomplete') || '').toLowerCase());
-  if (!loginButton(form) && !pageLooksLikeLogin() && !explicit) return null;
-  return { username };
+function scanUsernameOnly() {
+  return scanUsernames()[0] || null;
 }
 
 function setValue(input, value) {
@@ -545,14 +578,18 @@ const LOOKUP_COOLDOWN_MS = 2000;
 async function autofill() {
   if (!isWeb || filling) return;
   const logins = findLogins();
-  const userOnly = logins.length ? null : (findUsernameOnly() || scanUsernameOnly());
-  if (!logins.length && !userOnly) return;
+  let usernames = [];
+  if (!logins.length) {
+    usernames = findUsernames();
+    if (!usernames.length) usernames = scanUsernames();
+  }
+  if (!logins.length && !usernames.length) return;
   if (logins.length) {
     const empty = logins.some(fields =>
       (fields.password && !fields.password.value)
       || (fields.username && !fields.username.value));
     if (!empty) return;
-  } else if (userOnly.username.value) {
+  } else if (usernames.every(fields => fields.username.value)) {
     return;
   }
   const now = Date.now();
@@ -578,8 +615,10 @@ async function autofill() {
         fill(fields.username, credentials.username);
       }
     }
-  } else if (userOnly && credentials.username) {
-    fill(userOnly.username, credentials.username);
+  } else if (credentials.username) {
+    for (const fields of usernames) {
+      if (!fields.username.value) fill(fields.username, credentials.username);
+    }
   }
 }
 

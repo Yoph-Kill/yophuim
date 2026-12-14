@@ -36,6 +36,7 @@ class Node {
     return this;
   }
 
+  get parentElement() { return this.parent; }
   getAttribute(name) { return this.attributes[name] ?? null; }
   setAttribute(name, value) { this.attributes[name] = String(value); }
 
@@ -763,4 +764,141 @@ test('submitting the second of two forms captures that form', async () => {
   assert.equal(run.sent[0].type, 'yoph:pm-capture');
   assert.equal(run.sent[0].payload.username, 'typed@example.com');
   assert.equal(run.sent[0].payload.password, 'typed-password');
+});
+
+function xPage(fields, buttonText = 'Next') {
+  const html = new Node('html');
+  const body = new Node('body');
+  const wrapper = new Node('div');
+  const inputs = fields.map(spec => {
+    const input = new Node('input', spec);
+    wrapper.append(input);
+    return input;
+  });
+  wrapper.append(new Node('div', { role: 'button' }, buttonText));
+  body.append(wrapper);
+  html.append(body);
+  const document = {
+    title: 'X. It’s what’s happening',
+    pathname: '/i/flow/login',
+    readyState: 'complete',
+    body,
+    documentElement: html,
+    listeners: new Map(),
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, []);
+      this.listeners.get(type).push(fn);
+    },
+    querySelectorAll(selector) { return html.querySelectorAll(selector); },
+  };
+  const window = {
+    top: null,
+    opener: undefined,
+    addEventListener() {},
+    getComputedStyle: node => ({
+      display: node.hidden ? 'none' : 'block',
+      visibility: 'visible',
+      opacity: '1',
+    }),
+  };
+  window.top = window;
+  return { document, window, form: wrapper, inputs, buttons: [] };
+}
+
+test('an X-style username step without a form is filled', async () => {
+  const page = xPage([{ type: 'text', name: 'text', autocomplete: 'username', placeholder: 'Phone, email, or username' }]);
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'ada@example.com');
+});
+
+test('an X-style password step without a form is filled', async () => {
+  const page = xPage([{ type: 'password', name: 'password', autocomplete: 'current-password' }], 'Log in');
+  runPage(page, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(page.inputs[0].value, 'hunter2');
+});
+
+test('two username-only steps on one page are both filled', async () => {
+  const html = new Node('html');
+  const body = new Node('body');
+  const inputs = [];
+  for (const id of ['dialog', 'header']) {
+    const wrapper = new Node('div');
+    const input = new Node('input', { type: 'text', name: 'username', id: 'u-' + id, autocomplete: 'username' });
+    wrapper.append(input, new Node('button', { type: 'submit' }, 'Continue'));
+    body.append(wrapper);
+    inputs.push(input);
+  }
+  html.append(body);
+  const document = {
+    title: 'Log in',
+    pathname: '/login',
+    readyState: 'complete',
+    body,
+    documentElement: html,
+    listeners: new Map(),
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, []);
+      this.listeners.get(type).push(fn);
+    },
+    querySelectorAll(selector) { return html.querySelectorAll(selector); },
+  };
+  const window = {
+    top: null,
+    opener: undefined,
+    addEventListener() {},
+    getComputedStyle: node => ({
+      display: node.hidden ? 'none' : 'block',
+      visibility: 'visible',
+      opacity: '1',
+    }),
+  };
+  window.top = window;
+  runPage({ document, window, form: body, inputs, buttons: [] }, { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(inputs[0].value, 'ada@example.com');
+  assert.equal(inputs[1].value, 'ada@example.com');
+});
+
+test('an X-style sign-in dialog on a neutral page is filled', async () => {
+  const html = new Node('html');
+  const body = new Node('body');
+  const dialog = new Node('div', { role: 'dialog' });
+  dialog.append(new Node('h1', {}, 'Sign in to X'));
+  const wrapper = new Node('div');
+  const input = new Node('input', { type: 'text', name: 'text', autocomplete: 'username', placeholder: 'Phone, email, or username' });
+  wrapper.append(input);
+  dialog.append(wrapper);
+  dialog.append(new Node('div', { role: 'button' }, 'Next'));
+  body.append(dialog);
+  html.append(body);
+  const document = {
+    title: 'X. It’s what’s happening',
+    pathname: '/',
+    readyState: 'complete',
+    body,
+    documentElement: html,
+    listeners: new Map(),
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, []);
+      this.listeners.get(type).push(fn);
+    },
+    querySelectorAll(selector) { return html.querySelectorAll(selector); },
+  };
+  const window = {
+    top: null,
+    opener: undefined,
+    addEventListener() {},
+    getComputedStyle: node => ({
+      display: node.hidden ? 'none' : 'block',
+      visibility: 'visible',
+      opacity: '1',
+    }),
+  };
+  window.top = window;
+  runPage({ document, window, form: wrapper, inputs: [input], buttons: [] },
+    { username: 'ada@example.com', password: 'hunter2' });
+  await settle();
+  assert.equal(input.value, 'ada@example.com');
 });

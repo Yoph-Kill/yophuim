@@ -174,6 +174,9 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     contents.on('did-navigate', (_event, url) => {
       patch({
         url: shown(url),
+        /* The old page's icon does not belong to the new address. Clear it
+           until this page reports its own. */
+        favicon: '',
         canGoBack: contents.navigationHistory ? contents.navigationHistory.canGoBack() : contents.canGoBack(),
         canGoForward: contents.navigationHistory ? contents.navigationHistory.canGoForward() : contents.canGoForward(),
       });
@@ -184,7 +187,12 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
       if (onNavigate) onNavigate(tab.id, url);
     });
     contents.on('page-favicon-updated', (_event, icons) => {
-      if (Array.isArray(icons) && icons.length) patch({ favicon: icons[icons.length - 1] });
+      if (!Array.isArray(icons) || !icons.length) return;
+      /* Electron normally reports absolute URLs, but resolving against the
+         page also copes with a relative icon and with data: URLs. */
+      let icon = String(icons[icons.length - 1] || '');
+      try { icon = new URL(icon, contents.getURL()).href; } catch { /* keep the raw value */ }
+      if (icon) patch({ favicon: icon });
     });
     contents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
       if (!isMainFrame || code === -3) return;

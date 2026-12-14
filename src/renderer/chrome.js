@@ -177,13 +177,19 @@ function renderToolbar() {
     : iconSvg('search', 14);
 }
 
-/** A site that never sent a favicon still has one at the usual address. */
-const faviconFor = url => {
+/** A site that never sent a favicon still has one at the usual address.
+    PNG-only sites are common enough that a failed .ico is not the end. */
+const faviconCandidates = (url, stored) => {
+  const list = [];
+  if (stored) list.push(stored);
   try {
-    return new URL(url).origin + '/favicon.ico';
-  } catch {
-    return '';
-  }
+    const origin = new URL(url).origin;
+    for (const path of ['/favicon.ico', '/favicon.png', '/apple-touch-icon.png']) {
+      const src = origin + path;
+      if (!list.includes(src)) list.push(src);
+    }
+  } catch { /* not a web address */ }
+  return list;
 };
 
 /* A frame's worth of renders can overlap - the state arrives, then the bar is
@@ -210,13 +216,19 @@ function renderBookmarks(items) {
     const fav = document.createElement('img');
     fav.className = 'fav';
     fav.alt = '';
-    fav.src = item.favicon || faviconFor(item.url);
+    const sources = faviconCandidates(item.url, item.favicon);
+    let source = 0;
     fav.onerror = () => {
+      if (source < sources.length) {
+        fav.src = sources[source++];
+        return;
+      }
       fav.remove();
       const dot = document.createElement('span');
       dot.className = 'dot';
       button.prepend(dot);
     };
+    if (sources.length) fav.src = sources[source++];
 
     const label = document.createElement('span');
     label.textContent = item.title;

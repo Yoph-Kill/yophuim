@@ -129,3 +129,33 @@ test('a bookmark keeps the page icon it was given, and nothing stranger', () => 
   const cleared = b.update(later, icon.item.id, { favicon: '' });
   assert.equal(cleared.items.find(row => row.id === icon.item.id).favicon, '');
 });
+
+test('an inline favicon may be larger than a url, up to a limit', () => {
+  const small = 'data:image/png;base64,' + 'A'.repeat(5000);
+  const kept = b.add(b.empty(), { url: 'https://inline.test/', title: 'Inline', favicon: small });
+  assert.equal(kept.item.favicon, small);
+
+  const huge = 'data:image/png;base64,' + 'A'.repeat(b.DATA_ICON_MAX);
+  const refused = b.add(b.empty(), { url: 'https://huge.test/', title: 'Huge', favicon: huge });
+  assert.equal(refused.item.favicon, '');
+
+  const longUrl = 'https://icon.test/' + 'a'.repeat(b.ICON_MAX);
+  const urlRefused = b.add(b.empty(), { url: 'https://long.test/', title: 'Long', favicon: longUrl });
+  assert.equal(urlRefused.item.favicon, '');
+});
+
+test('an icon that arrives later fills empty bookmarks for that site only', () => {
+  let store = b.empty();
+  store = b.add(store, { url: 'https://late.test/a', title: 'A' }).store;
+  store = b.add(store, { url: 'https://late.test/b', title: 'B' }).store;
+  store = b.add(store, { url: 'https://other.test/', title: 'Other' }).store;
+  const kept = b.add(store, { url: 'https://late.test/c', title: 'C', favicon: 'https://late.test/c.ico' });
+  store = kept.store;
+
+  const filled = b.fillIcons(store, 'https://late.test', 'data:image/png;base64,AAAA');
+  assert.equal(filled.items.find(row => row.url === 'https://late.test/a').favicon, 'data:image/png;base64,AAAA');
+  assert.equal(filled.items.find(row => row.url === 'https://late.test/b').favicon, 'data:image/png;base64,AAAA');
+  assert.equal(filled.items.find(row => row.url === 'https://late.test/c').favicon, 'https://late.test/c.ico');
+  assert.equal(filled.items.find(row => row.url === 'https://other.test/').favicon, '');
+  assert.equal(b.fillIcons(filled, 'https://late.test', 'data:image/png;base64,AAAA'), filled);
+});

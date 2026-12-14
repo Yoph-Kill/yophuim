@@ -34,11 +34,18 @@ function cleanUrl(url) {
   return /^(https?|file|yoph):/i.test(text) ? text : '';
 }
 
+/* Inline favicons are often a few kilobytes of base64, so a data:image gets
+   more room than a URL. The cap still keeps a hostile page from turning a
+   bookmark document into a payload. */
+export const ICON_MAX = 4096;
+export const DATA_ICON_MAX = 64 * 1024;
+
 /** Only a picture a browser can load from a page it already trusts. */
 export function cleanIcon(value) {
   const text = String(value || '').trim();
-  if (text.length > 4096) return '';
-  return /^(https?|data:image\/)/i.test(text) ? text : '';
+  if (/^data:image\//i.test(text)) return text.length <= DATA_ICON_MAX ? text : '';
+  if (text.length > ICON_MAX) return '';
+  return /^https?:\/\//i.test(text) ? text : '';
 }
 
 export function titleFor(url, title) {
@@ -104,6 +111,27 @@ export function remove(store, id, at = new Date().toISOString()) {
       ? { ...item, deleted: true, updatedAt: at }
       : item)),
   };
+}
+
+/** Fill empty icons for one site once its page reports an icon. A bookmark
+    that already has an icon keeps it, so two tabs on the same site cannot
+    fight over the bar. */
+export function fillIcons(store, origin, icon, at = new Date().toISOString()) {
+  const clean = cleanIcon(icon);
+  const site = String(origin || '');
+  if (!clean || !site) return store;
+  let changed = false;
+  const items = store.items.map(item => {
+    if (item.deleted || item.favicon || !item.url) return item;
+    try {
+      if (new URL(item.url).origin !== site) return item;
+    } catch {
+      return item;
+    }
+    changed = true;
+    return { ...item, favicon: clean, updatedAt: at };
+  });
+  return changed ? { ...store, items } : store;
 }
 
 export function update(store, id, patch = {}, at = new Date().toISOString()) {

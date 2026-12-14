@@ -292,6 +292,7 @@ export async function start(electron, options = {}) {
     sessionFor: () => incognitoSession,
     onState: next => {
       tabsState = next;
+      rememberFavicons(next);
       recordHistory(next);
       followFind();
       broadcast();
@@ -321,6 +322,27 @@ export async function start(electron, options = {}) {
       send(EVENT, { type: 'focus-ai', text, submit: true });
     },
   });
+
+  /* A bookmark can be added before the page reports its icon. When the icon
+     arrives, fill empty icons for the same site; never replace one that is
+     already there, so two tabs on one site cannot fight over it. */
+  function rememberFavicons(state) {
+    if (incognito) return;
+    let changed = false;
+    for (const tab of state.tabs) {
+      if (!tab.favicon || !/^https?:/i.test(tab.url)) continue;
+      const icon = bookmarkModel.cleanIcon(tab.favicon);
+      if (!icon) continue;
+      let site = '';
+      try { site = new URL(tab.url).origin; } catch { continue; }
+      const next = bookmarkModel.fillIcons(bookmarksStore, site, icon);
+      if (next !== bookmarksStore) {
+        bookmarksStore = next;
+        changed = true;
+      }
+    }
+    if (changed) syncBookmarks();
+  }
 
   function recordHistory(state) {
     if (incognito) return;
