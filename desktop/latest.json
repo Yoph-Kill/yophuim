@@ -1,10 +1,10 @@
 {
-  "version": "0.9.5",
+  "version": "10.0.0",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "0.9.5 adds site permissions and improves saved-password filling. Each site can block, ask or allow camera, microphone, location, notifications, clipboard and full screen; click the lock to manage the current site, or open Settings > Site permissions. Passwords now fill two-step and split login forms, hidden password inputs and read-only fields, and a login saved without www is found with it. The vault still encrypts everything on your device before it reaches your Yoph account.",
+  "notes": "10.0.0 makes saved passwords work on more sign-in pages. It now fills Google, X/Twitter and Proton sign-in hosts even when the login is saved on the bare site, ignores hidden password and captcha fields, and keeps watching single-page forms after they load. Passwords are only handled over HTTPS (or localhost), and related-host matching is limited to known provider groups.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.9.5/Yophuim-Setup-0.9.5.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.9.5/Yophuim-0.9.5-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v0.9.5/Yophuim-0.9.5-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.0/Yophuim-Setup-10.0.0.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.0/Yophuim-10.0.0-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.0.0/Yophuim-10.0.0-arm64.dmg"
   }
 }
