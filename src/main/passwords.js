@@ -109,7 +109,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
   async function restore() {
     if (!signedIn || !enabled) return { ok: false, locked: Boolean(signedIn) };
     const saved = sealed.load();
-    if (!saved || saved.username !== username || !saved.token) {
+    if (sealed.mode() !== 'os' || !saved || saved.username !== username || !saved.token) {
       /* Learn whether a vault exists, so the page can say Unlock rather than
          Set up. The key is still absent, so nothing is decrypted. */
       await fetchVault();
@@ -176,10 +176,17 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
     }
 
     vaultKey = key;
-    sealed.save({
-      username,
-      token: JSON.stringify({ v: 1, key: key.toString('base64'), vault: fingerprint(vault) }),
-    });
+    /* Only the OS keyring may keep the key across a restart. The local
+       fallback writes its own key beside the file, which is not good enough
+       for every saved login. Without a keyring the password is asked again. */
+    if (sealed.mode() === 'os') {
+      sealed.save({
+        username,
+        token: JSON.stringify({ v: 1, key: key.toString('base64'), vault: fingerprint(vault) }),
+      });
+    } else {
+      sealed.clear();
+    }
     await refreshEntries();
     notify();
     return { ok: true, count: entries.size };

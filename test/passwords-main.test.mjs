@@ -64,7 +64,11 @@ function setup() {
   const make = () => createPasswords({
     account,
     file: path.join(dir, 'vault.json'),
-    safeStorage: { isEncryptionAvailable: () => false },
+    safeStorage: {
+      isEncryptionAvailable: () => true,
+      encryptString: text => Buffer.from('sealed:' + text, 'utf8'),
+      decryptString: buffer => buffer.toString('utf8').replace(/^sealed:/, ''),
+    },
     onPrompt: prompt => prompts.push(prompt),
     onChange: state => changes.push(state),
     now: () => '2026-12-14T00:00:00.000Z',
@@ -276,7 +280,11 @@ test('a vault reset on another device locks this machine instead of using a stal
   const other = createPasswords({
     account: world.account,
     file: path.join(otherDir, 'vault.json'),
-    safeStorage: { isEncryptionAvailable: () => false },
+    safeStorage: {
+      isEncryptionAvailable: () => true,
+      encryptString: text => Buffer.from('sealed:' + text, 'utf8'),
+      decryptString: buffer => buffer.toString('utf8').replace(/^sealed:/, ''),
+    },
   });
   other.setSession(true, 'ada');
   const opened = await other.unlock('correct horse battery staple');
@@ -294,4 +302,23 @@ test('a vault reset on another device locks this machine instead of using a stal
   const again = await third.unlock('correct horse battery staple');
   assert.equal(again.ok, true, JSON.stringify(again));
   assert.equal(third.list().length, 0, 'the reset really removed the old entry');
+});
+
+test('without an OS keyring the vault key is not written beside the vault', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoph-passwords-nokeyring-'));
+  const account = fakeAccount();
+  const file = path.join(dir, 'vault.json');
+  const safeStorage = { isEncryptionAvailable: () => false };
+  const first = createPasswords({ account, file, safeStorage });
+  first.setSession(true, 'ada');
+  const unlocked = await first.unlock('correct horse battery staple');
+  assert.equal(unlocked.ok, true, JSON.stringify(unlocked));
+  assert.equal(fs.existsSync(file), false, 'no sealed key without a keyring');
+  assert.equal(fs.existsSync(file + '.key'), false, 'no fallback key either');
+
+  const second = createPasswords({ account, file, safeStorage });
+  second.setSession(true, 'ada');
+  const restored = await second.restore();
+  assert.equal(restored.ok, false, 'a restart asks for the account password');
+  assert.equal(second.status().unlocked, false);
 });

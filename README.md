@@ -106,8 +106,9 @@ docs/           architecture, security, updates, releasing
   keyring, or a per-install key where there is none. `docs/security.md` is
   precise about the difference.
 - Saved passwords: ciphertext and a password-wrapped vault key in the account
-  (`passwords.*` actions), and the vault key sealed on this machine in
-  `<userData>/vault.json`. The plaintext never leaves the device.
+  (`passwords.*` actions), and the vault key sealed in `<userData>/vault.json`
+  when the OS keyring is available. Without a keyring the key stays in memory
+  only. The plaintext never leaves the device.
 - Nothing else is sent anywhere. No analytics, no crash reporting, no accounts
   beyond your Yoph one.
 

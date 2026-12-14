@@ -48,10 +48,15 @@ in the clear — the boot test asserts exactly that.
 - Each entry is `{username, password}` sealed with the vault key and a fresh
   12-byte IV. The server stores the origin, IV and ciphertext. It can see which
   sites have a saved login, but not the login.
-- The vault key is sealed for this machine with `safeStorage`, so a restart
-  does not ask for the account password. With no keyring the same per-install
-  fallback as the session token is used; the section above is precise about
-  what that is and is not.
+- The vault key is sealed for this machine with the OS keyring
+  (`safeStorage`), so a restart does not ask for the account password.
+  Without a keyring the key is not written at all: the vault stays locked
+  after a restart and the account password is asked again. The local fallback
+  used for the session token is deliberately not used for the vault.
+- The sealed record is bound to the salt, work factor and wrapped key it was
+  made for. If another machine resets the vault, this machine notices and
+  locks instead of encrypting new entries with a key the account no longer
+  wraps.
 - Signing out or locking the vault removes the vault key from memory and from
   the sealed file. Incognito removes it from memory only, so leaving incognito
   restores it without asking again. A new machine, or a changed account
@@ -68,7 +73,8 @@ in the clear — the boot test asserts exactly that.
   default. Removal is a two-press action.
 - The server refuses a non-http(s) origin, an origin with a path or query, a
   non-base64 field, an entry over 16 KB and a second vault create without
-  `replace: true`. Every read and delete is scoped to the signed-in account.
+  `replace: true`. Every read and delete is scoped to the signed-in account,
+  and an account is capped at 1,000 saved logins.
 
 ## What leaves the machine
 
