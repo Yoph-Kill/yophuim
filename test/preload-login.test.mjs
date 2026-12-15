@@ -37,6 +37,10 @@ class Node {
   }
 
   get parentElement() { return this.parent; }
+  get nodeValue() { return this.tagName === '#TEXT' ? this.textContent : null; }
+  set nodeValue(value) { if (this.tagName === '#TEXT') this.textContent = String(value); }
+  get lang() { return this.attributes.lang || ''; }
+  set lang(value) { this.attributes.lang = String(value); }
   getAttribute(name) { return this.attributes[name] ?? null; }
   setAttribute(name, value) { this.attributes[name] = String(value); }
 
@@ -87,6 +91,27 @@ class Node {
     return this.querySelectorAll(selector)[0] || null;
   }
 
+  createTreeWalker(root, _what, filter) {
+    const nodes = [];
+    const walk = node => {
+      for (const child of node.children) {
+        if (child.tagName === '#TEXT') nodes.push(child);
+        walk(child);
+      }
+    };
+    walk(root);
+    let at = 0;
+    return {
+      nextNode() {
+        while (at < nodes.length) {
+          const node = nodes[at++];
+          if (!filter || filter.acceptNode(node) === 1) return node;
+        }
+        return null;
+      },
+    };
+  }
+
   closest(selector) {
     let node = this;
     while (node) {
@@ -127,7 +152,11 @@ function buildPage({ pathname = '/login', title = 'Sign in', fields = [], button
   }
   const form = new Node('form');
   for (const heading of headings) form.append(new Node('h1', {}, heading));
-  if (text) form.append(new Node('p', {}, text));
+  if (text) {
+    const paragraph = new Node('p');
+    paragraph.append(text);
+    form.append(paragraph);
+  }
   const inputs = fields.map(spec => {
     const input = new Node('input', spec);
     form.append(input);
@@ -148,6 +177,7 @@ function buildPage({ pathname = '/login', title = 'Sign in', fields = [], button
     readyState: 'complete',
     body,
     documentElement: html,
+    createTreeWalker: (...args) => html.createTreeWalker(...args),
     listeners: new Map(),
     cookie: '',
     addEventListener(type, fn) {
@@ -174,14 +204,19 @@ function runPage(page, lookup = null, options = {}) {
   const sent = [];
   const calls = [];
   const observers = [];
+  const listeners = new Map();
   const ipcRenderer = {
     sendSync: () => null,
     send: (type, payload) => sent.push({ type, payload }),
     invoke: async (type, payload) => {
       calls.push({ type, payload });
+      if (type === 'yoph:translate-text' && options.translate) return options.translate(payload);
       return lookup ? { ok: true, credentials: lookup } : { ok: false, credentials: null };
     },
-    on: () => {},
+    on: (type, fn) => {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
     removeListener: () => {},
   };
   const context = {
@@ -200,10 +235,11 @@ function runPage(page, lookup = null, options = {}) {
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     MutationObserver: class {
       constructor(callback) { this.callback = callback; observers.push(this); }
-      observe() {}
+      observe(_target, settings) { this.settings = settings; }
       disconnect() {}
-      trigger() { this.callback([]); }
+      trigger(records = []) { this.callback(records); }
     },
+    NodeFilter: { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 },
     Event: class { constructor(type, opts = {}) { this.type = type; this.bubbles = opts.bubbles; } },
     setTimeout: options.syncTimers
       ? (fn => { fn(); return { unref() {} }; })
@@ -212,7 +248,10 @@ function runPage(page, lookup = null, options = {}) {
     console,
   };
   vm.runInNewContext(source, context);
-  return { sent, calls, document: page.document, form: page.form, inputs: page.inputs, buttons: page.buttons, observers };
+  const emit = (type, payload) => {
+    for (const fn of listeners.get(type) || []) fn({}, payload);
+  };
+  return { sent, calls, document: page.document, form: page.form, inputs: page.inputs, buttons: page.buttons, observers, emit };
 }
 
 const settle = async () => {
@@ -901,4 +940,63 @@ test('an X-style sign-in dialog on a neutral page is filled', async () => {
     { username: 'ada@example.com', password: 'hunter2' });
   await settle();
   assert.equal(input.value, 'ada@example.com');
+});
+
+test('page translation keeps watching text added after the first batch', async () => {
+  const page = buildPage({ text: 'Bonjour' });
+  const run = runPage(page, null, {
+    syncTimers: true,
+    translate: ({ texts }) => ({ ok: true, english: false, translations: texts.map(text => 'Hello ' + text) }),
+  });
+  run.emit('yoph:translate', { enabled: true });
+  await settle();
+
+  const paragraph = page.document.body.querySelector('p');
+  assert.equal(paragraph.children[0].nodeValue, 'Hello Bonjour');
+
+  paragraph.append('Nouveau');
+  const added = paragraph.children[1];
+  run.observers.at(-1).trigger([{ type: 'childList', addedNodes: [added] }]);
+  await settle();
+
+  assert.equal(added.nodeValue, 'Hello Nouveau');
+  const last = run.calls.filter(call => call.type === 'yoph:translate-text').at(-1);
+  assert.deepEqual([...last.payload.texts], ['Nouveau']);
+});
+
+test('page translation retranslates a text node the page rewrites', async () => {
+  const page = buildPage({ text: 'Bonjour' });
+  const run = runPage(page, null, {
+    syncTimers: true,
+    translate: ({ texts }) => ({ ok: true, english: false, translations: texts.map(text => 'Hello ' + text) }),
+  });
+  run.emit('yoph:translate', { enabled: true });
+  await settle();
+
+  const paragraph = page.document.body.querySelector('p');
+  const first = paragraph.children[0];
+  first.nodeValue = 'Salut';
+  run.observers.at(-1).trigger([{ type: 'characterData' }]);
+  await settle();
+
+  assert.equal(first.nodeValue, 'Hello Salut');
+});
+
+test('page translation follows changed labels and placeholders', async () => {
+  const page = buildPage({ fields: [{ type: 'text', name: 'name', placeholder: 'Nom' }] });
+  const run = runPage(page, null, {
+    syncTimers: true,
+    translate: ({ texts }) => ({ ok: true, english: false, translations: texts.map(text => 'Hello ' + text) }),
+  });
+  run.emit('yoph:translate', { enabled: true });
+  await settle();
+
+  const input = page.inputs[0];
+  assert.equal(input.getAttribute('placeholder'), 'Hello Nom');
+
+  input.setAttribute('placeholder', 'Prenom');
+  run.observers.at(-1).trigger([{ type: 'attributes', attributeName: 'placeholder', addedNodes: [] }]);
+  await settle();
+
+  assert.equal(input.getAttribute('placeholder'), 'Hello Prenom');
 });

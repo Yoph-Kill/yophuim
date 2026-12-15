@@ -815,6 +815,8 @@ try {
   let failed = false;
   let observer = null;
   let timer = null;
+  let dirty = false;
+  let retries = 0;
   let originals = new Map();
   let attributeOriginals = new Map();
 
@@ -841,11 +843,19 @@ try {
     const entries = [];
     const root = document.body || document.documentElement;
     if (!root) return entries;
+    let more = false;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
         const raw = node && node.nodeValue;
-        if (!raw || raw.length < 2 || !letter.test(raw) || originals.has(node) || !allowed(node)) {
+        if (!raw || raw.length < 2 || !letter.test(raw) || !allowed(node)) {
           return NodeFilter.FILTER_REJECT;
+        }
+        const stored = originals.get(node);
+        if (stored) {
+          /* A page can write new text into a node we already translated.
+             Treat that as new text instead of leaving the old translation. */
+          if (node.nodeValue === stored.translated) return NodeFilter.FILTER_REJECT;
+          originals.delete(node);
         }
         return NodeFilter.FILTER_ACCEPT;
       },
@@ -864,31 +874,48 @@ try {
       }
       node = walker.nextNode();
     }
+    if (node) more = true;
 
     let count = 0;
     try {
       for (const element of root.querySelectorAll('[placeholder],[aria-label],[title],[alt]')) {
-        if (count >= 80 || !allowed(element)) continue;
+        if (count >= 80) {
+          more = true;
+          break;
+        }
+        if (!allowed(element)) continue;
         for (const name of ATTRS) {
           const raw = element.getAttribute(name);
           if (!raw || raw.length < 2 || !letter.test(raw)) continue;
           const stored = attributeOriginals.get(element);
-          if (stored && stored.has(name)) continue;
+          if (stored && stored.has(name)) {
+            if (element.getAttribute(name) === stored.get(name).translated) continue;
+            stored.delete(name);
+          }
           entries.push({ element, attr: name, text: raw.replace(/\s+/g, ' ').trim() });
           count += 1;
+          if (count >= 80) {
+            more = true;
+            break;
+          }
         }
       }
     } catch { /* a page without querySelectorAll */ }
+    entries.more = more;
     return entries;
   }
 
   function restore() {
     for (const [node, value] of originals) {
-      try { node.nodeValue = value; } catch { /* the node left the page */ }
+      try {
+        if (node.nodeValue === value.translated) node.nodeValue = value.raw;
+      } catch { /* the node left the page */ }
     }
     for (const [element, values] of attributeOriginals) {
       for (const [name, value] of values) {
-        try { element.setAttribute(name, value); } catch { /* the element left the page */ }
+        try {
+          if (element.getAttribute(name) === value.translated) element.setAttribute(name, value.raw);
+        } catch { /* the element left the page */ }
       }
     }
     originals = new Map();
@@ -903,18 +930,23 @@ try {
     for (let index = 0; index < entries.length; index += 1) {
       const entry = entries[index];
       const next = String(translations[index] || '').trim();
-      if (!next || next === entry.text) continue;
+      if (!next) continue;
       try {
         if (entry.node) {
-          if (!originals.has(entry.node)) originals.set(entry.node, entry.node.nodeValue);
-          entry.node.nodeValue = entry.lead + next + entry.trail;
+          const translated = entry.lead + next + entry.trail;
+          if (!originals.has(entry.node)) {
+            originals.set(entry.node, { raw: entry.node.nodeValue, translated });
+          }
+          entry.node.nodeValue = translated;
         } else {
           let stored = attributeOriginals.get(entry.element);
           if (!stored) {
             stored = new Map();
             attributeOriginals.set(entry.element, stored);
           }
-          if (!stored.has(entry.attr)) stored.set(entry.attr, entry.element.getAttribute(entry.attr));
+          if (!stored.has(entry.attr)) {
+            stored.set(entry.attr, { raw: entry.element.getAttribute(entry.attr), translated: next });
+          }
           entry.element.setAttribute(entry.attr, next);
         }
       } catch { /* the node left the page */ }
@@ -928,13 +960,22 @@ try {
       observer = new MutationObserver(records => {
         if (!enabled || skipped || failed) return;
         for (const record of records) {
-          if (record.type === 'characterData' || record.addedNodes.length) {
+          if (record.type === 'characterData'
+            || record.addedNodes.length
+            || (record.type === 'attributes' && ATTRS.includes(record.attributeName))) {
+            dirty = true;
             schedule(350);
             return;
           }
         }
       });
-      observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+      observer.observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ATTRS,
+      });
     } catch { /* no observer in this page */ }
   }
 
@@ -947,38 +988,64 @@ try {
     }, wait);
   }
 
+  function stop() {
+    skipped = true;
+    dirty = false;
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+    }
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  }
+
   async function run() {
     if (!enabled || running || skipped || failed) return;
     const language = pageLanguage();
     if (language === 'en') {
-      skipped = true;
+      stop();
       return;
     }
     const entries = collect();
     if (!entries.length) {
+      dirty = false;
       watch();
       return;
     }
     running = true;
+    dirty = false;
     try {
       const result = await ipcRenderer.invoke('yoph:translate-text', {
         texts: entries.map(entry => entry.text),
         from: language,
       });
       if (!enabled || !result || !result.ok) {
-        if (!result || !result.ok) failed = true;
+        if (!result || !result.ok) {
+          retries += 1;
+          if (retries >= 4) failed = true;
+          else schedule(Math.min(30000, 4000 * retries));
+        }
         return;
       }
+      retries = 0;
       if (result.english) {
-        skipped = true;
+        stop();
         return;
       }
       apply(entries, Array.isArray(result.translations) ? result.translations : []);
+      if (entries.more) dirty = true;
     } catch {
-      failed = true;
+      retries += 1;
+      if (retries >= 4) failed = true;
+      else schedule(Math.min(30000, 4000 * retries));
     } finally {
       running = false;
-      if (enabled && !skipped && !failed) watch();
+      if (enabled && !skipped && !failed) {
+        watch();
+        if (dirty && retries === 0) schedule(0);
+      }
     }
   }
 
@@ -988,6 +1055,8 @@ try {
     enabled = next;
     skipped = false;
     failed = false;
+    retries = 0;
+    dirty = false;
     if (!enabled) {
       if (timer) {
         clearTimeout(timer);
@@ -1000,6 +1069,7 @@ try {
       restore();
       return;
     }
+    watch();
     schedule(120);
   });
 })();

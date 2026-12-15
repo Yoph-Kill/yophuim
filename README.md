@@ -35,8 +35,12 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
   new page starts with AI mode off.
 - Tabs drag with the pointer the way Chrome's do: the tab keeps the spot the
   pointer picked it up and stays on the strip while the others move aside. A
-  link dragged onto the strip opens in a new tab. The new tab page leaves the
-  address bar empty instead of showing `yoph://newtab`.
+  link dragged onto the strip or toolbar opens in a new tab. The new tab page
+  leaves the address bar empty instead of showing `yoph://newtab`.
+- Translate pages to English from Settings. The page bridge translates the
+  visible words and labels, then keeps watching for text that is added or
+  rewritten later, so single-page sites stay translated. Turning the setting
+  off restores the page's own text.
 - Websites can ask for notification permission; the first request from a site
   shows a native Allow/Block prompt and the answer is remembered for the
   session.

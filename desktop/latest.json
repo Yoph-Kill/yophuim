@@ -1,10 +1,10 @@
 {
-  "version": "10.2.1",
+  "version": "10.2.2",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "10.2.1 removes the saved-site preview from the account menu. Passwords now has a single Manage passwords button that opens the full page.",
+  "notes": "10.2.2 restores dragging a link onto the top bar to open a new tab, stops tabs and bookmarks leaving a visual copy behind while they are dragged, and keeps page translation watching for new text.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.1/Yophuim-Setup-10.2.1.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.1/Yophuim-10.2.1-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.1/Yophuim-10.2.1-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.2/Yophuim-Setup-10.2.2.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.2/Yophuim-10.2.2-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.2/Yophuim-10.2.2-arm64.dmg"
   }
 }

@@ -29,6 +29,15 @@ let omniboxEditing = false;
 let toastTimer = null;
 let popoverFor = '';
 
+/* A state broadcast can arrive in the middle of a pointer drag. Rebuilding the
+   strip then would leave the old captured node as a moving copy and draw a
+   fresh one at the old place, so renders wait until the drag ends. */
+let drag = null;
+let bookmarkDrag = null;
+let bookmarkDraggedAt = 0;
+let tabsDirty = false;
+let bookmarksDirty = false;
+
 /* ---------------------------------------------------------------- rendering */
 function render() {
   if (!state) return;
@@ -85,12 +94,18 @@ function paintFindCount(result) {
 }
 
 function renderTabs() {
+  if (drag) {
+    tabsDirty = true;
+    return;
+  }
+  tabsDirty = false;
   const host = $('tabs');
   host.textContent = '';
   for (const tab of state.tabs) {
     const el = document.createElement('div');
     el.className = 'tab' + (tab.id === state.activeId ? ' active' : '') + (tab.loading ? ' loading' : '');
     el.dataset.id = tab.id;
+    el.draggable = false;
     el.setAttribute('role', 'tab');
     el.setAttribute('aria-selected', tab.id === state.activeId ? 'true' : 'false');
 
@@ -103,6 +118,7 @@ function renderTabs() {
       const img = document.createElement('img');
       img.src = src;
       img.alt = '';
+      img.draggable = false;
       img.onerror = () => { img.remove(); if (!internal) favicon.textContent = (tab.site || '?')[0].toUpperCase(); };
       favicon.append(img);
     } else if (!tab.loading) {
@@ -201,6 +217,11 @@ const faviconCandidates = (url, stored) => {
 let barToken = 0;
 
 function renderBookmarks(items) {
+  if (bookmarkDrag) {
+    bookmarksDirty = true;
+    return;
+  }
+  bookmarksDirty = false;
   const token = ++barToken;
   const host = $('bookmarks');
   host.textContent = '';
@@ -216,6 +237,7 @@ function renderBookmarks(items) {
     const button = document.createElement('button');
     button.dataset.id = item.id;
     button.title = item.url;
+    button.draggable = false;
 
     const fav = document.createElement('img');
     fav.className = 'fav';
@@ -263,6 +285,10 @@ function renderBookmarks(items) {
   const buttons = [...host.querySelectorAll('button')];
   requestAnimationFrame(() => {
     if (token !== barToken || !host.isConnected) return;
+    if (bookmarkDrag) {
+      bookmarksDirty = true;
+      return;
+    }
     const widths = buttons.map(button => button.getBoundingClientRect().width);
     const fit = fitBookmarks(widths, host.clientWidth - 16);
     if (!fit.overflow) return;
@@ -721,10 +747,6 @@ function paintSideGreeting() {
 /* Drag a tab with the pointer, the way Chrome does: the tab keeps the exact
    place the pointer picked it up and stays on the strip while the other tabs
    move around it. The main process is told once, on release. */
-let drag = null;
-let bookmarkDrag = null;
-let bookmarkDraggedAt = 0;
-
 function flip(nodes) {
   const before = new Map(nodes.map(node => [node, node.getBoundingClientRect()]));
   return () => {
@@ -743,6 +765,9 @@ function flip(nodes) {
 function tabNodes() {
   return [...$('tabs').querySelectorAll('.tab')];
 }
+
+$('tabs').addEventListener('dragstart', event => event.preventDefault());
+$('bookmarks').addEventListener('dragstart', event => event.preventDefault());
 
 $('tabs').addEventListener('pointerdown', event => {
   const tab = event.target.closest('.tab');
@@ -795,6 +820,7 @@ function endDrag(event) {
     const index = tabNodes().indexOf(node);
     if (index >= 0) invoke('tab.move', { id, index });
   }
+  if (tabsDirty && !moved) renderTabs();
 }
 
 window.addEventListener('pointerup', endDrag);
@@ -853,7 +879,10 @@ function endBookmarkDrag(event) {
   node.style.transform = '';
   node.style.transition = '';
   try { node.releasePointerCapture(pointerId); } catch { /* already released */ }
-  if (!moved) return;
+  if (!moved) {
+    if (bookmarksDirty) renderBookmarks(state.bookmarks);
+    return;
+  }
   bookmarkDraggedAt = Date.now();
   const index = bookmarkNodes().indexOf(node);
   if (index >= 0) invoke('bookmark.move', { id, index });
@@ -862,9 +891,9 @@ function endBookmarkDrag(event) {
 window.addEventListener('pointerup', endBookmarkDrag);
 window.addEventListener('pointercancel', endBookmarkDrag);
 
-/* A link dragged from a page onto the strip opens in a new tab, the way every
-   other browser treats it. The strip is not a window-drag region for this
-   reason; the grip beside the tabs still is. */
+/* A link dragged from a page onto the top bar opens in a new tab, the way
+   every other browser treats it. The strip and toolbar are drop zones; the
+   grip beside the tabs still drags the window on Windows. */
 const linkFrom = transfer => {
   if (!transfer) return '';
   const list = transfer.getData('text/uri-list') || '';
@@ -873,12 +902,19 @@ const linkFrom = transfer => {
   return /^https?:\/\//i.test(candidate) ? candidate : '';
 };
 
-$('strip').addEventListener('dragover', event => {
-  if (!event.dataTransfer || ![...event.dataTransfer.types].some(type => /text\/(uri-list|plain)/.test(type))) return;
+const linkDrag = transfer => Boolean(transfer)
+  && [...transfer.types].some(type => /text\/(uri-list|plain)/.test(type));
+const linkDropZone = target => {
+  const element = target && target.closest ? target : target && target.parentElement;
+  return Boolean(element && element.closest('#strip, #toolbar, #bookmarks'));
+};
+document.addEventListener('dragover', event => {
+  if (!linkDrag(event.dataTransfer) || !linkDropZone(event.target)) return;
   event.preventDefault();
   event.dataTransfer.dropEffect = 'copy';
 });
-$('strip').addEventListener('drop', event => {
+document.addEventListener('drop', event => {
+  if (!linkDropZone(event.target)) return;
   const url = linkFrom(event.dataTransfer);
   if (!url) return;
   event.preventDefault();

@@ -115,3 +115,24 @@ test('a page can show a modal dialog', () => {
   assert.match(css, /\.modal-scrim/);
   assert.match(css, /\.modal-card/);
 });
+
+test('a link can be dropped anywhere on the top bar, including the Windows strip', () => {
+  const chromeJs = fs.readFileSync(new URL('../src/renderer/chrome.js', import.meta.url), 'utf8');
+  const chromeCss = fs.readFileSync(new URL('../src/renderer/chrome.css', import.meta.url), 'utf8');
+  assert.match(chromeJs, /closest\('#strip, #toolbar, #bookmarks'\)/);
+  assert.match(chromeJs, /document\.addEventListener\('drop'/);
+  assert.doesNotMatch(chromeCss, /html\[data-platform="win32"\] \.tabspace[^}]*drag/,
+    'a Windows drag region cannot receive a dropped link');
+  assert.match(chromeCss, /\.tabspace \{[^}]*no-drag/);
+});
+
+test('a pointer drag is not rebuilt underneath the pointer', () => {
+  const chromeJs = fs.readFileSync(new URL('../src/renderer/chrome.js', import.meta.url), 'utf8');
+  assert.match(chromeJs, /if \(drag\) \{\n    tabsDirty = true;\n    return;/);
+  assert.match(chromeJs, /if \(bookmarkDrag\) \{\n    bookmarksDirty = true;\n    return;/);
+  assert.match(chromeJs, /if \(tabsDirty && !moved\) renderTabs\(\)/);
+  assert.match(chromeJs, /if \(bookmarksDirty\) renderBookmarks\(state\.bookmarks\)/);
+  assert.match(chromeJs, /dragstart', event => event\.preventDefault/);
+  assert.ok((chromeJs.match(/draggable = false/g) || []).length >= 4,
+    'tabs, favicons and bookmarks must not start a native drag ghost');
+});
