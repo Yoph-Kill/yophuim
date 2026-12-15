@@ -90,7 +90,8 @@ test('a page with no words asks nobody', async () => {
 });
 
 test('the page observer keeps running while a translation batch is in flight', () => {
-  const page = fs.readFileSync(new URL('../src/preload/page.cjs', import.meta.url), 'utf8');
+  const page = fs.readFileSync(new URL('../src/preload/page.cjs', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n');
   assert.match(page, /watch\(\);\n    schedule\(120\)/, 'observation starts before the first batch');
   assert.match(page, /attributeFilter: ATTRS/, 'label and placeholder changes are seen');
   assert.match(page, /stored\.translated/, 'text rewritten by the page is translated again');

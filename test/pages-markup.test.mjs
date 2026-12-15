@@ -117,8 +117,10 @@ test('a page can show a modal dialog', () => {
 });
 
 test('a link can be dropped anywhere on the top bar, including the Windows strip', () => {
-  const chromeJs = fs.readFileSync(new URL('../src/renderer/chrome.js', import.meta.url), 'utf8');
-  const chromeCss = fs.readFileSync(new URL('../src/renderer/chrome.css', import.meta.url), 'utf8');
+  const chromeJs = fs.readFileSync(new URL('../src/renderer/chrome.js', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n');
+  const chromeCss = fs.readFileSync(new URL('../src/renderer/chrome.css', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n');
   assert.match(chromeJs, /closest\('#strip, #toolbar, #bookmarks'\)/);
   assert.match(chromeJs, /document\.addEventListener\('drop'/);
   assert.doesNotMatch(chromeCss, /html\[data-platform="win32"\] \.tabspace[^}]*drag/,
@@ -127,7 +129,8 @@ test('a link can be dropped anywhere on the top bar, including the Windows strip
 });
 
 test('a pointer drag is not rebuilt underneath the pointer', () => {
-  const chromeJs = fs.readFileSync(new URL('../src/renderer/chrome.js', import.meta.url), 'utf8');
+  const chromeJs = fs.readFileSync(new URL('../src/renderer/chrome.js', import.meta.url), 'utf8')
+    .replace(/\r\n/g, '\n');
   assert.match(chromeJs, /if \(drag\) \{\n    tabsDirty = true;\n    return;/);
   assert.match(chromeJs, /if \(bookmarkDrag\) \{\n    bookmarksDirty = true;\n    return;/);
   assert.match(chromeJs, /if \(tabsDirty && !moved\) renderTabs\(\)/);
