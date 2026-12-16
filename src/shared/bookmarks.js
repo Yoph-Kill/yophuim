@@ -314,7 +314,7 @@ export function sanitize(value, { now = Date.now() } = {}) {
       title: deleted ? '' : titleFor(url, item && item.title),
       folder: seen.has(folder) ? folder : ROOT,
       at: String(item && item.at || new Date(0).toISOString()).slice(0, 40),
-      ...(deleted ? { deleted: true } : {}),
+      ...(deleted ? { deleted: true } : { favicon: cleanIcon(item && item.favicon) }),
       ...(item.deletedAt ? { deletedAt: String(item.deletedAt).slice(0, 40) } : {}),
       ...(item.restoredAt ? { restoredAt: String(item.restoredAt).slice(0, 40) } : {}),
       ...(item.updatedAt ? { updatedAt: String(item.updatedAt).slice(0, 40) } : {}),

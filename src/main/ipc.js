@@ -151,7 +151,7 @@ export function registerActions({ electron, ipcMain, context }) {
         case 'bookmark.menu':
           return actions.bookmarkMenu(payload, payload.from === 'page' ? 'page' : 'chrome', _event);
         case 'bookmark.list':
-          return { ok: true, bookmarks: sync.snapshot().bookmarks };
+          return { ok: true, bookmarks: actions.bookmarkList() };
 
         case 'history.list':
           return { ok: true, history: actions.history(payload.query) };

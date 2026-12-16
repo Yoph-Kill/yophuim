@@ -1,10 +1,10 @@
 {
-  "version": "10.2.2",
+  "version": "10.2.3",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "10.2.2 restores dragging a link onto the top bar to open a new tab, stops tabs and bookmarks leaving a visual copy behind while they are dragged, and keeps page translation watching for new text.",
+  "notes": "10.2.3 keeps bookmark favicons after a restart, makes the bookmarks page follow the same live list as the bar, and removes bookmarks correctly from that page.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.2/Yophuim-Setup-10.2.2.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.2/Yophuim-10.2.2-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.2/Yophuim-10.2.2-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.3/Yophuim-Setup-10.2.3.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.3/Yophuim-10.2.3-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.3/Yophuim-10.2.3-arm64.dmg"
   }
 }

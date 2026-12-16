@@ -741,13 +741,27 @@ function bookmarks(root) {
     });
   };
 
+  let loadToken = 0;
   const load = async () => {
+    const token = ++loadToken;
     const result = await invoke('bookmark.list');
-    paint(result && result.ok ? result.bookmarks.items : []);
+    if (token !== loadToken) return;
+    const items = result && result.ok && Array.isArray(result.bookmarks.items) ? result.bookmarks.items : [];
+    paint(items.filter(item => !item.deleted));
   };
 
   window.yoph.onEvent(event => {
     if (event && event.type === 'edit-bookmark') edit(event.id);
+  });
+
+  /* The bar and this page read the same store. A star, a removal or an icon
+     filled in on another tab bumps the revision, so this list follows it. */
+  let lastRevision = null;
+  window.yoph.onState(next => {
+    const revision = next && next.bookmarksRevision;
+    if (revision == null || revision === lastRevision) return;
+    lastRevision = revision;
+    load();
   });
 
   load();

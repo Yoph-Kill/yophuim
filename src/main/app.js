@@ -151,6 +151,7 @@ export async function start(electron, options = {}) {
   let snapshot = sync.load();
   let settings = snapshot.settings;
   let bookmarksStore = snapshot.bookmarks;
+  let bookmarksRevision = 0;
   /* The page preload asks here, never a website directly. Translation is
      refused when the person has not turned the setting on. */
   ipcMain.handle('yoph:translate-text', async (_event, payload) => {
@@ -159,8 +160,13 @@ export async function start(electron, options = {}) {
     if (!texts.length) return { ok: true, translations: [] };
     return translator.translate(texts, { from: (payload && payload.from) || 'Autodetect', to: 'en' });
   });
-  /* Incognito leaves the account's bookmarks and settings alone. */
-  const syncBookmarks = () => { if (!incognito) sync.setBookmarks(bookmarksStore); };
+  /* Incognito leaves the account's bookmarks and settings alone. The revision
+     tells an open bookmarks page that the live store changed, including in
+     incognito where nothing is written to the account. */
+  const syncBookmarks = () => {
+    bookmarksRevision += 1;
+    if (!incognito) sync.setBookmarks(bookmarksStore);
+  };
   const syncSettings = patch => { if (!incognito) sync.setSettings(patch); };
   let historyList = snapshot.history;
   let sidebarOpen = Boolean(settings.sidebar);
@@ -281,6 +287,7 @@ export async function start(electron, options = {}) {
       sync: sync.state(),
       settings,
       bookmarks: bookmarkModel.itemsIn(bookmarksStore, bookmarkModel.ROOT).slice(0, 40),
+      bookmarksRevision,
       bookmarked: Boolean(activeTab && bookmarkModel.itemsIn(bookmarksStore).some(item => bookmarkModel.sameUrl(item.url, activeTab.url))),
       chats: chats.state(),
       incognito,
@@ -708,6 +715,7 @@ export async function start(electron, options = {}) {
     }
     const translateBefore = Boolean(settings.translatePages);
     bookmarksStore = next.bookmarks;
+    bookmarksRevision += 1;
     historyList = next.history;
     settings = next.settings;
     if (translateBefore !== Boolean(settings.translatePages)) {
@@ -1148,6 +1156,10 @@ export async function start(electron, options = {}) {
     removeBookmark,
     bookmarkMenu,
     bookmarkItem: id => bookmarksStore.items.find(item => item.id === id && !item.deleted) || null,
+    bookmarkList: () => ({
+      folders: bookmarksStore.folders,
+      items: bookmarksStore.items.filter(item => !item.deleted),
+    }),
     openPopover,
     /** The Passwords page can send someone to the account menu's sign-in. */
     openSignIn: () => {

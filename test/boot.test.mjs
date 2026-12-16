@@ -713,3 +713,31 @@ test('page translation only runs after the setting is turned on', async () => {
   assert.equal(on.ok, true);
   assert.deepEqual(on.translations, ['Hello']);
 });
+
+test('a saved bookmark favicon survives a restart', async () => {
+  const dir = temp();
+  const icon = 'data:image/png;base64,' + 'A'.repeat(5000);
+  const first = await boot({ dir });
+  await first.ipcMain.invoke('yoph:action', {
+    type: 'bookmark.add', url: 'https://icon.test/', title: 'Icon', favicon: icon,
+  });
+  first.result.win.close();
+  await wait(10);
+
+  const second = await boot({ dir });
+  const data = await second.ipcMain.invoke('yoph:action', { type: 'page.data' });
+  assert.equal(data.bookmarks.items[0].favicon, icon);
+});
+
+test('the bookmarks page lists live rows and drops a removed one', async () => {
+  const { ipcMain } = await boot();
+  const invoke = payload => ipcMain.invoke('yoph:action', payload);
+  const added = await invoke({ type: 'bookmark.add', url: 'https://page.test/', title: 'Page' });
+
+  const before = await invoke({ type: 'bookmark.list' });
+  assert.ok(before.bookmarks.items.some(item => item.id === added.item.id));
+
+  await invoke({ type: 'bookmark.remove', id: added.item.id });
+  const after = await invoke({ type: 'bookmark.list' });
+  assert.equal(after.bookmarks.items.some(item => item.id === added.item.id), false);
+});

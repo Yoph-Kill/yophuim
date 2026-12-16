@@ -195,3 +195,11 @@ test('an account tombstone with no address is still a tombstone', () => {
   assert.equal(cleaned.items[0].deleted, true);
   assert.equal(cleaned.items[0].url, '');
 });
+
+test('a repaired document keeps the favicon it was given', () => {
+  const icon = 'data:image/png;base64,' + 'A'.repeat(5000);
+  const store = b.sanitize({
+    items: [{ id: 'a', url: 'https://icon.test/', title: 'Icon', folder: 'root', favicon: icon }],
+  });
+  assert.equal(store.items[0].favicon, icon);
+});
