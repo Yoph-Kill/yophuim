@@ -784,8 +784,9 @@ export async function start(electron, options = {}) {
         kind,
         theme: settings.theme,
         focus: true,
+        signedIn: Boolean(account.state().signedIn),
         user: {
-          name: currentUserName() || account.state().username || 'Yoph',
+          name: currentUserName() || account.state().username || '',
           avatarImage: account.state().user ? account.state().user.avatarImage : '',
           avatarPicture: account.state().user ? account.state().user.avatarPicture : '',
           avatarEmoji: account.state().user ? account.state().user.avatarEmoji : '',

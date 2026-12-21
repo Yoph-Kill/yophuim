@@ -19,11 +19,12 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
 
 - One Chromium window, one `WebContentsView` per tab, a chrome drawn in our own
   HTML: tab strip, address bar, bookmarks bar, sidebar.
-- Sign in with a Yoph account, once: the toolbar's **Sign in** opens the
-  website's own sign-in page, so a two-step code or a passkey is asked where it
-  already works, and the session that page leaves behind signs the browser in
-  too. Bookmarks, history and settings are written to `/data/yophuim/*.json` in
-  the account — the folder the website already hides from the Files app — and
+- Sign in with a Yoph account, once: the account chip at the end of the
+  toolbar opens the account menu, and its **Sign in** opens the website's own
+  sign-in page, so a two-step code or a passkey is asked where it already
+  works, and the session that page leaves behind signs the browser in too.
+  Bookmarks, history and settings are written to `/data/yophuim/*.json` in the
+  account — the folder the website already hides from the Files app — and
   merged with a copy on disk, so it works signed out.
 - A sidebar that asks Yoph AI about the tabs you have open. The assistant is
   given each tab's title and address, and tools to read a tab, search the web

@@ -32,7 +32,9 @@ placement maths is a pure function, `placeRect`, so it is tested without Electro
 
 ## Signing in happens on the site
 
-The browser has no sign-in form of its own. `account.prompt` opens
+The browser has no sign-in form of its own. The account chip at the end of the
+toolbar always opens the account menu; signed out, its first row is Sign in,
+which calls `account.prompt`. That opens
 `https://yoph-kill.github.io/yoph-tools/signin.html` in a tab, because that page
 is the only place that can ask for a six-digit code or a passkey, and the
 session it leaves in its cookie is what signs the browser in:

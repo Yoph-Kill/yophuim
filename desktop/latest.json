@@ -1,10 +1,10 @@
 {
-  "version": "10.3.0",
+  "version": "10.3.1",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "10.3.0 signs in on the website, once: the toolbar button opens the site page, so a two-step code or a passkey is asked there, and the session it leaves signs the browser in too.",
+  "notes": "10.3.1 puts the account back in the corner: the chip opens a menu, and signing in is the first row of it. Menus that fit no longer draw a scrollbar.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.3.0/Yophuim-Setup-10.3.0.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.3.0/Yophuim-10.3.0-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.3.0/Yophuim-10.3.0-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.3.1/Yophuim-Setup-10.3.1.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.3.1/Yophuim-10.3.1-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.3.1/Yophuim-10.3.1-arm64.dmg"
   }
 }

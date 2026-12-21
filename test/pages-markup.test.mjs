@@ -16,17 +16,33 @@ test('the settings page has no sidebar switch and a way into history', () => {
   );
 });
 
-test('signing in is one labelled button that opens the site page', () => {
+test('the account chip stays in the toolbar, and the menu carries the sign-in', () => {
   const html = fs.readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8');
   const chrome = fs.readFileSync(new URL('../src/renderer/chrome.js', import.meta.url), 'utf8');
   const popover = fs.readFileSync(new URL('../src/renderer/popover.js', import.meta.url), 'utf8');
 
-  assert.match(html, /id="signin"[^>]*>Sign in</, 'the toolbar says it in words');
-  assert.match(chrome, /\$\('signin'\)\.hidden = Boolean\(account\.signedIn\)/, 'and only while nobody is signed in');
-  assert.match(chrome, /invoke\('account\.prompt'\)/, 'pressing it asks the shell for the site page');
+  assert.match(html, /id="avatar"[^>]*aria-label="Your account"/, 'the toolbar keeps the account chip');
+  assert.ok(!/id="signin"/.test(html), 'and grows no pill beside it');
+  assert.ok(!/\$\('avatar'\)\.hidden/.test(chrome), 'the chip is there to press signed out too');
+  assert.match(chrome, /glyph = state\.incognito \? 'shield' : !account\.signedIn \? 'person' : ''/, 'a person outline while nobody is signed in');
+  assert.match(popover, /id: 'signin', label: 'Sign in'/, 'the menu offers the sign-in');
+  assert.match(popover, /id === 'signin'\) \{ await invoke\('account\.prompt'\)/, 'and it asks the shell for the site page');
+  assert.match(popover, /signedIn \? \[\['sync'/, 'Sync now waits for an account');
+  assert.match(popover, /signedIn \? \[\['signout'/, 'and so does Sign out');
   assert.ok(!/function signin\(/.test(popover), 'the browser does not grow a second sign-in form');
-  assert.ok(!/kind === 'signin'/.test(chrome), 'nor a menu that pretends to be one');
   assert.match(pages, /invoke\('account\.prompt'\)/, 'and Settings offers the same door');
+});
+
+test('a menu that fits draws no scrollbar', () => {
+  const popoverCss = fs.readFileSync(new URL('../src/renderer/popover.css', import.meta.url), 'utf8');
+  const popover = fs.readFileSync(new URL('../src/renderer/popover.js', import.meta.url), 'utf8');
+
+  assert.match(popoverCss, /html, body \{[^}]*overflow: hidden/, 'the page itself never scrolls');
+  const pop = popoverCss.match(/\.pop \{[^}]*\}/);
+  assert.ok(pop, 'the card is still styled');
+  assert.match(pop[0], /overflow: hidden/, 'and only scrolls when it is told to');
+  assert.match(popoverCss, /\.pop\.scroll \{ overflow-y: auto; \}/, 'which is when the window cut it short');
+  assert.match(popover, /classList\.toggle\('scroll', given < height\)/, 'the card is told from the height the view got');
 });
 
 test('the new tab magnifier is drawn in the accent, not as a hairline', () => {

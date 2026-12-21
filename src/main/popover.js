@@ -26,6 +26,7 @@ export function createPopover({ electron, win, onInput }) {
   let current = null;
   let rect = null;
   let open = false;
+  let sized = false;
   let sequence = 0;
   let onClose = () => {};
 
@@ -80,7 +81,7 @@ export function createPopover({ electron, win, onInput }) {
   /** The renderer measures itself; if it cannot, this does. A menu that
       never appears is worse than one measured a frame late. */
   async function measureHere() {
-    if (!view || !open || view.isVisible()) return;
+    if (!view || !open || sized) return;
     try {
       const height = await view.webContents.executeJavaScript(
         '(() => { const pop = document.getElementById("pop") || document.body;'
@@ -99,6 +100,7 @@ export function createPopover({ electron, win, onInput }) {
     current = payload;
     rect = anchor;
     open = true;
+    sized = false;
     const token = ++sequence;
     node.setVisible(false);
     /* A page that opened after this menu was built sits above it: adding the
@@ -119,6 +121,7 @@ export function createPopover({ electron, win, onInput }) {
     const [, windowHeight] = win.getContentSize();
     const room = Math.max(160, windowHeight - 16);
     const next = clamp({ ...rect, height: Math.min(Math.max(40, Number(height) || 40), room) });
+    sized = true;
     view.setBounds(next);
     view.setVisible(true);
     if (current && current.focus) view.webContents.focus();
@@ -135,6 +138,7 @@ export function createPopover({ electron, win, onInput }) {
   function close() {
     if (!open) return { ok: true };
     open = false;
+    sized = false;
     current = null;
     sequence += 1;
     if (view) {

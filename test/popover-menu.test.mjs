@@ -62,6 +62,64 @@ test('one click on Settings opens one tab, however often the menu was drawn', as
   assert.equal(opened[0].payload.url, 'yoph://settings');
 });
 
+/* ------------------------------------------------------- signed out menu */
+const idsIn = node => {
+  const found = [];
+  const walk = child => {
+    if (child.dataset && child.dataset.id) found.push(child.dataset.id);
+    for (const grand of child.children) walk(grand);
+  };
+  for (const child of node.children) walk(child);
+  return found;
+};
+
+test('signed out, the menu leads with Sign in and keeps what needs no account', async () => {
+  const menu = mount();
+  menu.draw({ kind: 'account', signedIn: false, version: '0.3.0', update: {} });
+  await menu.settle();
+
+  const ids = idsIn(menu.body);
+  assert.equal(ids[0], 'signin', 'the reason to open the menu comes first');
+  for (const id of ['settings', 'history', 'bookmarks', 'cookies', 'passwords', 'incognito', 'update', 'about']) {
+    assert.ok(ids.includes(id), `a signed-out menu still offers ${id}`);
+  }
+  assert.ok(!ids.includes('sync'), 'Sync now needs an account');
+  assert.ok(!ids.includes('signout'), 'and so does Sign out');
+
+  findById(menu.body, 'signin').click();
+  await menu.settle();
+  assert.deepEqual(
+    menu.calls.filter(call => call.type === 'account.prompt').length,
+    1,
+    'pressing it asks the shell for the site page, which can ask for a code',
+  );
+  assert.ok(menu.calls.some(call => call.type === 'popover.close'), 'and the menu gets out of the way');
+});
+
+test('signed in, the menu has no sign-in row and brings back Sync now and Sign out', async () => {
+  const menu = mount();
+  menu.draw({ kind: 'account', signedIn: true, user: { name: 'Ada' }, version: '0.3.0', update: {} });
+  await menu.settle();
+
+  const ids = idsIn(menu.body);
+  assert.ok(!ids.includes('signin'), 'nothing to sign in to');
+  assert.ok(ids.includes('sync') && ids.includes('signout'), 'the account rows are back');
+});
+
+test('a menu the window cut short is the only one that scrolls', async () => {
+  const roomy = mount({ answer: type => (type === 'popover.size' ? { ok: true, bounds: { height: 120 } } : { ok: true }) });
+  roomy.draw({ kind: 'account', signedIn: false, version: '0.3.0', update: {} });
+  await roomy.settle();
+  const roomyPop = roomy.body.children.find(child => child.className.includes('pop'));
+  assert.ok(!roomyPop.className.split(' ').includes('scroll'), 'a card that fits draws no bar');
+
+  const cramped = mount({ answer: type => (type === 'popover.size' ? { ok: true, bounds: { height: 96 } } : { ok: true }) });
+  cramped.draw({ kind: 'account', signedIn: false, version: '0.3.0', update: {} });
+  await cramped.settle();
+  const crampedPop = cramped.body.children.find(child => child.className.includes('pop'));
+  assert.ok(crampedPop.className.split(' ').includes('scroll'), 'one the window could not fit does');
+});
+
 /* --------------------------------------------------------- update check */
 function textIn(node, className) {
   for (const child of node.children) {

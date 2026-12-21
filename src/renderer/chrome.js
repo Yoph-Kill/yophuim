@@ -388,7 +388,6 @@ function renderThread() {
 function renderUpdateDot() {
   const update = state.update || {};
   $('avatar').classList.toggle('has-update', Boolean(update.available));
-  $('signin').classList.toggle('has-update', Boolean(update.available));
   $('avatar').title = state.incognito ? 'Incognito mode'
     : update.available ? `Update to ${update.version} is ready`
       : state.account.signedIn ? 'Your account' : 'Sign in to Yoph';
@@ -439,22 +438,26 @@ function openDownloads() {
 }
 
 /* The chip in the corner is the person, not a letter Y: their picture if the
-   account has one, else their emoji, else their initial. Signed out, it asks. */
+   account has one, else their emoji, else their initial, and a person outline
+   while nobody is signed in. The menu behind it carries the sign-in. */
 function renderAvatar(account) {
   const node = $('avatar');
-  /* Signed out, the circle with a question mark in it is a guess: the toolbar
-     says Sign in instead, and that button goes to the site's own page. */
-  node.hidden = !account.signedIn && !state.incognito;
-  $('signin').hidden = Boolean(account.signedIn) || Boolean(state.incognito);
+  const user = account.user || {};
+  const name = user.displayName || account.username || '';
   node.classList.toggle('incognito', Boolean(state.incognito));
-  if (state.incognito) {
-    node.classList.remove('off');
+  node.classList.toggle('off', !account.signedIn && !state.incognito);
+  node.title = account.signedIn ? `${name} · signed in` : 'Sign in to Yoph';
+
+  /* A glyph stands in for a picture: a shield in incognito, a person outline
+     when nobody is signed in. */
+  const glyph = state.incognito ? 'shield' : !account.signedIn ? 'person' : '';
+  if (glyph) {
     node.dataset.picture = '';
     node.dataset.label = '';
-    if (node.dataset.icon !== 'shield') {
-      node.dataset.icon = 'shield';
+    if (node.dataset.icon !== glyph) {
+      node.dataset.icon = glyph;
       node.textContent = '';
-      node.innerHTML = iconSvg('shield');
+      node.innerHTML = iconSvg(glyph);
     }
     return;
   }
@@ -463,10 +466,6 @@ function renderAvatar(account) {
     node.dataset.label = '';
     node.textContent = '';
   }
-  const user = account.user || {};
-  const name = user.displayName || account.username || '';
-  node.classList.toggle('off', !account.signedIn);
-  node.title = account.signedIn ? `${name} · signed in` : 'Sign in to Yoph';
 
   const picture = account.signedIn && /^https:|^data:image\//.test(String(user.avatarPicture || user.avatarImage || ''))
     ? String(user.avatarPicture || user.avatarImage)
@@ -483,13 +482,11 @@ function renderAvatar(account) {
     }
     return;
   }
-  /* No picture: the account's emoji, or its initial, or a question mark when
-     nobody is signed in. (The API sends '?' as its own default; that is not an
-     emoji, so it falls through to the initial.) */
+  /* No picture: the account's emoji, or its initial. (The API sends '?' as its
+     own default; that is not an emoji, so it falls through to the initial.) */
   const emoji = String(user.avatarEmoji || '').trim();
-  const label = !account.signedIn ? '?'
-    : emoji && emoji !== '?' ? emoji
-      : name ? name[0].toUpperCase() : '?';
+  const label = emoji && emoji !== '?' ? emoji
+    : name ? name[0].toUpperCase() : '?';
   if (node.dataset.label !== label || node.dataset.picture) {
     node.dataset.label = label;
     node.dataset.picture = '';
@@ -647,12 +644,6 @@ $('avatar').addEventListener('click', () => {
     return;
   }
   popoverAt('account', $('avatar'), { width: 268 });
-});
-
-/* One sign-in, on the page that can ask for a code or a passkey. The browser
-   follows the session that page leaves behind. */
-$('signin').addEventListener('click', () => {
-  invoke('account.prompt');
 });
 
 document.addEventListener('mousedown', event => {

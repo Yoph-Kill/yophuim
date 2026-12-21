@@ -6,6 +6,9 @@
 
 html, body {
   margin: 0;
+  /* The view is cut to the card, so nothing here may scroll on its own: a
+     stray pixel of overflow would draw a bar beside a menu that fits. */
+  overflow: hidden;
   background: transparent;
   color: var(--text);
   font: 13px/1.4 var(--font);
@@ -18,15 +21,17 @@ html, body {
   border-radius: var(--r-lg);
   background: var(--surface);
   border: 1px solid var(--line);
-  /* A long list (forty bookmarks behind the bar's button) scrolls inside the
-     card; the main process caps the view to the window. */
   max-height: 100vh;
-  overflow-y: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
 }
 
-/* The account menu is a fixed set of rows. A few extra pixels at the foot
-   keep a scrollbar off it when the measured height lands a hair short. */
+/* Scrolling is the exception, not the rule: the main process says so when the
+   window could not fit the whole card (forty bookmarks behind the bar's
+   button). A menu that fits draws no bar, however the height rounds. */
+.pop.scroll { overflow-y: auto; }
+
+/* A little more room under the last row than above the first. */
 .pop.account { padding-bottom: 12px; }
 
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: default; }
@@ -47,6 +52,8 @@ svg { display: block; }
   background: var(--accent);
   overflow: hidden;
 }
+.who .avatar.off { background: var(--line); color: var(--dim); }
+.who .avatar svg { width: 18px; height: 18px; fill: currentColor; }
 .who b { display: block; font-size: 13.5px; font-weight: 600; }
 .who span { display: block; color: var(--dim); font-size: 11.5px; }
 

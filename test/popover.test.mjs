@@ -107,3 +107,23 @@ test('keys pressed in the menu reach the fields, and only Escape closes it', asy
   assert.deepEqual(seen, ['Control', 'v'], 'Escape is the menu\'s own key');
   popover.close();
 });
+
+test('a menu whose renderer never reports still appears, measured by the shell', async () => {
+  const { createFakeElectron } = await import('./fakes/electron.mjs');
+  const { createPopover } = await import('../src/main/popover.js');
+  const fake = createFakeElectron();
+  const win = new fake.FakeWindow({ width: 1280, height: 800 });
+  const popover = createPopover({ electron: fake.electron, win });
+
+  const shown = popover.show({ kind: 'account' }, { x: 100, y: 40, width: 268, height: 28 });
+  const view = win.contentView.children.at(-1);
+  /* A view has no isVisible() of its own; the shell must remember that it has
+     not sized this menu yet rather than ask. */
+  view.webContents.executeJavaScript = () => Promise.resolve(412);
+  await shown;
+  await new Promise(resolve => setTimeout(resolve, 260));
+
+  assert.equal(view.visible, true, 'a menu that never appears is worse than one measured late');
+  assert.equal(view.bounds.height, 412);
+  popover.close();
+});

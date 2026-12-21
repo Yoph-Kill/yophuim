@@ -27,12 +27,17 @@ function hintOf(button) {
 }
 
 /* The view is hidden while it is measured, and a hidden page draws no
-   animation frames, so the height is reported from a timer instead. */
+   animation frames, so the height is reported from a timer instead. The card
+   scrolls only when the window had to cut it short: the answer carries the
+   height the view was given, and anything less than what was asked for is the
+   one case where a scrollbar belongs. */
 function measure() {
-  setTimeout(() => {
+  setTimeout(async () => {
     const pop = $('pop');
     const height = Math.ceil(Math.max(pop.getBoundingClientRect().height, pop.scrollHeight || 0));
-    invoke('popover.size', { height });
+    const result = await invoke('popover.size', { height });
+    const given = result && result.bounds ? result.bounds.height : height;
+    pop.classList.toggle('scroll', given < height);
   }, 0);
 }
 
@@ -56,29 +61,43 @@ function row(root, { label, hint, accent, sub, id, picked, icon }) {
 /* --------------------------------------------------------------- account */
 function account(root) {
   root.className = 'pop account';
+  const signedIn = Boolean(data.signedIn);
   const user = data.user || {};
   const who = el('div', 'who');
-  const face = el('div', 'avatar');
+  const face = el('div', 'avatar' + (signedIn ? '' : ' off'));
   const pictureRef = String(user.avatarPicture || user.avatarImage || '');
-  const picture = /^https:|^data:image\//.test(pictureRef) ? pictureRef : '';
+  const picture = signedIn && /^https:|^data:image\//.test(pictureRef) ? pictureRef : '';
   if (picture) {
     const img = el('img');
     img.src = picture;
     img.alt = '';
     face.append(img);
+  } else if (!signedIn) {
+    face.innerHTML = iconSvg('person', 18);
   } else {
     const emoji = String(user.avatarEmoji || '').trim();
     face.textContent = emoji && emoji !== '?' ? emoji : String(user.name || '?').slice(0, 1).toUpperCase();
   }
   who.append(face);
   const text = el('div');
-  text.append(el('b', null, user.name || 'Signed in'), el('span', null, data.sync || 'Signed in'));
+  text.append(
+    el('b', null, signedIn ? user.name || 'Signed in' : 'Not signed in'),
+    el('span', null, signedIn ? data.sync || 'Signed in' : 'Sign in to keep your work in your account.'),
+  );
   who.append(text);
   root.append(who, el('hr'));
 
+  /* Signed out, the one thing the menu is for comes first: the site's own page
+     is where a code or a passkey is asked, and the session it leaves signs the
+     browser in. Everything below it works without an account. */
+  if (!signedIn) {
+    row(root, { id: 'signin', label: 'Sign in', hint: 'Code or passkey', accent: true, icon: 'person' });
+    root.append(el('hr'));
+  }
+
   const vault = data.passwords || {};
-  const signedIn = Boolean(vault.signedIn);
-  const passwordHint = !signedIn ? ''
+  const unlocked = Boolean(vault.signedIn);
+  const passwordHint = !unlocked ? ''
     : !vault.enabled ? 'Incognito'
       : !vault.unlocked ? 'Locked' : '';
   const rows = [
@@ -86,10 +105,10 @@ function account(root) {
     ['history', 'History', 'Ctrl+H', 'history'],
     ['bookmarks', 'Bookmarks', '', 'bookmark'],
     ['cookies', 'Cookies', '', 'cookie'],
-    ['passwords', signedIn ? 'Manage passwords' : 'Passwords', passwordHint, 'key'],
-    ['sync', 'Sync now', '', 'sync'],
+    ['passwords', unlocked ? 'Manage passwords' : 'Passwords', passwordHint, 'key'],
+    ...(signedIn ? [['sync', 'Sync now', '', 'sync']] : []),
     ['incognito', data.incognito ? 'Incognito mode on' : 'Incognito mode', data.incognito ? 'On' : 'Off', 'shield'],
-    ['signout', 'Sign out', '', 'logout'],
+    ...(signedIn ? [['signout', 'Sign out', '', 'logout']] : []),
   ];
   for (const [id, label, hint, icon] of rows) row(root, { id, label, hint, icon });
   root.append(el('hr'));
@@ -120,6 +139,7 @@ function account(root) {
       else button.querySelector('.hint').textContent = (result && result.message) || 'Could not save';
       return;
     }
+    if (id === 'signin') { await invoke('account.prompt'); close(); return; }
     if (id === 'signout') { await invoke('account.signout'); close(); return; }
     if (id === 'incognito') { await invoke('incognito.toggle'); close(); return; }
     if (id === 'about') {
