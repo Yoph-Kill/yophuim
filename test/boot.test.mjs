@@ -414,6 +414,26 @@ test('signing out on the site signs the browser out, cookie and all', async () =
   assert.equal(left.length, 0, 'and the cookie is not left to sign it back in');
 });
 
+test('signing out in the browser takes the site cookie with it', async () => {
+  const dir = temp();
+  const api = createFakeApi();
+  api.mint('site-token');
+  const { electron, ipcMain } = await boot({ dir, fetch: api.fetch });
+  await electron.session.defaultSession.cookies.set({
+    name: 'yoph.token', value: 'site-token', domain: 'yoph-kill.github.io', path: '/',
+  });
+  await wait(80);
+  assert.equal((await ipcMain.invoke('yoph:action', { type: 'account.state' })).account.signedIn, true);
+
+  const out = await ipcMain.invoke('yoph:action', { type: 'account.signout' });
+  assert.equal(out.ok, true);
+
+  const state = await ipcMain.invoke('yoph:action', { type: 'account.state' });
+  assert.equal(state.account.signedIn, false);
+  const jar = await electron.session.defaultSession.cookies.get({ name: 'yoph.token' });
+  assert.equal(jar.length, 0, 'nothing is left for the site to sign it back in with');
+});
+
 test('a signed-in browser whose site cookie was never written stays signed in', async () => {
   const dir = temp();
   const api = createFakeApi();
