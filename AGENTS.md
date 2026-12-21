@@ -3,7 +3,7 @@
 ## Commands
 
 ```
-npm test                  # node --test test/*.test.mjs — 234 tests
+npm test                  # node --test test/*.test.mjs — the whole suite
 npm run bench             # boot budget; fails above 150 ms median
 npm start                 # needs a display
 npm run smoke -- --no-sandbox   # opens, prints boot time, quits (CI uses xvfb)
@@ -29,6 +29,17 @@ that crosses the toolbar edge used to be cut off where the page began. Everythin
 that opens below the chrome (the account menu, the AI menu, bookmark menus) is one
 small view, `src/renderer/popover.html`, placed by `src/main/popover.js`. Its
 placement maths is a pure function, `placeRect`, so it is tested without Electron.
+
+## Signing in happens on the site
+
+The browser has no sign-in form of its own. `account.prompt` opens
+`https://yoph-kill.github.io/yoph-tools/signin.html` in a tab, because that page
+is the only place that can ask for a six-digit code or a passkey, and the
+session it leaves in its cookie is what signs the browser in:
+`src/shared/session.js` reads the jar, and `account.adopt()` proves the token
+with `auth.session` before keeping it. A sign-out in the browser clears that
+cookie, or the next start would adopt it and sign the person back in. Do not
+grow a second form: with two-step accounts it would be a worse copy of the page.
 
 ## The sidebar is a chat
 
