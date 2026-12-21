@@ -4,6 +4,15 @@
 
 * { box-sizing: border-box; }
 
+/* A menu arrives from the top edge, where the button that opened it is. The
+   view is cut to the card, so this is a transform inside it: nothing outside
+   moves and nothing is measured twice. */
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(-6px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+.pop.enter { animation: pop-in 130ms cubic-bezier(.2, .7, .3, 1); transform-origin: top center; }
+
 html, body {
   margin: 0;
   /* The view is cut to the card, so nothing here may scroll on its own: a

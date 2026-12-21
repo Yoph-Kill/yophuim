@@ -81,6 +81,21 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
 - A bookmarks bar that keeps what fits and puts the rest behind one button, and
   a Settings card that makes Yophuim the default browser for links from other
   apps.
+- The window opens where it was left: the size, the place and whether it was
+  maximised are written while it is being moved, not only when it closes, so a
+  crash or a kill still leaves it where it was last seen. A place that no longer
+  exists — the monitor it sat on is unplugged, the screen got smaller — is
+  pulled back onto the screen that is here instead of opening somewhere nobody
+  can reach. A double click on empty strip space maximises, and a second one
+  puts the window back.
+- Movement that says where a thing came from: a new tab fades in, tabs and
+  bookmarks slide into the place they were dropped or closed from, menus unfold
+  from the top edge of the button that opened them, and the sidebar and the
+  toasts arrive from the edge they belong to. The website's **Reduce motion**
+  switch (Settings, then Reduce motion) turns all of it into instant changes:
+  the site leaves the answer in a cookie on its own origin, which the browser
+  reads, and the desktop's own reduced-motion setting counts as well. Reduction
+  is only ever added, never taken away.
 
 ## Shortcuts
 

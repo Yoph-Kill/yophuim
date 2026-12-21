@@ -26,6 +26,8 @@ import { SESSION_COOKIE, sessionChange, tokenFromCookies } from '../shared/sessi
 import { normaliseOrigin } from '../shared/passwords.js';
 import { permissionKeysFor } from '../shared/permissions.js';
 import { stepZoom, zoomPercent } from '../shared/zoom.js';
+import { placeWindow, DEFAULT_SIZE } from '../shared/window.js';
+import { motionOf, MOTION_COOKIE } from '../shared/motion.js';
 
 export const CHROME_TOP = 80;
 export const BOOKMARKS_BAR = 30;
@@ -40,6 +42,15 @@ export async function start(electron, options = {}) {
   const startedAt = options.startedAt ?? nowMs();
   const { app, ipcMain, safeStorage, shell, Menu, session, nativeTheme } = electron;
   const Window = electron.BaseWindow || electron.BrowserWindow;
+  /* The displays this window may open on. A shell without the screen module
+     still gets a window: it opens at the default size in the middle. */
+  const screens = () => {
+    try {
+      return electron.screen && typeof electron.screen.getAllDisplays === 'function'
+        ? electron.screen.getAllDisplays()
+        : [];
+    } catch { return []; }
+  };
 
   app.setName('Yophuim');
   if (process.platform === 'win32' && app.setAppUserModelId) app.setAppUserModelId('com.yoph.uim');
@@ -209,7 +220,6 @@ export async function start(electron, options = {}) {
     folder: () => app.getPath('downloads'),
   });
 
-  const saved = readJson(paths.window, null) || {};
   const BG = { light: '#f7f8f9', dark: '#131314' };
   const darkNow = () => (settings.theme === 'dark'
     || (settings.theme !== 'light' && Boolean(nativeTheme && nativeTheme.shouldUseDarkColors)));
@@ -221,10 +231,15 @@ export async function start(electron, options = {}) {
   const logo = path.join(ROOT, 'Yophuim.png');
   const icon = fs.existsSync(logo) ? logo : undefined;
 
+  /* The place the last window was left, pulled back onto a display that
+     exists now: a monitor unplugged since then must not hide the app. */
+  const place = placeWindow(readJson(paths.window, null), screens(), DEFAULT_SIZE);
+
   const win = new Window({
-    width: saved.width || 1280,
-    height: saved.height || 840,
-    ...(Number.isFinite(saved.x) && Number.isFinite(saved.y) ? { x: saved.x, y: saved.y } : {}),
+    width: place.width,
+    height: place.height,
+    x: place.x,
+    y: place.y,
     minWidth: 560,
     minHeight: 420,
     show: false,
@@ -236,6 +251,33 @@ export async function start(electron, options = {}) {
       : { frame: false }),
     webPreferences: { sandbox: true, contextIsolation: true },
   });
+
+  /* A window closed maximised comes back maximised, at the size it would
+     return to if it were unmaximised. */
+  if (place.maximised) {
+    try { win.maximize(); } catch { /* older shells */ }
+  }
+
+  /* The rectangle is written while the window is being moved, not only when it
+     closes, so a crash or a kill leaves the place it was last seen. A
+     maximised window writes the size it would go back to. */
+  let boundsTimer = null;
+  const savePlace = () => {
+    boundsTimer = null;
+    if (win.isDestroyed()) return;
+    try {
+      const maximised = typeof win.isMaximized === 'function' && win.isMaximized();
+      const bounds = maximised && typeof win.getNormalBounds === 'function'
+        ? win.getNormalBounds()
+        : win.getBounds();
+      writeJson(paths.window, { ...bounds, maximised });
+    } catch { /* a failed save must not stop anything */ }
+  };
+  const placeSoon = () => {
+    if (boundsTimer) clearTimeout(boundsTimer);
+    boundsTimer = setTimeout(savePlace, 400);
+    if (boundsTimer.unref) boundsTimer.unref();
+  };
 
   /* The whole window, every page it shows and the site pages in the tabs all
      take their light or dark mode from the one setting. */
@@ -273,6 +315,24 @@ export async function start(electron, options = {}) {
     if (chromeView && !chromeView.webContents.isDestroyed()) chromeView.webContents.send(channel, payload);
   };
 
+  /* ------------------------------------------------------------- motion */
+  /* The website's Settings page is where Reduce motion is chosen, and the site
+     leaves the answer in a cookie on its own origin; the desktop's own setting
+     counts as well. See src/shared/motion.js. */
+  const siteCookies = session && session.defaultSession ? session.defaultSession.cookies : null;
+  let motion = motionOf({ os: Boolean(nativeTheme && nativeTheme.shouldUseReducedMotion) });
+  const refreshMotion = async () => {
+    let site = '';
+    try {
+      const list = siteCookies ? await siteCookies.get({ url: SITE_ORIGIN, name: MOTION_COOKIE }) : [];
+      if (list && list[0]) site = decodeURIComponent(String(list[0].value || ''));
+    } catch { /* a jar that cannot answer leaves the desktop's setting */ }
+    const next = motionOf({ site, os: Boolean(nativeTheme && nativeTheme.shouldUseReducedMotion) });
+    if (next === motion) return;
+    motion = next;
+    broadcast();
+  };
+
   function broadcast() {
     const activeTab = tabsState.tabs.find(tab => tab.id === tabsState.activeId) || null;
     send(STATE, {
@@ -292,6 +352,7 @@ export async function start(electron, options = {}) {
       bookmarked: Boolean(activeTab && bookmarkModel.itemsIn(bookmarksStore).some(item => bookmarkModel.sameUrl(item.url, activeTab.url))),
       chats: chats.state(),
       incognito,
+      motion,
       bootMs,
       version: app.getVersion(),
       update: updater.state(),
@@ -1238,6 +1299,7 @@ export async function start(electron, options = {}) {
       update: updater.state(),
       version: app.getVersion(),
       incognito,
+      motion,
       passwords: passwords.status(),
       widgets: { audio: await mediaInfo() },
     }),
@@ -1292,7 +1354,7 @@ export async function start(electron, options = {}) {
 
   tabs.attachTo(win);
 
-  popover = createPopover({ electron, win, onInput: shortcut });
+  popover = createPopover({ electron, win, onInput: shortcut, motion: () => motion });
   popover.onClose(() => {
     passwords.cancel();
     if (permissionPrompt) settlePermission('', { close: false });
@@ -1375,12 +1437,13 @@ export async function start(electron, options = {}) {
   applyTheme();
   /* With the setting on system, the desktop itself can change under us. */
   if (nativeTheme && typeof nativeTheme.on === 'function') {
-    nativeTheme.on('updated', () => applyTheme());
+    nativeTheme.on('updated', () => { applyTheme(); refreshMotion(); });
   }
   layout();
-  win.on('resize', layout);
-  win.on('maximize', layout);
-  win.on('unmaximize', layout);
+  win.on('resize', () => { layout(); placeSoon(); });
+  win.on('move', placeSoon);
+  win.on('maximize', () => { layout(); placeSoon(); });
+  win.on('unmaximize', () => { layout(); placeSoon(); });
   win.on('enter-full-screen', layout);
   win.on('leave-full-screen', layout);
 
@@ -1393,7 +1456,8 @@ export async function start(electron, options = {}) {
           activeIndex: Math.max(0, tabs.list().findIndex(tab => tab.id === tabsState.activeId)),
         });
       }
-      writeJson(paths.window, win.getBounds());
+      if (boundsTimer) clearTimeout(boundsTimer);
+      savePlace();
     } catch { /* a failed save must not stop a close */ }
   });
 
@@ -1450,14 +1514,16 @@ export async function start(electron, options = {}) {
 
   /* The site's cookie is the second way in, and the way out: a sign-in in a
      tab, or a sign-out there, moves this browser without a reload. */
-  const siteCookies = session && session.defaultSession ? session.defaultSession.cookies : null;
   if (siteCookies && typeof siteCookies.on === 'function') {
     siteCookies.on('changed', (_event, cookie) => {
-      if (!cookie || String(cookie.name || '') !== SESSION_COOKIE) return;
+      const name = String((cookie && cookie.name) || '');
+      if (name === MOTION_COOKIE) refreshMotion();
+      if (name !== SESSION_COOKIE) return;
       followSiteSession({ leaveWhenGone: true });
     });
   }
   followSiteSession();
+  await refreshMotion();
 
   if (account.state().signedIn) {
     account.refresh().then(result => {

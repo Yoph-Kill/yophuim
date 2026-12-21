@@ -1348,10 +1348,13 @@ function permissionsPage(root) {
   load();
 }
 
-/* Every page follows the person's own theme, not only the desktop's. */
+/* Every page follows the person's own theme, not only the desktop's, and the
+   same Reduce motion answer the rest of the browser uses. */
 if (window.yophTheme) {
   invoke('page.data').then(data => {
-    if (data && data.settings) window.yophTheme.apply(data.settings.theme);
+    if (!data) return;
+    if (data.settings) window.yophTheme.apply(data.settings.theme);
+    document.documentElement.dataset.motion = data.motion === 'reduced' ? 'reduced' : 'full';
   });
 }
 

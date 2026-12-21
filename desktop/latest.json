@@ -1,10 +1,10 @@
 {
-  "version": "10.3.1",
+  "version": "10.4.0",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "10.3.1 puts the account back in the corner: the chip opens a menu, and signing in is the first row of it. Menus that fit no longer draw a scrollbar.",
+  "notes": "10.4.0 remembers the window: it opens at the size and place it was closed at, comes back maximised if it was, and a place that is no longer on a screen is pulled back onto one. Double-click empty tab-strip space to maximise. New tabs fade in, tabs and bookmarks slide into place, and menus unfold from their button; the website's Reduce motion switch calms all of it.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.3.1/Yophuim-Setup-10.3.1.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.3.1/Yophuim-10.3.1-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.3.1/Yophuim-10.3.1-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.4.0/Yophuim-Setup-10.4.0.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.4.0/Yophuim-10.4.0-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.4.0/Yophuim-10.4.0-arm64.dmg"
   }
 }

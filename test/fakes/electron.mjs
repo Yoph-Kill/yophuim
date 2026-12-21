@@ -169,7 +169,12 @@ class FakeWindow extends EventEmitter {
     this.shown = false;
     this.destroyed = false;
     this.maximised = false;
-    this.bounds = { x: 0, y: 0, width: options.width || 1280, height: options.height || 840 };
+    this.bounds = {
+      x: Number.isFinite(options.x) ? options.x : 0,
+      y: Number.isFinite(options.y) ? options.y : 0,
+      width: options.width || 1280,
+      height: options.height || 840,
+    };
   }
 
   getContentSize() {
@@ -177,6 +182,12 @@ class FakeWindow extends EventEmitter {
   }
 
   getBounds() {
+    return this.bounds;
+  }
+
+  /* Electron reports the size a maximised window goes back to; the fake keeps
+     the same rectangle and remembers it was maximised. */
+  getNormalBounds() {
     return this.bounds;
   }
 
@@ -242,9 +253,16 @@ export function createCookieJar(seed = []) {
       }
       if (removed) events.emit('changed', {}, removed, 'explicit', true);
     },
+    /* A write replaces the cookie with the same name, domain and path, the way
+       a real jar does; pushing a second one would leave the first answering. */
     async set(cookie) {
-      jar.push({ ...cookie });
-      events.emit('changed', {}, { ...cookie }, 'explicit', false);
+      const domain = String(cookie.domain || '').replace(/^\./, '');
+      const at = jar.findIndex(existing => existing.name === cookie.name
+        && String(existing.domain || '').replace(/^\./, '') === domain
+        && (existing.path || '/') === (cookie.path || '/'));
+      if (at >= 0) jar[at] = { ...jar[at], ...cookie };
+      else jar.push({ ...cookie });
+      events.emit('changed', {}, { ...cookie }, 'explicit', at >= 0);
     },
   };
 }
@@ -310,9 +328,17 @@ export function createFakeElectron({ userData = '/tmp/yophuim-test', version = '
     },
     nativeTheme: {
       shouldUseDarkColors: false,
+      shouldUseReducedMotion: false,
       themeSource: 'system',
       listeners: [],
       on(name, handler) { if (name === 'updated') this.listeners.push(handler); },
+    },
+    /* One 1920x1080 screen with a taskbar along the bottom, which is enough
+       for the placement rules to have something real to work with. */
+    screen: {
+      displays: [{ bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }],
+      getAllDisplays() { return this.displays; },
+      getPrimaryDisplay() { return this.displays[0]; },
     },
   };
   electron.session.defaultSession.setPermissionRequestHandler = () => {};

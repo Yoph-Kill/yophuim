@@ -37,7 +37,9 @@ test('a menu is told what to draw on the channel the preload forwards', async ()
   const { createPopover } = await import('../src/main/popover.js');
   const fake = createFakeElectron();
   const win = new fake.FakeWindow({ width: 1280, height: 800 });
-  const popover = createPopover({ electron: fake.electron, win, onInput: () => {} });
+  const popover = createPopover({
+    electron: fake.electron, win, onInput: () => {}, motion: () => 'reduced',
+  });
 
   await popover.show({ kind: 'account', user: { name: 'Ada' } }, { x: 100, y: 40, width: 268, height: 28 });
 
@@ -45,7 +47,11 @@ test('a menu is told what to draw on the channel the preload forwards', async ()
   const message = view.webContents.sent.at(-1);
   assert.equal(message.channel, 'yoph:event', 'the preload only forwards this one');
   assert.equal(message.payload.type, 'popover');
-  assert.deepEqual(message.payload.payload, { kind: 'account', user: { name: 'Ada' } });
+  const sent = message.payload.payload;
+  assert.equal(sent.kind, 'account');
+  assert.deepEqual(sent.user, { name: 'Ada' });
+  assert.equal(sent.motion, 'reduced', 'the menu is told whether to animate');
+  assert.ok(Number.isFinite(sent.openedAt), 'and when it opened, so a redraw stays still');
   assert.equal(view.visible, false, 'the menu stays hidden until it reports its height');
 
   const sized = popover.size(220);

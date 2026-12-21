@@ -38,6 +38,45 @@ let bookmarkDraggedAt = 0;
 let tabsDirty = false;
 let bookmarksDirty = false;
 
+/* The tabs the strip has drawn before, so a new one can be told from a moved
+   one; and the places the pieces were in the instant a drag was let go, which
+   is where the strip has to slide back from. A tab keeps its fade for a moment
+   after it first appears, because the strip is redrawn the instant the page
+   says its title, and the redraw replaces the node mid-animation. */
+const TAB_ENTER_MS = 260;
+let knownTabs = new Map();
+let dropFrom = null;
+let bookmarkDropFrom = null;
+
+/* ---------------------------------------------------------------- animation */
+/* Movement is a courtesy, not a feature: with Reduce motion on (the website's
+   Settings page, or the desktop's own setting) every slide below is skipped
+   and the pieces are simply in their new places. */
+const motionReduced = () => document.documentElement.dataset.motion === 'reduced';
+
+/** Where each of these nodes is now, by id, so a rebuild can slide from it. */
+function leftsOf(host, selector) {
+  const places = new Map();
+  for (const node of host.querySelectorAll(selector)) {
+    if (node.dataset.id) places.set(node.dataset.id, node.getBoundingClientRect().left);
+  }
+  return places;
+}
+
+/** Slide every node that moved from where it was to where it is now. */
+function settle(host, selector, from) {
+  if (!from || from.size === 0 || motionReduced()) return;
+  for (const node of host.querySelectorAll(selector)) {
+    const was = from.get(node.dataset.id);
+    if (was === undefined) continue;
+    const dx = was - node.getBoundingClientRect().left;
+    if (Math.abs(dx) < 0.5) continue;
+    node.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], {
+      duration: 180, easing: 'cubic-bezier(.2, .7, .3, 1)',
+    });
+  }
+}
+
 /* ---------------------------------------------------------------- rendering */
 function render() {
   if (!state) return;
@@ -45,6 +84,7 @@ function render() {
 
   if (window.yophTheme) window.yophTheme.apply(settings.theme);
   document.documentElement.dataset.platform = window.yoph.platform;
+  document.documentElement.dataset.motion = state.motion === 'reduced' ? 'reduced' : 'full';
 
   $('win-controls').hidden = window.yoph.platform === 'darwin';
   $('bookmarks').hidden = !settings.bookmarksBar;
@@ -100,10 +140,15 @@ function renderTabs() {
   }
   tabsDirty = false;
   const host = $('tabs');
+  const from = dropFrom || leftsOf(host, '.tab');
+  dropFrom = null;
   host.textContent = '';
   for (const tab of state.tabs) {
     const el = document.createElement('div');
-    el.className = 'tab' + (tab.id === state.activeId ? ' active' : '') + (tab.loading ? ' loading' : '');
+    const first = knownTabs.get(tab.id);
+    const fresh = first === undefined || Date.now() - first < TAB_ENTER_MS;
+    el.className = 'tab' + (tab.id === state.activeId ? ' active' : '') + (tab.loading ? ' loading' : '')
+      + (fresh ? ' enter' : '');
     el.dataset.id = tab.id;
     el.draggable = false;
     el.setAttribute('role', 'tab');
@@ -147,6 +192,8 @@ function renderTabs() {
     });
     host.append(el);
   }
+  knownTabs = new Map(state.tabs.map(tab => [tab.id, knownTabs.get(tab.id) ?? Date.now()]));
+  settle(host, '.tab', from);
 }
 
 function renderToolbar() {
@@ -224,6 +271,8 @@ function renderBookmarks(items) {
   bookmarksDirty = false;
   const token = ++barToken;
   const host = $('bookmarks');
+  const from = bookmarkDropFrom || leftsOf(host, 'button[data-id]');
+  bookmarkDropFrom = null;
   host.textContent = '';
   if (!items || items.length === 0) {
     const empty = document.createElement('span');
@@ -277,6 +326,7 @@ function renderBookmarks(items) {
     });
     host.append(button);
   }
+  settle(host, 'button[data-id]', from);
 
   /* More bookmarks than the bar is wide: the ones that do not fit move behind
      one button on the right, which lists them. The widths are measured once
@@ -327,7 +377,15 @@ if (typeof ResizeObserver === 'function') {
 }
 
 function renderSidebar(open) {
-  $('sidebar').hidden = !open;
+  const panel = $('sidebar');
+  const wasOpen = !panel.hidden;
+  panel.hidden = !open;
+  if (open && !wasOpen) {
+    /* Restart the slide even if the class is still on the element. */
+    panel.classList.remove('enter');
+    void panel.offsetWidth;
+    panel.classList.add('enter');
+  }
   renderThread();
 }
 
@@ -577,12 +635,21 @@ function showToast(text) {
   const node = $('toast');
   node.textContent = text;
   node.hidden = false;
+  node.classList.remove('enter');
+  void node.offsetWidth;
+  node.classList.add('enter');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { node.hidden = true; }, 3200);
 }
 
 /* -------------------------------------------------------------------- wiring */
 $('newtab').addEventListener('click', () => invoke('tab.new'));
+/* Empty strip space behaves like a title bar: a double click maximises, and a
+   second one puts the window back. On a tab, or on a button, it does nothing. */
+$('strip').addEventListener('dblclick', event => {
+  if (event.target.closest('.tab, button')) return;
+  invoke('window.maximise');
+});
 $('back').addEventListener('click', () => invoke('nav.back'));
 $('forward').addEventListener('click', () => invoke('nav.forward'));
 $('reload').addEventListener('click', () => {
@@ -748,6 +815,7 @@ function paintSideGreeting() {
    place the pointer picked it up and stays on the strip while the other tabs
    move around it. The main process is told once, on release. */
 function flip(nodes) {
+  if (motionReduced()) return () => {};
   const before = new Map(nodes.map(node => [node, node.getBoundingClientRect()]));
   return () => {
     for (const node of nodes) {
@@ -810,6 +878,9 @@ function endDrag(event) {
   if (!drag || event.pointerId !== drag.pointerId) return;
   const { node, id, pointerId, startX } = drag;
   const moved = Math.abs(event.clientX - startX) > 3;
+  /* Taken before the offset is dropped: this is where the eye last saw each
+     tab, and where the strip slides back from. */
+  if (moved) dropFrom = leftsOf($('tabs'), '.tab');
   drag = null;
   node.classList.remove('dragging');
   $('tabs').classList.remove('dragging');
@@ -873,6 +944,7 @@ function endBookmarkDrag(event) {
   if (!bookmarkDrag || event.pointerId !== bookmarkDrag.pointerId) return;
   const { node, id, pointerId, startX } = bookmarkDrag;
   const moved = Math.abs(event.clientX - startX) > 3;
+  if (moved) bookmarkDropFrom = leftsOf($('bookmarks'), 'button[data-id]');
   bookmarkDrag = null;
   node.classList.remove('dragging');
   $('bookmarks').classList.remove('dragging');

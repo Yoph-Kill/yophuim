@@ -42,3 +42,26 @@
   /* A dark surface already separates itself from the page. */
   --shadow: none;
 }
+
+/* ------------------------------------------------------------- reduce motion */
+/* One switch, in two places: the website's Settings page (which leaves its
+   answer in a cookie this browser reads) and the desktop's own setting. Either
+   one turns every slide and fade below into an instant change; the layout is
+   identical, so nothing jumps into a place it would not have reached. */
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) *,
+  html:not([data-motion="full"]) *::before,
+  html:not([data-motion="full"]) *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

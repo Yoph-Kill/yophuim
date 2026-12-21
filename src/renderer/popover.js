@@ -6,6 +6,11 @@ const $ = id => document.getElementById(id);
 const invoke = (type, payload = {}) => window.yoph.invoke(type, payload);
 
 let data = { kind: 'none' };
+let paintedAt = 0;
+/* True while a menu that has just opened is still unfolding. A repaint in the
+   middle of it (the shell measuring the card) builds a new root, and the new
+   root has to keep the class or the animation stops where it was. */
+let entering = false;
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -572,7 +577,15 @@ function paint() {
   root.className = 'pop';
   previous.replaceWith(root);
   if (window.yophTheme) window.yophTheme.apply(data.theme);
+  document.documentElement.dataset.motion = data.motion === 'reduced' ? 'reduced' : 'full';
   const kind = data.kind;
+  /* A menu that has just opened unfolds from its top edge; the same menu drawn
+     again (a row that changed while it was open) stays still. The moment comes
+     from the shell, so the two paints of one opening agree. */
+  if (kind !== 'none' && data.openedAt && data.openedAt !== paintedAt) {
+    paintedAt = data.openedAt;
+    entering = true;
+  }
   if (kind === 'account') account(root);
   else if (kind === 'suggest') suggest(root);
   else if (kind === 'chats') chats(root);
@@ -581,6 +594,15 @@ function paint() {
   else if (kind === 'downloads') downloads(root);
   else if (kind === 'password-save') passwordSave(root);
   else if (kind === 'permission') permissionPrompt(root);
+  /* After the painter, never before: each one sets the card's class name, and
+     a class added first would be the one they overwrite. */
+  if (entering) {
+    root.classList.add('enter');
+    root.addEventListener('animationend', () => {
+      entering = false;
+      root.classList.remove('enter');
+    }, { once: true });
+  }
   measure();
 }
 

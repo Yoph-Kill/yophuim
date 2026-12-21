@@ -137,6 +137,14 @@ html[data-platform="darwin"] .strip .fill { width: 70px; }
 
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* A tab that was not there a moment ago arrives rather than appearing. The
+   rest of the strip is left alone: it slides, it does not fade. */
+@keyframes tab-in {
+  from { opacity: 0; transform: translateY(-4px) scale(.96); }
+  to { opacity: 1; transform: none; }
+}
+.tab.enter { animation: tab-in 150ms cubic-bezier(.2, .7, .3, 1); }
+
 .tab .title {
   flex: 1 1 auto;
   overflow: hidden;
@@ -497,6 +505,14 @@ body.has-find.has-bookmarks .find { border-bottom: 0; }
 .bookmarks button.more svg { width: 14px; height: 14px; fill: currentColor; }
 
 /* ------------------------------------------------------------------ sidebar */
+/* The panel arrives from the edge it lives on; the page beside it is a view
+   of its own, so nothing reflows underneath. */
+@keyframes side-in {
+  from { opacity: 0; transform: translateX(14px); }
+  to { opacity: 1; transform: none; }
+}
+.sidebar.enter { animation: side-in 160ms cubic-bezier(.2, .7, .3, 1); }
+
 .sidebar {
   position: fixed;
   z-index: 10;
@@ -688,6 +704,12 @@ body.has-find.has-bookmarks .find { border-bottom: 0; }
 
 /* ------------------------------------------------------------------- toast */
 /* A dark pill, bottom centre, gone in a few seconds: the guide's toast. */
+@keyframes toast-in {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.toast.enter { animation: toast-in 160ms cubic-bezier(.2, .7, .3, 1); }
+
 .toast {
   position: fixed;
   z-index: 40;

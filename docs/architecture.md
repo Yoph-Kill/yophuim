@@ -38,6 +38,29 @@ Internal pages are `yoph://newtab`, `yoph://settings`, `yoph://history`,
 address; `shown()` in `tabs.js` is what stops the file path leaking into the
 address bar.
 
+## The window, and the place it was left
+
+`src/shared/window.js` decides the rectangle to open at, with no Electron in it:
+a saved place is trusted only while part of it still lands on a display, and it
+is pulled inside that display's work area, because the monitor a window was
+closed on may be unplugged by the time it opens. A display too small to be real
+(a headless session reporting one pixel) is ignored rather than obeyed.
+
+`app.js` writes `window.json` while the window is moved as well as when it
+closes, so a crash keeps the place; a maximised window writes the size it would
+go back to and the fact that it was maximised.
+
+## Motion
+
+`src/shared/motion.js` answers one question — should this move? — from the
+website's Reduce motion switch (left in a `yoph.motion` cookie on the site's own
+origin) and the desktop's own reduced-motion setting. Reduction is only added,
+never taken away. The answer travels in `yoph:state`, in the menu payload and in
+`page.data`, and each renderer sets `data-motion` on `<html>`; one rule in
+`tokens.css` then turns every animation into an instant change, and the scripts
+that slide things (`chrome.js`, `popover.js`) check the same attribute before
+they start.
+
 ## Colour and theme
 
 `src/renderer/tokens.css` is the only place a colour or a radius is written down.

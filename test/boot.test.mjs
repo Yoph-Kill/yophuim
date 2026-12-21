@@ -849,3 +849,52 @@ test('the bookmarks page lists live rows and drops a removed one', async () => {
   const after = await invoke({ type: 'bookmark.list' });
   assert.equal(after.bookmarks.items.some(item => item.id === added.item.id), false);
 });
+
+/* ---------------------------------------------------- the place of the window */
+test('a window opens where it was left, and writes the place when it moves', async () => {
+  const dir = temp();
+  fs.writeFileSync(path.join(dir, 'window.json'), JSON.stringify({ x: 120, y: 90, width: 1000, height: 700 }));
+  const { win } = await boot({ dir });
+  assert.deepEqual(win.bounds, { x: 120, y: 90, width: 1000, height: 700 });
+
+  win.bounds = { x: 300, y: 200, width: 900, height: 640 };
+  win.emit('move');
+  await wait(600);
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, 'window.json'), 'utf8'));
+  assert.deepEqual(saved, { x: 300, y: 200, width: 900, height: 640, maximised: false });
+});
+
+test('a window left on a monitor that is gone comes back on the screen that is here', async () => {
+  const dir = temp();
+  fs.writeFileSync(path.join(dir, 'window.json'), JSON.stringify({ x: 3200, y: 400, width: 1000, height: 700 }));
+  const { win } = await boot({ dir });
+  assert.ok(win.bounds.x >= 0 && win.bounds.x + win.bounds.width <= 1920, `x ${win.bounds.x} is on the screen`);
+});
+
+test('a window closed maximised comes back maximised', async () => {
+  const dir = temp();
+  fs.writeFileSync(path.join(dir, 'window.json'), JSON.stringify({ x: 80, y: 60, width: 900, height: 640, maximised: true }));
+  const { win } = await boot({ dir });
+  assert.equal(win.maximised, true);
+  assert.equal(win.bounds.width, 900, 'the size it returns to is the one it had before');
+});
+
+test('the site’s Reduce motion setting reaches the chrome', async () => {
+  const dir = temp();
+  const { chrome, result, electron } = await boot({ dir });
+  const motionOf = () => chrome.webContents.sent.filter(message => message.channel === 'yoph:state').at(-1).payload.motion;
+  assert.equal(motionOf(), 'full', 'nothing chosen yet');
+
+  await electron.session.defaultSession.cookies.set({
+    url: 'https://yoph-kill.github.io/', name: 'yoph.motion', value: 'reduced', domain: 'yoph-kill.github.io',
+  });
+  await wait(60);
+  assert.equal(motionOf(), 'reduced', 'the site’s switch is obeyed as soon as it changes');
+
+  await electron.session.defaultSession.cookies.set({
+    url: 'https://yoph-kill.github.io/', name: 'yoph.motion', value: 'full', domain: 'yoph-kill.github.io',
+  });
+  await wait(60);
+  assert.equal(motionOf(), 'full');
+  assert.ok(result.win.shown);
+});

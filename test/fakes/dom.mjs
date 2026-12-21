@@ -142,13 +142,16 @@ export function createDocument() {
   root.id = 'pop';
   root.className = 'pop';
   body.append(root);
+  const documentElement = new FakeNode('html');
   return {
     document: {
       body,
+      documentElement,
       getElementById: id => body.querySelector('#' + id),
       createElement: tag => new FakeNode(tag),
     },
     root,
     body,
+    documentElement,
   };
 }

@@ -20,7 +20,7 @@ export function placeRect(next, [width, height], margin = 8) {
   };
 }
 
-export function createPopover({ electron, win, onInput }) {
+export function createPopover({ electron, win, onInput, motion }) {
   let view = null;
   let loading = null;
   let current = null;
@@ -97,7 +97,15 @@ export function createPopover({ electron, win, onInput }) {
     const node = ensure();
     await loading;
     if (win.isDestroyed()) return { ok: false };
-    current = payload;
+    /* Every menu carries the answer to "should this move?", so the menu page
+       can calm itself without asking the shell a second time; and the moment
+       it opened, so the page can tell a fresh menu from a redraw of the one
+       already on screen. */
+    current = {
+      ...payload,
+      motion: typeof motion === 'function' ? motion() : 'full',
+      openedAt: Date.now(),
+    };
     rect = anchor;
     open = true;
     sized = false;
