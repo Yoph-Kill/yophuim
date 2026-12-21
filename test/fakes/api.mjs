@@ -49,18 +49,21 @@ export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName:
     };
   }
 
-  const state = { down: false };
+  /* Tokens the server will honour. A session made on the site is one of
+     these; a test mints its own to stand in for one. */
+  const state = { down: false, validTokens: new Set(['token-1']) };
   let vault = null;
   let passwordRows = [];
   let passwordSeq = 0;
 
-  async function handle(action, body) {
+  async function handle(action, body, token = '') {
     if (state.down) return fail(500, 'The server is busy.');
     switch (action) {
       case 'auth.login':
         if (body.password !== 'password') return fail(403, 'That username and password do not match.');
         return reply({ token: 'token-1', user, admin: false });
       case 'auth.session':
+        if (!state.validTokens.has(token)) return fail(401, 'That session has ended.');
         return reply({ user, admin: false, serverTime: new Date().toISOString() });
       case 'auth.logout':
         return reply({ ok: true });
@@ -262,8 +265,12 @@ export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName:
         return { ok: true, status: 200, json: async () => manifest };
       }
       const body = JSON.parse(init.body || '{}');
-      calls.push(body);
-      return handle(body.action, body);
+      /* The token each call carried, so a test can say which session was
+         used rather than only which action was asked for. */
+      const auth = String((init.headers && (init.headers.Authorization || init.headers.authorization)) || '');
+      const token = auth.replace(/^Bearer\s+/i, '');
+      calls.push({ ...body, token });
+      return handle(body.action, body, token);
     },
     /** A second device writing straight into the account. */
     writeRemote(name, content) {
@@ -287,6 +294,8 @@ export function createFakeApi({ user = { id: 'u1', username: 'ada', displayName:
       return file ? file.content : null;
     },
     actions: () => calls.map(call => call.action),
+    /** A token the server accepts, as a sign-in elsewhere would have made. */
+    mint: token => state.validTokens.add(String(token)),
     pathOf,
     parentPath,
   };

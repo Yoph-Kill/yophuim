@@ -1,10 +1,10 @@
 {
-  "version": "10.2.3",
+  "version": "10.3.0",
   "api": "https://yoph.yoph-tools.workers.dev/",
-  "notes": "10.2.3 keeps bookmark favicons after a restart, makes the bookmarks page follow the same live list as the bar, and removes bookmarks correctly from that page.",
+  "notes": "10.3.0 signs in on the website, once: the toolbar button opens the site page, so a two-step code or a passkey is asked there, and the session it leaves signs the browser in too.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.3/Yophuim-Setup-10.2.3.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.3/Yophuim-10.2.3-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.2.3/Yophuim-10.2.3-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.3.0/Yophuim-Setup-10.3.0.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.3.0/Yophuim-10.3.0-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.3.0/Yophuim-10.3.0-arm64.dmg"
   }
 }

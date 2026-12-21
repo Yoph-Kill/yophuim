@@ -327,15 +327,103 @@ test('closing one of two tabs keeps the window open', async () => {
   assert.equal(win.destroyed, false);
 });
 
-test('the sign-in menu points new accounts at the site', async () => {
-  const { ipcMain } = await boot();
-  const opened = await ipcMain.invoke('yoph:action', {
-    type: 'popover.open', kind: 'signin', x: 900, y: 60, width: 268,
+test('signing in opens the site page once, and a second press reuses it', async () => {
+  const { ipcMain, result } = await boot();
+  const first = await ipcMain.invoke('yoph:action', { type: 'account.prompt' });
+  assert.equal(first.ok, true, 'the sign-in tab opened');
+
+  const signinTabs = () => result.tabs.list().filter(tab => tab.url.endsWith('/yoph-tools/signin.html'));
+  assert.equal(signinTabs().length, 1, 'one tab, on the site, where codes and passkeys are asked for');
+
+  const again = await ipcMain.invoke('yoph:action', { type: 'account.prompt' });
+  assert.equal(again.id, first.id, 'a second press brings the same tab forward');
+  assert.equal(signinTabs().length, 1, 'and does not open another');
+});
+
+test('a sign-in on the site signs the browser in, and the session is kept', async () => {
+  const dir = temp();
+  const api = createFakeApi();
+  api.mint('site-token');
+  const { electron, ipcMain, win } = await boot({ dir, fetch: api.fetch });
+  await ipcMain.invoke('yoph:action', { type: 'tab.new', url: 'https://yoph-kill.github.io/yoph-tools/' });
+
+  const before = await ipcMain.invoke('yoph:action', { type: 'account.state' });
+  assert.equal(before.account.signedIn, false, 'nothing is signed in yet');
+
+  await electron.session.defaultSession.cookies.set({
+    name: 'yoph.token', value: 'site-token', domain: 'yoph-kill.github.io', path: '/',
   });
-  assert.equal(opened.ok, true);
-  const state = await ipcMain.invoke('yoph:action', { type: 'popover.state' });
-  assert.equal(state.kind, 'signin');
-  assert.equal(state.signup, 'https://yoph-kill.github.io/yoph-tools/signup.html');
+  await wait(80);
+
+  const after = await ipcMain.invoke('yoph:action', { type: 'account.state' });
+  assert.equal(after.account.signedIn, true, 'the site cookie is the sign-in');
+  assert.equal(after.account.username, 'ada');
+  assert.ok(
+    api.calls.some(call => call.action === 'auth.session' && call.token === 'site-token'),
+    'the token was proved before it was kept',
+  );
+  assert.ok(api.calls.some(call => call.action === 'files.list'), 'and the account copy came down');
+
+  const kept = createSecretStore({ file: path.join(dir, 'account.json'), safeStorage: null }).load();
+  assert.equal(kept.token, 'site-token', 'a restart has the session');
+  assert.equal(kept.username, 'ada');
+
+  const suite = win.contentView.children
+    .map(view => view.webContents)
+    .filter(contents => String(contents.getURL()).startsWith('https://yoph-kill.github.io/'));
+  assert.equal(suite.length, 1, 'the suite tab that was already open');
+  assert.ok(
+    suite[0].scripts.some(code => code.includes('site-token')),
+    'it was handed the same session, so the suite and the browser agree',
+  );
+});
+
+test('a token the server refuses leaves the browser as it was', async () => {
+  const { electron, ipcMain } = await boot({ fetch: createFakeApi().fetch });
+  await electron.session.defaultSession.cookies.set({
+    name: 'yoph.token', value: 'stale-token', domain: 'yoph-kill.github.io', path: '/',
+  });
+  await wait(80);
+
+  const state = await ipcMain.invoke('yoph:action', { type: 'account.state' });
+  assert.equal(state.account.signedIn, false, 'a session the server does not know is not a session');
+});
+
+test('signing out on the site signs the browser out, cookie and all', async () => {
+  const dir = temp();
+  const api = createFakeApi();
+  const store = createSecretStore({ file: path.join(dir, 'account.json'), safeStorage: null });
+  store.save({ username: 'ada', token: 'token-1' });
+  const { electron, ipcMain } = await boot({ dir, fetch: api.fetch });
+  await wait(80);
+
+  const signedIn = await ipcMain.invoke('yoph:action', { type: 'account.state' });
+  assert.equal(signedIn.account.signedIn, true, 'the stored session came back');
+
+  await electron.session.defaultSession.cookies.set({
+    name: 'yoph.token', value: 'token-1', domain: 'yoph-kill.github.io', path: '/',
+  });
+  await wait(80);
+  await electron.session.defaultSession.cookies.remove('https://yoph-kill.github.io/', 'yoph.token');
+  await wait(80);
+
+  const signedOut = await ipcMain.invoke('yoph:action', { type: 'account.state' });
+  assert.equal(signedOut.account.signedIn, false, 'the site ended the session, so this browser did too');
+
+  const left = await electron.session.defaultSession.cookies.get({ name: 'yoph.token' });
+  assert.equal(left.length, 0, 'and the cookie is not left to sign it back in');
+});
+
+test('a signed-in browser whose site cookie was never written stays signed in', async () => {
+  const dir = temp();
+  const api = createFakeApi();
+  const store = createSecretStore({ file: path.join(dir, 'account.json'), safeStorage: null });
+  store.save({ username: 'ada', token: 'token-1' });
+  const { ipcMain } = await boot({ dir, fetch: api.fetch });
+  await wait(80);
+
+  const state = await ipcMain.invoke('yoph:action', { type: 'account.state' });
+  assert.equal(state.account.signedIn, true, 'no cookie is not a sign-out');
 });
 
 test('a bookmark can be edited from its menu, and typing does not shut it', async () => {

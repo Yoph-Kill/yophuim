@@ -26,7 +26,7 @@ export function createAccount({ endpoint = ENDPOINT, fetchImpl = globalThis.fetc
     };
   }
 
-  async function call(action, body = {}, { token = session && session.token, signal } = {}) {
+  async function call(action, body = {}, { token = session && session.token, signal, keepSession = false } = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     if (signal) signal.addEventListener('abort', () => controller.abort(), { once: true });
@@ -56,7 +56,7 @@ export function createAccount({ endpoint = ENDPOINT, fetchImpl = globalThis.fetc
       json = null;
     }
     const failed = !response.ok || (json && json.error);
-    if (failed && (codeOf(json) === 401 || codeOf(json) === 403) && action !== 'auth.login' && action !== 'auth.register') {
+    if (failed && !keepSession && (codeOf(json) === 401 || codeOf(json) === 403) && action !== 'auth.login' && action !== 'auth.register') {
       session = null;
       if (store) store.clear();
       notify();
@@ -127,6 +127,28 @@ export function createAccount({ endpoint = ENDPOINT, fetchImpl = globalThis.fetc
     return { ok: true, signedIn: true, user: session.user };
   }
 
+  /** A session made somewhere else — the website, in a tab of this browser —
+      is proved the same way a stored one is on boot, and only then kept. A
+      token the server refuses leaves whatever session this browser had. */
+  async function adopt(token) {
+    const value = String(token || '').trim();
+    if (!value) return { ok: false, message: 'There was no session to use.' };
+    const result = await call('auth.session', {}, { token: value, keepSession: true });
+    if (!result.ok) {
+      return { ok: false, message: describe(result.json, 'That session has ended. Sign in again.') };
+    }
+    const user = userFrom(result.json);
+    session = {
+      token: value,
+      username: String((user && user.username) || ''),
+      user,
+    };
+    if (store) store.save({ username: session.username, token: session.token });
+    session.user = await withPicture(session.user);
+    notify();
+    return { ok: true, user: session.user };
+  }
+
   async function signOut() {
     await call('auth.logout').catch(() => {});
     session = null;
@@ -140,6 +162,7 @@ export function createAccount({ endpoint = ENDPOINT, fetchImpl = globalThis.fetc
     call,
     signIn,
     register,
+    adopt,
     refresh,
     signOut,
     onChange(listener) {

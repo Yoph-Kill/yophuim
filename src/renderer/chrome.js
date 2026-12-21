@@ -388,6 +388,7 @@ function renderThread() {
 function renderUpdateDot() {
   const update = state.update || {};
   $('avatar').classList.toggle('has-update', Boolean(update.available));
+  $('signin').classList.toggle('has-update', Boolean(update.available));
   $('avatar').title = state.incognito ? 'Incognito mode'
     : update.available ? `Update to ${update.version} is ready`
       : state.account.signedIn ? 'Your account' : 'Sign in to Yoph';
@@ -441,6 +442,10 @@ function openDownloads() {
    account has one, else their emoji, else their initial. Signed out, it asks. */
 function renderAvatar(account) {
   const node = $('avatar');
+  /* Signed out, the circle with a question mark in it is a guess: the toolbar
+     says Sign in instead, and that button goes to the site's own page. */
+  node.hidden = !account.signedIn && !state.incognito;
+  $('signin').hidden = Boolean(account.signedIn) || Boolean(state.incognito);
   node.classList.toggle('incognito', Boolean(state.incognito));
   if (state.incognito) {
     node.classList.remove('off');
@@ -637,13 +642,17 @@ function isOpener(node) {
 }
 
 $('avatar').addEventListener('click', () => {
-  if (popoverFor === 'account' || popoverFor === 'signin') {
+  if (popoverFor === 'account') {
     closePopover();
     return;
   }
-  const signedIn = state && state.account && state.account.signedIn;
-  if (signedIn) popoverAt('account', $('avatar'), { width: 268 });
-  else popoverAt('signin', $('avatar'), { width: 300 });
+  popoverAt('account', $('avatar'), { width: 268 });
+});
+
+/* One sign-in, on the page that can ask for a code or a passkey. The browser
+   follows the session that page leaves behind. */
+$('signin').addEventListener('click', () => {
+  invoke('account.prompt');
 });
 
 document.addEventListener('mousedown', event => {

@@ -16,6 +16,7 @@ class FakeWebContents extends EventEmitter {
     this.zoomLevel = 0;
     this.findCalls = [];
     this.stopFindCalls = [];
+    this.scripts = [];
     this.navigationHistory = {
       canGoBack: () => false,
       canGoForward: () => false,
@@ -81,6 +82,13 @@ class FakeWebContents extends EventEmitter {
 
   send(channel, payload) {
     this.sent.push({ channel, payload });
+  }
+
+  /* The app hands a session to open site tabs by running a line of script in
+     them; a test can read what it would have run. */
+  executeJavaScript(code) {
+    this.scripts.push(String(code));
+    return Promise.resolve(undefined);
   }
 
   getURL() {
@@ -206,14 +214,18 @@ class FakeWindow extends EventEmitter {
 }
 
 /** A cookie jar that behaves like Electron's: get() filters, remove() matches
-    the url's host and the name, and nothing else is touched. */
+    the url's host and the name, nothing else is touched, and every write is
+    announced the way the real jar announces it. */
 export function createCookieJar(seed = []) {
   const jar = seed.map(cookie => ({ ...cookie }));
+  const events = new EventEmitter();
   const hostOf = url => {
     try { return new URL(url).hostname; } catch { return ''; }
   };
   return {
     jar,
+    on: (name, listener) => { events.on(name, listener); return jar; },
+    off: (name, listener) => { events.off(name, listener); return jar; },
     async get(filter = {}) {
       return jar.filter(cookie => {
         if (filter.name && cookie.name !== filter.name) return false;
@@ -223,12 +235,17 @@ export function createCookieJar(seed = []) {
     },
     async remove(url, name) {
       const host = hostOf(url);
+      let removed = null;
       for (let i = jar.length - 1; i >= 0; i -= 1) {
         const domain = String(jar[i].domain || '').replace(/^\./, '');
-        if (jar[i].name === name && domain === host) jar.splice(i, 1);
+        if (jar[i].name === name && domain === host) removed = jar.splice(i, 1)[0];
       }
+      if (removed) events.emit('changed', {}, removed, 'explicit', true);
     },
-    async set(cookie) { jar.push({ ...cookie }); },
+    async set(cookie) {
+      jar.push({ ...cookie });
+      events.emit('changed', {}, { ...cookie }, 'explicit', false);
+    },
   };
 }
 

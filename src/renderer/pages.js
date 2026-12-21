@@ -586,7 +586,9 @@ function settings(root) {
       const name = el('b', null, data.account.signedIn
         ? ((data.account.user && (data.account.user.displayName || data.account.user.username)) || data.account.username)
         : 'Not signed in');
-      const sub = el('span', null, data.account.signedIn ? '' : 'Sign in from the avatar in the toolbar.');
+      const sub = el('span', null, data.account.signedIn
+        ? 'Bookmarks, history and settings are in your account.'
+        : 'Sign in with your Yoph account. A code or a passkey is asked on the site.');
       label.append(name, sub);
       row.append(label);
       if (data.account.signedIn) {
@@ -596,6 +598,10 @@ function settings(root) {
           location.reload();
         });
         row.append(out);
+      } else {
+        const into = el('button', 'btn primary', 'Sign in');
+        into.addEventListener('click', () => invoke('account.prompt'));
+        row.append(into);
       }
       account.append(row);
     }

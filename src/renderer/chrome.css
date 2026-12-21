@@ -420,6 +420,25 @@ body.has-find.has-bookmarks .find { border-bottom: 0; }
 .avatar.incognito { background: var(--line); color: var(--text); }
 .avatar svg { width: 16px; height: 16px; fill: currentColor; }
 
+/* Signed out, the toolbar says it in words. The button opens the site's own
+   sign-in page, so a code or a passkey is asked where it already works. */
+.signin {
+  flex: none;
+  height: 26px;
+  padding: 0 11px;
+  margin-left: 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.signin:hover { background: var(--hover); }
+.signin[hidden] { display: none; }
+
 /* The zoom chip sits where a browser puts it: next to the page actions, and
    only while there is a zoom to undo. */
 .zoom {
@@ -444,7 +463,9 @@ body.has-find.has-bookmarks .find { border-bottom: 0; }
 .zoom:empty { display: none; }
 
 .avatar.has-update { position: relative; }
-.avatar.has-update::after {
+.signin.has-update { position: relative; }
+.avatar.has-update::after,
+.signin.has-update::after {
   content: "";
   position: absolute;
   right: -1px;

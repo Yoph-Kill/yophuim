@@ -19,9 +19,12 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
 
 - One Chromium window, one `WebContentsView` per tab, a chrome drawn in our own
   HTML: tab strip, address bar, bookmarks bar, sidebar.
-- Sign in with a Yoph account. Bookmarks, history and settings are written to
-  `/data/yophuim/*.json` in the account — the folder the website already hides
-  from the Files app — and merged with a copy on disk, so it works signed out.
+- Sign in with a Yoph account, once: the toolbar's **Sign in** opens the
+  website's own sign-in page, so a two-step code or a passkey is asked where it
+  already works, and the session that page leaves behind signs the browser in
+  too. Bookmarks, history and settings are written to `/data/yophuim/*.json` in
+  the account — the folder the website already hides from the Files app — and
+  merged with a copy on disk, so it works signed out.
 - A sidebar that asks Yoph AI about the tabs you have open. The assistant is
   given each tab's title and address, and tools to read a tab, search the web
   through Yoph Search, read one page, fetch a Wikipedia summary and check the
@@ -59,11 +62,12 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
   notes. `desktop/latest.json` still supplies the API address and answers when
   the release list cannot be read.
 - A cookies page that lists what the session holds by site, can show the values,
-  remove one, or clear them all — reachable from the account menu whether or not
-  you are signed in.
+  remove one, or clear them all — reachable from the account menu and from
+  Settings.
 - A password manager that fills a login form on the site it belongs to and
-  offers to save or update it once the page has moved on. Signing in creates
-  the account vault automatically; a locked vault asks for the account
+  offers to save or update it once the page has moved on. The vault opens at
+  once when this browser signed in with the password; a session adopted from
+  the website arrives without one, so a locked vault asks for the account
   password on the first save or when the Passwords page is opened. Two-step
   logins are recognized, including a username page followed by a password
   page. Passwords are encrypted on the device with a key derived from the Yoph

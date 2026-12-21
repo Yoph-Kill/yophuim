@@ -62,35 +62,6 @@ test('one click on Settings opens one tab, however often the menu was drawn', as
   assert.equal(opened[0].payload.url, 'yoph://settings');
 });
 
-test('Create an account sends the new tab to the site', async () => {
-  const menu = mount();
-  menu.draw({ kind: 'signin', signup: 'https://yoph-kill.github.io/yoph-tools/signup.html' });
-  await menu.settle();
-
-  const create = findById(menu.body, 'create');
-  assert.ok(create, 'the sign-in menu offers to create an account');
-  create.click();
-  await menu.settle();
-
-  const opened = menu.calls.filter(call => call.type === 'tab.new');
-  assert.deepEqual(opened.map(call => call.payload.url), ['https://yoph-kill.github.io/yoph-tools/signup.html']);
-  assert.ok(menu.calls.some(call => call.type === 'popover.close'), 'and the menu gets out of the way');
-});
-
-test('the sign-in menu is a sign-in form, not a second sign-up form', async () => {
-  const menu = mount();
-  menu.draw({ kind: 'signin' });
-  await menu.settle();
-
-  const fields = [];
-  const walk = node => {
-    if (node.tagName === 'INPUT') fields.push(node.name);
-    for (const child of node.children) walk(child);
-  };
-  walk(menu.body);
-  assert.deepEqual(fields, ['username', 'password']);
-});
-
 /* --------------------------------------------------------- update check */
 function textIn(node, className) {
   for (const child of node.children) {

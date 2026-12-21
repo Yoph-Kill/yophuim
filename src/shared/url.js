@@ -34,9 +34,10 @@ export function originOf(value) {
   }
 }
 
-/** Accounts are made on the site, not inside the browser: the sign-in menu
-    sends people there instead of growing a second copy of the form. */
-export const SIGNUP_URL = 'https://yoph-kill.github.io/yoph-tools/signup.html';
+/** Accounts are made and signed in to on the site, not inside the browser:
+    its page is the only place that can ask for a code or a passkey, and the
+    session it leaves behind is the one this browser picks up. */
+export const SIGNIN_URL = 'https://yoph-kill.github.io/yoph-tools/signin.html';
 
 export const PAGES = {
   newtab: 'yoph://newtab',

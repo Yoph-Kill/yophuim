@@ -16,6 +16,19 @@ test('the settings page has no sidebar switch and a way into history', () => {
   );
 });
 
+test('signing in is one labelled button that opens the site page', () => {
+  const html = fs.readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8');
+  const chrome = fs.readFileSync(new URL('../src/renderer/chrome.js', import.meta.url), 'utf8');
+  const popover = fs.readFileSync(new URL('../src/renderer/popover.js', import.meta.url), 'utf8');
+
+  assert.match(html, /id="signin"[^>]*>Sign in</, 'the toolbar says it in words');
+  assert.match(chrome, /\$\('signin'\)\.hidden = Boolean\(account\.signedIn\)/, 'and only while nobody is signed in');
+  assert.match(chrome, /invoke\('account\.prompt'\)/, 'pressing it asks the shell for the site page');
+  assert.ok(!/function signin\(/.test(popover), 'the browser does not grow a second sign-in form');
+  assert.ok(!/kind === 'signin'/.test(chrome), 'nor a menu that pretends to be one');
+  assert.match(pages, /invoke\('account\.prompt'\)/, 'and Settings offers the same door');
+});
+
 test('the new tab magnifier is drawn in the accent, not as a hairline', () => {
   const rule = css.match(/\.search svg \{[^}]*\}/);
   assert.ok(rule, 'the search box still styles its icon');

@@ -160,10 +160,6 @@ export function registerActions({ electron, ipcMain, context }) {
         case 'history.clear':
           return actions.clearHistory();
 
-        case 'account.signin':
-          return actions.signIn(payload.username, payload.password);
-        case 'account.signup':
-          return actions.signUp(payload.username, payload.password, payload.displayName);
         case 'account.signout':
           return actions.signOut();
         case 'incognito.toggle':

@@ -168,71 +168,6 @@ function account(root) {
   });
 }
 
-/* ---------------------------------------------------------------- sign in */
-function signin(root) {
-  root.append(el('p', 'note', 'Sign in to keep bookmarks, history, settings and chats in your Yoph account.'));
-
-  const form = el('form');
-  const username = el('input');
-  username.name = 'username';
-  username.placeholder = 'Username';
-  username.autocomplete = 'username';
-  username.spellcheck = false;
-  const password = el('input');
-  password.name = 'password';
-  password.type = 'password';
-  password.placeholder = 'Password';
-  password.autocomplete = 'current-password';
-  const submit = el('button', 'primary', 'Sign in');
-  submit.type = 'submit';
-  const create = el('button', 'row', 'Create an account');
-  create.type = 'button';
-  create.dataset.id = 'create';
-  const error = el('p', 'note bad');
-  error.hidden = true;
-  form.append(username, password, submit, create, error);
-  root.append(form);
-
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    submit.disabled = true;
-    error.hidden = true;
-    const result = await invoke('account.signin', {
-      username: username.value.trim(), password: password.value,
-    });
-    submit.disabled = false;
-    if (result && result.ok) {
-      close();
-      return;
-    }
-    error.textContent = (result && result.message) || 'That did not work.';
-    error.hidden = false;
-    measure();
-  });
-
-  /* Cookies and settings belong to the browser, not to the account, so they
-     stay within reach before signing in. */
-  root.append(el('hr'));
-  for (const [id, label, icon] of [['settings', 'Settings', 'settings'], ['cookies', 'Cookies', 'cookie'], ['incognito', data.incognito ? 'Incognito mode on' : 'Incognito mode', 'shield']]) {
-    row(root, { id, label, icon });
-  }
-  root.addEventListener('click', async event => {
-    const button = event.target.closest('button[data-id]');
-    if (!button) return;
-    const id = button.dataset.id;
-    if (id === 'create') {
-      await invoke('tab.new', { url: data.signup || 'https://yoph-kill.github.io/yoph-tools/signup.html' });
-      close();
-      return;
-    }
-    if (id === 'settings') { await invoke('tab.new', { url: 'yoph://settings' }); close(); }
-    if (id === 'cookies') { await invoke('tab.new', { url: 'yoph://cookies' }); close(); }
-    if (id === 'incognito') { await invoke('incognito.toggle'); close(); }
-  });
-
-  setTimeout(() => username.focus(), 30);
-}
-
 /* ------------------------------------------------------------- suggestions */
 function suggest(root) {
   const items = Array.isArray(data.items) ? data.items : [];
@@ -619,7 +554,6 @@ function paint() {
   if (window.yophTheme) window.yophTheme.apply(data.theme);
   const kind = data.kind;
   if (kind === 'account') account(root);
-  else if (kind === 'signin') signin(root);
   else if (kind === 'suggest') suggest(root);
   else if (kind === 'chats') chats(root);
   else if (kind === 'bookmark') bookmark(root);

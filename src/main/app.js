@@ -21,7 +21,8 @@ import { createTranslator } from './translate.js';
 import { registerActions, STATE, EVENT } from './ipc.js';
 import * as bookmarkModel from '../shared/bookmarks.js';
 import * as historyModel from '../shared/history.js';
-import { toUrl, SIGNUP_URL, PAGES as URL_PAGES, originOf } from '../shared/url.js';
+import { toUrl, SIGNIN_URL, PAGES as URL_PAGES, originOf } from '../shared/url.js';
+import { SESSION_COOKIE, sessionChange, tokenFromCookies } from '../shared/session.js';
 import { normaliseOrigin } from '../shared/passwords.js';
 import { permissionKeysFor } from '../shared/permissions.js';
 import { stepZoom, zoomPercent } from '../shared/zoom.js';
@@ -674,30 +675,56 @@ export async function start(electron, options = {}) {
     onEvent: () => broadcast(),
   });
 
-  async function signIn(username, password) {
-    const result = await account.signIn(username, password);
-    if (!result.ok) return result;
-    await passwords.signIn(password).catch(() => {});
-    /* Pull the account copy, then push anything made while signed out. */
+  /* Everything a new session needs: pull the account copy, then push anything
+     made while signed out. A session adopted from the site arrives without a
+     password, so the vault stays locked until it is asked for one. */
+  async function afterSignIn() {
     await sync.sync();
     refreshFromSync();
     chats.refresh().then(() => broadcast()).catch(() => {});
     broadcast();
-    return { ok: true, user: result.user };
   }
 
-  async function signUp(username, password, displayName) {
-    const result = await account.register(username, password, displayName);
-    if (!result.ok) return result;
-    await passwords.signIn(password).catch(() => {});
-    await sync.sync();
-    refreshFromSync();
-    broadcast();
-    return { ok: true, user: result.user };
+  /* The website keeps its session in a cookie on its own origin, so the tab
+     that signs in is signing this browser in too, and signing out there signs
+     it out here. Reading the jar, rather than the event's payload, is what
+     makes a removal and an emptied value the same answer. */
+  async function siteToken() {
+    const jar = session && session.defaultSession ? session.defaultSession.cookies : null;
+    if (!jar) return '';
+    const rows = await jar.get({ name: SESSION_COOKIE }).catch(() => []);
+    return tokenFromCookies(rows);
+  }
+
+  let sessionCheck = Promise.resolve();
+  /* On boot this only adopts. A browser signed in from its own store whose
+     site cookie was never written must not sign itself out; once the cookie
+     moves, the site has answered and both directions are followed. */
+  function followSiteSession({ leaveWhenGone = false } = {}) {
+    sessionCheck = sessionCheck.then(async () => {
+      if (incognito) return;
+      const change = sessionChange({
+        cookieToken: await siteToken(),
+        currentToken: account.token,
+        signedIn: account.state().signedIn,
+      });
+      if (change.action === 'leave' && leaveWhenGone) {
+        await signOut();
+        return;
+      }
+      if (change.action !== 'adopt') return;
+      const result = await account.adopt(change.token);
+      if (result.ok) await afterSignIn();
+    }).catch(() => {});
+    return sessionCheck;
   }
 
   async function signOut() {
     await account.signOut();
+    /* The site's cookie has to go too. Left behind, it would sign the browser
+       straight back in on the next start. */
+    const jar = session && session.defaultSession ? session.defaultSession.cookies : null;
+    if (jar) await jar.remove(SITE_ORIGIN, SESSION_COOKIE).catch(() => {});
     passwords.lock();
     ai.reset();
     chats.reset();
@@ -769,9 +796,6 @@ export async function start(electron, options = {}) {
         incognito,
         passwords: passwords.status(),
       }, anchor);
-    }
-    if (kind === 'signin') {
-      return popover.show({ kind, theme: settings.theme, focus: true, signup: SIGNUP_URL, incognito }, anchor);
     }
     if (kind === 'suggest') {
       return popover.show({
@@ -1163,15 +1187,15 @@ export async function start(electron, options = {}) {
     openPopover,
     /** The Passwords page can send someone to the account menu's sign-in. */
     openSignIn: () => {
-      if (!popover) return { ok: false };
-      const [width] = win.getContentSize();
-      return popover.show({
-        kind: 'signin',
-        theme: settings.theme,
-        focus: true,
-        signup: SIGNUP_URL,
-        incognito,
-      }, { x: Math.max(8, width - 316), y: chromeHeight() + 12, width: 300, height: 0 });
+      /* One sign-in, in the only place that can ask for a code or a passkey:
+         the site's own page. The session it leaves in its cookie is what
+         signs this browser in, so nobody signs in twice. */
+      const already = tabs.list().find(tab => String(tab.url || '').startsWith(SIGNIN_URL));
+      if (already) {
+        tabs.activate(already.id);
+        return { ok: true, id: already.id };
+      }
+      return { ok: true, id: tabs.open(SIGNIN_URL) };
     },
     notify: () => broadcast(),
     updatePopover: patch => (popover ? popover.update(patch) : { ok: false }),
@@ -1199,8 +1223,6 @@ export async function start(electron, options = {}) {
       broadcast();
       return { ok: true };
     },
-    signIn,
-    signUp,
     signOut,
     toggleIncognito,
     mediaControl,
@@ -1424,6 +1446,17 @@ export async function start(electron, options = {}) {
     if (result.available) send(EVENT, { type: 'update', version: result.version, notes: result.notes });
     broadcast();
   }).catch(() => {});
+
+  /* The site's cookie is the second way in, and the way out: a sign-in in a
+     tab, or a sign-out there, moves this browser without a reload. */
+  const siteCookies = session && session.defaultSession ? session.defaultSession.cookies : null;
+  if (siteCookies && typeof siteCookies.on === 'function') {
+    siteCookies.on('changed', (_event, cookie) => {
+      if (!cookie || String(cookie.name || '') !== SESSION_COOKIE) return;
+      followSiteSession({ leaveWhenGone: true });
+    });
+  }
+  followSiteSession();
 
   if (account.state().signedIn) {
     account.refresh().then(result => {

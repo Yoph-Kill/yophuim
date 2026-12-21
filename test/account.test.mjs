@@ -69,6 +69,44 @@ test('failures become one sentence', () => {
   assert.equal(isExpired({ error: { code: 500 } }), false);
 });
 
+test('a session made elsewhere is proved, then kept', async () => {
+  const api = createFakeApi();
+  api.mint('site-token');
+  const store = {
+    saved: null,
+    save(value) { this.saved = value; },
+    clear() { this.saved = null; },
+    load() { return this.saved; },
+    mode: () => 'local',
+  };
+  const account = createAccount({ fetchImpl: api.fetch, store });
+
+  const result = await account.adopt('site-token');
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(account.state().signedIn, true);
+  assert.equal(account.token, 'site-token');
+  assert.deepEqual(store.saved, { username: 'ada', token: 'site-token' });
+});
+
+test('a session the server does not know is refused, and nothing is kept', async () => {
+  const api = createFakeApi();
+  const store = {
+    saved: null,
+    save(value) { this.saved = value; },
+    clear() { this.saved = null; },
+    load() { return this.saved; },
+    mode: () => 'local',
+  };
+  const account = createAccount({ fetchImpl: api.fetch, store });
+
+  const result = await account.adopt('made-up');
+  assert.equal(result.ok, false);
+  assert.match(result.message, /session/i, 'the server\'s own sentence reaches the person');
+  assert.equal(account.state().signedIn, false);
+  assert.equal(store.saved, null);
+  assert.equal((await account.adopt('')).ok, false, 'an empty token is not a session');
+});
+
 test('the avatar letter, and a question mark when signed out', () => {
   assert.equal(initial({ displayName: 'ada' }), 'A');
   assert.equal(initial({ username: 'grace' }), 'G');

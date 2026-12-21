@@ -40,6 +40,22 @@ in the clear — the boot test asserts exactly that.
 - Both the chrome and the internal pages carry a CSP: `default-src 'none'` plus
   the few things each page actually needs. No inline scripts, no remote code.
 
+## One session, two places
+
+The website keeps its token in `localStorage` and mirrors it into a cookie on
+`yoph-kill.github.io`, because no page can read another origin's storage. The
+browser reads that one cookie — by name, and only from that host or a real
+subdomain of it, never from a lookalike — and treats it as a sign-in:
+
+- The token is proved with `auth.session` before it is kept. A token the server
+  refuses is not stored, and does not disturb a session the browser already had.
+- A sign-out in the browser removes the cookie as well, so the site cannot sign
+  it back in on the next start. A cookie that disappears is a sign-out here too.
+- On boot the browser only adopts. A signed-in profile whose site cookie was
+  never written is not signed out by the absence.
+- Passkeys run in the page, in the Chromium the browser is built on. No key
+  material, challenge or assertion reaches the main process.
+
 ## Saved passwords
 
 - The vault key is 32 random bytes. It is wrapped with a key derived from the
