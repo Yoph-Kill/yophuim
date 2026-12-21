@@ -51,6 +51,24 @@ server's own table. A conversation started in the sidebar can be read on the
 website and the other way round, so the sidebar is not a private transcript.
 Ctrl+Shift+A opens it, Ctrl+Shift+N starts a new chat.
 
+## Two things a Windows checkout does differently
+
+- Every line ends in `\r\n`. A test that reads a source file and matches a
+  newline must normalise first (`readFileSync(...).replace(/\r\n/g, '\n')`), or
+  it passes on Linux and fails on the Windows runner.
+- The release workflow runs `npm test` on Windows and macOS before it builds, so
+  a red Windows job means the tag has no installers. Fix, delete the release and
+  the tag, and push the tag again.
+
+## Reduce motion crosses the two repositories
+
+The switch lives on the website (Settings, then Reduce motion). `assets/ui.js` in
+yoph-tools leaves the answer in a `yoph.motion` cookie on the site's origin, and
+`src/shared/motion.js` here reads it from the session's jar at boot and on every
+site cookie change. Reduction is only added, never taken away, and the desktop's
+own `nativeTheme.shouldUseReducedMotion` counts too. Do not add a second switch
+in the browser.
+
 ## The logo
 
 The logo is `Yophuim.png` at the repository root: 1000×1000, transparent, drawn
