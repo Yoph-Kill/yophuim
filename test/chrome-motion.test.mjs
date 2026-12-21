@@ -6,7 +6,10 @@ import path from 'node:path';
 import { createFakeElectron } from './fakes/electron.mjs';
 import { start } from '../src/main/app.js';
 
-const source = name => fs.readFileSync(new URL(`../src/renderer/${name}`, import.meta.url), 'utf8');
+/* A Windows checkout has CRLF in it, and a regex written against one line
+   ending must not pass here and fail there. */
+const source = name => fs.readFileSync(new URL(`../src/renderer/${name}`, import.meta.url), 'utf8')
+  .replace(/\r\n/g, '\n');
 const chrome = source('chrome.js');
 const chromeCss = source('chrome.css');
 const tokensCss = source('tokens.css');
