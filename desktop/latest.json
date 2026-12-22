@@ -1,10 +1,10 @@
 {
-  "version": "10.6.0",
+  "version": "10.7.0",
   "api": "https://api.yoph-platform.com/",
-  "notes": "10.6.0 stops asking for your account password when it offers to save a login. Saving is free now; the password is only needed to open the vault and read what is in it. A login saved while the vault is closed is kept on this machine and written to your account the next time the vault opens.",
+  "notes": "10.7.0 makes a dropped tab, and a dropped bookmark, slide into the place it lands instead of jumping there, and keeps the new-tab button out of the way of a tab on the move. The chats button in the sidebar now fills the panel with your conversations, and the now-playing widget shows the album cover, looked up once per track.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.6.0/Yophuim-Setup-10.6.0.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.6.0/Yophuim-10.6.0-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.6.0/Yophuim-10.6.0-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.7.0/Yophuim-Setup-10.7.0.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.7.0/Yophuim-10.7.0-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.7.0/Yophuim-10.7.0-arm64.dmg"
   }
 }
