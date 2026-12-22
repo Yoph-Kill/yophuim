@@ -21,11 +21,23 @@ export const PERMISSION_VALUES = ['block', 'ask', 'allow'];
 /* Reasonable first answers for the sites a new install already knows. A site
    that is not here asks for the sensitive permissions and may go full screen. */
 export const DEFAULT_SITE_PERMISSIONS = {
-  'https://yoph-kill.github.io': {
+  'https://suite.yoph-platform.com': {
     camera: 'ask', microphone: 'ask', geolocation: 'block',
     notifications: 'allow', clipboard: 'allow', fullscreen: 'allow',
   },
-  'https://yoph.yoph-tools.workers.dev': {
+  'https://login.yoph-platform.com': {
+    camera: 'ask', microphone: 'ask', geolocation: 'block',
+    notifications: 'allow', clipboard: 'allow', fullscreen: 'allow',
+  },
+  'https://ai.yoph-platform.com': {
+    camera: 'ask', microphone: 'ask', geolocation: 'block',
+    notifications: 'allow', clipboard: 'allow', fullscreen: 'allow',
+  },
+  'https://downloads.yoph-platform.com': {
+    camera: 'ask', microphone: 'ask', geolocation: 'block',
+    notifications: 'allow', clipboard: 'allow', fullscreen: 'allow',
+  },
+  'https://search.yoph-platform.com': {
     camera: 'ask', microphone: 'ask', geolocation: 'block',
     notifications: 'allow', clipboard: 'allow', fullscreen: 'allow',
   },

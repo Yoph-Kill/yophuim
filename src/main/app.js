@@ -126,11 +126,24 @@ export async function start(electron, options = {}) {
 
   const defaultBrowser = createDefaultBrowser({ app, shell, platform: process.platform });
 
-  /* The suite and Yoph Search run on this origin; the page preload asks for
-     the account token before those pages boot, so they open signed in. */
-  const SITE_ORIGIN = 'https://yoph-kill.github.io/';
+  /* The suite, the sign-in page, the assistant and Yoph Search run on these
+     origins; the page preload asks for the account token before those pages
+     boot, so they open signed in. */
+  const SITE_ORIGINS = [
+    'https://suite.yoph-platform.com/',
+    'https://login.yoph-platform.com/',
+    'https://ai.yoph-platform.com/',
+    'https://downloads.yoph-platform.com/',
+    'https://search.yoph-platform.com/',
+  ];
+  /* The origin the cookie jar is read through. The suite's cookie is scoped to
+     the registrable domain, so any of the hosts can read it; this one is the
+     page that owns Settings, where Reduce motion is chosen. */
+  const SITE_ORIGIN = SITE_ORIGINS[0];
+  const PLATFORM_COOKIE_DOMAIN = 'yoph-platform.com';
   const authForSite = url => {
-    if (incognito || !String(url || '').startsWith(SITE_ORIGIN)) return null;
+    const target = String(url || '');
+    if (incognito || !SITE_ORIGINS.some(origin => target.startsWith(origin))) return null;
     const state = account.state();
     return state.signedIn && account.token ? { token: account.token } : null;
   };
@@ -145,9 +158,9 @@ export async function start(electron, options = {}) {
     const token = account.state().signedIn ? account.token : '';
     const quoted = JSON.stringify(token);
     const code = token
-      ? `try { localStorage.setItem('yoph.token', ${quoted}); document.cookie = 'yoph.token=' + encodeURIComponent(${quoted}) + '; Path=/; Max-Age=31536000; SameSite=Lax; Secure'; window.dispatchEvent(new CustomEvent('yoph:session', { detail: { token: ${quoted} } })); } catch (e) {}`
+      ? `try { localStorage.setItem('yoph.token', ${quoted}); document.cookie = 'yoph.token=' + encodeURIComponent(${quoted}) + '; Path=/; Domain=.' + PLATFORM_COOKIE_DOMAIN + '; Max-Age=31536000; SameSite=Lax; Secure'; window.dispatchEvent(new CustomEvent('yoph:session', { detail: { token: ${quoted} } })); } catch (e) {}`
       : `try { localStorage.removeItem('yoph.token'); document.cookie = 'yoph.token=; Path=/; Max-Age=0; SameSite=Lax; Secure'; window.dispatchEvent(new CustomEvent('yoph:session', { detail: { token: '' } })); } catch (e) {}`;
-    tabs.runOnSite(SITE_ORIGIN, code);
+    for (const origin of SITE_ORIGINS) tabs.runOnSite(origin, code);
   };
 
   const updater = createUpdater({
@@ -785,7 +798,10 @@ export async function start(electron, options = {}) {
     /* The site's cookie has to go too. Left behind, it would sign the browser
        straight back in on the next start. */
     const jar = session && session.defaultSession ? session.defaultSession.cookies : null;
-    if (jar) await jar.remove(SITE_ORIGIN, SESSION_COOKIE).catch(() => {});
+    if (jar) {
+      for (const origin of SITE_ORIGINS) await jar.remove(origin, SESSION_COOKIE).catch(() => {});
+      await jar.remove(`https://${PLATFORM_COOKIE_DOMAIN}/`, SESSION_COOKIE).catch(() => {});
+    }
     passwords.lock();
     ai.reset();
     chats.reset();
@@ -1225,7 +1241,7 @@ export async function start(electron, options = {}) {
       const id = tabs.state().activeId;
       if (!id) return { ok: false, message: 'There is no tab to use.' };
       setSidebar(false);
-      tabs.navigate(id, 'https://yoph-kill.github.io/yoph-tools/ai.html?ask=' + encodeURIComponent(text));
+      tabs.navigate(id, 'https://ai.yoph-platform.com/?ask=' + encodeURIComponent(text));
       return { ok: true, id };
     },
     suggest: text => historyModel.suggest(incognito ? [] : historyList, bookmarksStore.items, text),

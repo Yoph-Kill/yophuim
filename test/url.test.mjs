@@ -4,7 +4,7 @@ import { toUrl, looksLikeHost, displayUrl, isInternal, internalName, searchUrl, 
 
 test('a bare domain becomes https', () => {
   assert.deepEqual(toUrl('example.com'), { kind: 'url', url: 'https://example.com' });
-  assert.equal(toUrl('yoph-kill.github.io/yoph-tools/').url, 'https://yoph-kill.github.io/yoph-tools/');
+  assert.equal(toUrl('suite.yoph-platform.com/').url, 'https://suite.yoph-platform.com/');
 });
 
 test('localhost and bare IPs stay on http', () => {
@@ -16,11 +16,11 @@ test('words become a search on Yoph Search', () => {
   const decision = toUrl('best coffee near me');
   assert.equal(decision.kind, 'search');
   assert.equal(decision.url, searchUrl('best coffee near me'));
-  assert.ok(decision.url.startsWith('https://yoph-kill.github.io/yoph-search/?q='));
+  assert.ok(decision.url.startsWith('https://search.yoph-platform.com/?q='));
 });
 
 test('the default engine is Yoph Search', () => {
-  assert.equal(toUrl('coral reefs').url, 'https://yoph-kill.github.io/yoph-search/?q=coral%20reefs');
+  assert.equal(toUrl('coral reefs').url, 'https://search.yoph-platform.com/?q=coral%20reefs');
 });
 
 test('the engine can be changed, and is encoded', () => {

@@ -23,8 +23,8 @@ test('an unknown answer is not accepted, and a missing one asks', () => {
 });
 
 test('the default sites have reasonable answers, and an unknown site asks', () => {
-  assert.equal(defaultPermission('https://yoph-kill.github.io', 'notifications'), 'allow');
-  assert.equal(defaultPermission('https://yoph-kill.github.io', 'geolocation'), 'block');
+  assert.equal(defaultPermission('https://suite.yoph-platform.com', 'notifications'), 'allow');
+  assert.equal(defaultPermission('https://suite.yoph-platform.com', 'geolocation'), 'block');
   assert.equal(defaultPermission('https://github.com', 'camera'), 'block');
   assert.equal(defaultPermission('https://example.com', 'camera'), 'ask');
   assert.equal(defaultPermission('https://example.com', 'fullscreen'), 'allow');
@@ -44,7 +44,7 @@ test('a saved answer wins over the default for that site only', () => {
 test('the site list includes defaults, saved sites and history, without duplicates', () => {
   const sites = permissionSites(
     { 'https://www.example.com/': { camera: 'allow' } },
-    ['https://example.com/a/page', 'https://yoph-kill.github.io/yoph-tools/'],
+    ['https://example.com/a/page', 'https://suite.yoph-platform.com/'],
   );
   const byOrigin = Object.fromEntries(sites.map(site => [site.origin, site]));
   assert.equal(byOrigin['https://www.example.com'].permissions.camera, 'allow');

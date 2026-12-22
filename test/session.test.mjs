@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { onSite, tokenFromCookies, sessionChange } from '../src/shared/session.js';
 
-const cookie = (value, domain = 'yoph-kill.github.io') => ({ name: 'yoph.token', value, domain });
+const cookie = (value, domain = 'yoph-platform.com') => ({ name: 'yoph.token', value, domain });
 
 test('the token is read from the site cookie, wherever the site sets it', () => {
   assert.equal(tokenFromCookies([cookie('abc')]), 'abc');
-  assert.equal(tokenFromCookies([cookie('abc', '.yoph-kill.github.io')]), 'abc');
+  assert.equal(tokenFromCookies([cookie('abc', '.yoph-platform.com')]), 'abc');
   assert.equal(tokenFromCookies([cookie('a%20b')]), 'a b', 'a value the browser encoded is decoded');
   assert.equal(tokenFromCookies([cookie('not%zz')]), 'not%zz', 'and a value it did not is left alone');
   assert.equal(tokenFromCookies([cookie('  abc  ')]), 'abc');
@@ -15,16 +15,16 @@ test('the token is read from the site cookie, wherever the site sets it', () => 
 });
 
 test('a cookie from another host is not the site session', () => {
-  assert.equal(onSite('yoph-kill.github.io'), true);
-  assert.equal(onSite('.yoph-kill.github.io'), true);
-  assert.equal(onSite('notyoph-kill.github.io'), false, 'the dot is what makes it a subdomain');
+  assert.equal(onSite('yoph-platform.com'), true);
+  assert.equal(onSite('.yoph-platform.com'), true);
+  assert.equal(onSite('notyoph-platform.com'), false, 'the dot is what makes it a subdomain');
   assert.equal(onSite('example.com'), false);
   assert.equal(onSite(''), false);
   assert.equal(tokenFromCookies([cookie('abc', 'evil.example')]), '');
 });
 
 test('another cookie with a familiar name is ignored', () => {
-  assert.equal(tokenFromCookies([{ name: 'token', value: 'abc', domain: 'yoph-kill.github.io' }]), '');
+  assert.equal(tokenFromCookies([{ name: 'token', value: 'abc', domain: 'yoph-platform.com' }]), '');
 });
 
 test('a token the browser does not have is adopted', () => {

@@ -6,7 +6,7 @@ import {
 } from '../src/shared/aicontext.js';
 
 const tabs = [
-  { title: 'Yoph Suite', url: 'https://yoph-kill.github.io/yoph-tools/', active: false },
+  { title: 'Yoph Suite', url: 'https://suite.yoph-platform.com/', active: false },
   { title: 'Docs', url: 'https://example.com/docs', active: true },
 ];
 
@@ -65,7 +65,7 @@ test('a function call is read out of an answer, and echoed back with its result'
 test('a tab is found by number, by title or by address', () => {
   assert.equal(resolveTab(tabs, '2').url, 'https://example.com/docs');
   assert.equal(resolveTab(tabs, 'docs').url, 'https://example.com/docs');
-  assert.equal(resolveTab(tabs, 'yoph-tools').title, 'Yoph Suite');
+  assert.equal(resolveTab(tabs, 'suite').title, 'Yoph Suite');
   assert.equal(resolveTab(tabs, '9'), null);
   assert.equal(resolveTab(tabs, 'nowhere'), null);
   assert.equal(resolveTab([], '1'), null);

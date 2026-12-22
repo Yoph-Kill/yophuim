@@ -42,12 +42,12 @@ test('boots into a window with the chrome and one new tab', async () => {
 test('a saved session comes back in order, with the right tab active', async () => {
   const dir = temp();
   fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({
-    tabs: ['https://example.com', 'https://yoph-kill.github.io/yoph-tools/'],
+    tabs: ['https://example.com', 'https://suite.yoph-platform.com/'],
     activeIndex: 1,
   }));
   const { result } = await boot({ dir });
   const tabs = result.tabs.list();
-  assert.deepEqual(tabs.map(tab => tab.url), ['https://example.com', 'https://yoph-kill.github.io/yoph-tools/']);
+  assert.deepEqual(tabs.map(tab => tab.url), ['https://example.com', 'https://suite.yoph-platform.com/']);
   assert.equal(result.tabs.state().activeId, tabs[1].id);
 });
 
@@ -67,7 +67,7 @@ test('the chrome can open, navigate and close tabs through one channel', async (
 
   const searched = await invoke({ type: 'nav.go', text: 'how to boil an egg' });
   assert.equal(searched.kind, 'search');
-  assert.equal(searched.url, 'https://yoph-kill.github.io/yoph-search/?q=how%20to%20boil%20an%20egg');
+  assert.equal(searched.url, 'https://search.yoph-platform.com/?q=how%20to%20boil%20an%20egg');
 
   const closed = await invoke({ type: 'tab.close', id: opened.id });
   assert.equal(closed.ok, true);
@@ -105,7 +105,7 @@ test('bookmarking twice adds one, and the state says so', async () => {
 test('bookmarks survive a restart', async () => {
   const dir = temp();
   const first = await boot({ dir });
-  await first.ipcMain.invoke('yoph:action', { type: 'bookmark.add', url: 'https://yoph-kill.github.io/yoph-tools/', title: 'Yoph Suite' });
+  await first.ipcMain.invoke('yoph:action', { type: 'bookmark.add', url: 'https://suite.yoph-platform.com/', title: 'Yoph Suite' });
   first.result.win.close();
   await wait(10);
 
@@ -174,7 +174,7 @@ test('AI mode opens the full AI page in the current tab', async () => {
   const active = result.tabs.list().find(tab => tab.id === activeId);
   assert.equal(
     active.url,
-    'https://yoph-kill.github.io/yoph-tools/ai.html?ask=What%20is%20on%20this%20page%3F',
+    'https://ai.yoph-platform.com/?ask=What%20is%20on%20this%20page%3F',
   );
 
   const state = chrome.webContents.sent.filter(message => message.channel === 'yoph:state').at(-1);
@@ -332,7 +332,7 @@ test('signing in opens the site page once, and a second press reuses it', async 
   const first = await ipcMain.invoke('yoph:action', { type: 'account.prompt' });
   assert.equal(first.ok, true, 'the sign-in tab opened');
 
-  const signinTabs = () => result.tabs.list().filter(tab => tab.url.endsWith('/yoph-tools/signin.html'));
+  const signinTabs = () => result.tabs.list().filter(tab => tab.url.startsWith('https://login.yoph-platform.com/'));
   assert.equal(signinTabs().length, 1, 'one tab, on the site, where codes and passkeys are asked for');
 
   const again = await ipcMain.invoke('yoph:action', { type: 'account.prompt' });
@@ -345,13 +345,13 @@ test('a sign-in on the site signs the browser in, and the session is kept', asyn
   const api = createFakeApi();
   api.mint('site-token');
   const { electron, ipcMain, win } = await boot({ dir, fetch: api.fetch });
-  await ipcMain.invoke('yoph:action', { type: 'tab.new', url: 'https://yoph-kill.github.io/yoph-tools/' });
+  await ipcMain.invoke('yoph:action', { type: 'tab.new', url: 'https://suite.yoph-platform.com/' });
 
   const before = await ipcMain.invoke('yoph:action', { type: 'account.state' });
   assert.equal(before.account.signedIn, false, 'nothing is signed in yet');
 
   await electron.session.defaultSession.cookies.set({
-    name: 'yoph.token', value: 'site-token', domain: 'yoph-kill.github.io', path: '/',
+    name: 'yoph.token', value: 'site-token', domain: 'yoph-platform.com', path: '/',
   });
   await wait(80);
 
@@ -370,7 +370,7 @@ test('a sign-in on the site signs the browser in, and the session is kept', asyn
 
   const suite = win.contentView.children
     .map(view => view.webContents)
-    .filter(contents => String(contents.getURL()).startsWith('https://yoph-kill.github.io/'));
+    .filter(contents => String(contents.getURL()).startsWith('https://suite.yoph-platform.com/'));
   assert.equal(suite.length, 1, 'the suite tab that was already open');
   assert.ok(
     suite[0].scripts.some(code => code.includes('site-token')),
@@ -381,7 +381,7 @@ test('a sign-in on the site signs the browser in, and the session is kept', asyn
 test('a token the server refuses leaves the browser as it was', async () => {
   const { electron, ipcMain } = await boot({ fetch: createFakeApi().fetch });
   await electron.session.defaultSession.cookies.set({
-    name: 'yoph.token', value: 'stale-token', domain: 'yoph-kill.github.io', path: '/',
+    name: 'yoph.token', value: 'stale-token', domain: 'yoph-platform.com', path: '/',
   });
   await wait(80);
 
@@ -401,10 +401,10 @@ test('signing out on the site signs the browser out, cookie and all', async () =
   assert.equal(signedIn.account.signedIn, true, 'the stored session came back');
 
   await electron.session.defaultSession.cookies.set({
-    name: 'yoph.token', value: 'token-1', domain: 'yoph-kill.github.io', path: '/',
+    name: 'yoph.token', value: 'token-1', domain: 'yoph-platform.com', path: '/',
   });
   await wait(80);
-  await electron.session.defaultSession.cookies.remove('https://yoph-kill.github.io/', 'yoph.token');
+  await electron.session.defaultSession.cookies.remove('https://yoph-platform.com/', 'yoph.token');
   await wait(80);
 
   const signedOut = await ipcMain.invoke('yoph:action', { type: 'account.state' });
@@ -420,7 +420,7 @@ test('signing out in the browser takes the site cookie with it', async () => {
   api.mint('site-token');
   const { electron, ipcMain } = await boot({ dir, fetch: api.fetch });
   await electron.session.defaultSession.cookies.set({
-    name: 'yoph.token', value: 'site-token', domain: 'yoph-kill.github.io', path: '/',
+    name: 'yoph.token', value: 'site-token', domain: 'yoph-platform.com', path: '/',
   });
   await wait(80);
   assert.equal((await ipcMain.invoke('yoph:action', { type: 'account.state' })).account.signedIn, true);
@@ -742,7 +742,7 @@ test('site permissions are listed, saved per site, and answer a prompt', async (
 
   const listed = await invoke({ type: 'permission.list' });
   assert.equal(listed.ok, true);
-  const suite = listed.sites.find(site => site.origin === 'https://yoph-kill.github.io');
+  const suite = listed.sites.find(site => site.origin === 'https://suite.yoph-platform.com');
   assert.ok(suite, 'the suite site is in the list');
   assert.equal(suite.permissions.notifications, 'allow', 'its notification default is allow');
   assert.equal(suite.permissions.camera, 'ask');
@@ -886,13 +886,13 @@ test('the site’s Reduce motion setting reaches the chrome', async () => {
   assert.equal(motionOf(), 'full', 'nothing chosen yet');
 
   await electron.session.defaultSession.cookies.set({
-    url: 'https://yoph-kill.github.io/', name: 'yoph.motion', value: 'reduced', domain: 'yoph-kill.github.io',
+    url: 'https://suite.yoph-platform.com/', name: 'yoph.motion', value: 'reduced', domain: 'yoph-platform.com',
   });
   await wait(60);
   assert.equal(motionOf(), 'reduced', 'the site’s switch is obeyed as soon as it changes');
 
   await electron.session.defaultSession.cookies.set({
-    url: 'https://yoph-kill.github.io/', name: 'yoph.motion', value: 'full', domain: 'yoph-kill.github.io',
+    url: 'https://suite.yoph-platform.com/', name: 'yoph.motion', value: 'full', domain: 'yoph-platform.com',
   });
   await wait(60);
   assert.equal(motionOf(), 'full');

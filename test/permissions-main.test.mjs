@@ -17,7 +17,7 @@ function setup() {
 test('a site follows the defaults until it is changed', () => {
   const world = setup();
   assert.equal(world.store.get('https://example.com', 'camera'), 'ask');
-  assert.equal(world.store.get('https://yoph-kill.github.io', 'notifications'), 'allow');
+  assert.equal(world.store.get('https://suite.yoph-platform.com', 'notifications'), 'allow');
   assert.equal(world.store.get('not a site', 'camera'), 'ask');
 });
 
