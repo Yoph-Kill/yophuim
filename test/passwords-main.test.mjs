@@ -367,28 +367,67 @@ test('signing in creates the account vault without a setup step', async () => {
   assert.notEqual(world.account.vault, null);
 });
 
-test('a captured login unlocks the vault and saves in one step', async () => {
+test('a captured login is saved without the account password, and written when the vault opens', async () => {
   const world = setup();
   const passwords = world.passwords;
   passwords.setSession(true, 'ada');
   assert.equal(passwords.status().hasVault, false, 'this account has no vault yet');
 
   const captured = passwords.capture({
-    tabId: 'tab-locked', origin: 'https://example.com', username: 'ada@example.com', password: 'hunter2',
+    tabId: 'tab-held', origin: 'https://example.com', username: 'ada@example.com', password: 'hunter2',
   });
   assert.equal(captured.ok, true, 'a locked vault still holds the login');
-  passwords.navigate('tab-locked');
+  passwords.navigate('tab-held');
   const card = world.prompts.at(-1);
-  assert.equal(card.locked, true, 'the card asks for the account password');
-  assert.equal(card.hasVault, false);
+  assert.equal(card.held, true, 'the card knows the vault is closed');
+  assert.equal(card.locked, undefined, 'the card never asks for the account password');
 
-  const saved = await passwords.confirm('save', { unlock: 'correct horse battery staple' });
+  const saved = await passwords.confirm('save', { username: 'ada@example.com', password: 'hunter2' });
   assert.equal(saved.ok, true, JSON.stringify(saved));
-  assert.equal(passwords.status().unlocked, true);
-  assert.equal(passwords.status().hasVault, true);
+  assert.equal(saved.staged, true, 'the login is held, not written yet');
+  assert.equal(passwords.status().unlocked, false, 'saving does not open the vault');
+  assert.equal(world.account.rows.length, 0, 'nothing reaches the account while it is locked');
+
+  /* The same login typed again does not pile up. */
+  passwords.capture({
+    tabId: 'tab-held', origin: 'https://example.com', username: 'ada@example.com', password: 'hunter2',
+  });
+  passwords.navigate('tab-held');
+  await passwords.confirm('save', { username: 'ada@example.com', password: 'hunter2' });
+  assert.equal(passwords.status().staged, 1, 'one held copy per site and username');
+
+  /* Opening the vault is what writes it. */
+  const opened = await passwords.unlock('correct horse battery staple');
+  assert.equal(opened.ok, true, JSON.stringify(opened));
+  assert.equal(world.account.rows.length, 1, 'the held login is now an entry');
+  assert.equal(passwords.status().staged, 0);
   assert.deepEqual(passwords.lookup('https://example.com'), {
     username: 'ada@example.com', password: 'hunter2',
   });
+});
+
+test('a held login survives a restart and stays with the account that typed it', async () => {
+  const world = setup();
+  const first = world.passwords;
+  first.setSession(true, 'ada');
+  first.capture({
+    tabId: 'tab-restart', origin: 'https://example.com', username: 'ada', password: 'hunter2',
+  });
+  first.navigate('tab-restart');
+  const saved = await first.confirm('save', { username: 'ada', password: 'hunter2' });
+  assert.equal(saved.staged, true);
+
+  const other = world.make();
+  other.setSession(true, 'grace');
+  assert.equal(other.status().staged, 0, 'another account does not pick it up');
+
+  const again = world.make();
+  again.setSession(true, 'ada');
+  assert.equal(again.status().staged, 1, 'the held login is still there after a restart');
+  const opened = await again.unlock('correct horse battery staple');
+  assert.equal(opened.ok, true, JSON.stringify(opened));
+  assert.equal(world.account.rows.length, 1);
+  assert.equal(again.status().staged, 0);
 });
 
 test('a username from the first step is used on the password page', async () => {
@@ -466,11 +505,14 @@ test('a password-only update keeps the stored username', async () => {
   passwords.capture({ tabId: 'tab-locked', origin: 'https://example.com', username: '', password: 'thirdpass' });
   passwords.navigate('tab-locked');
   assert.equal(world.prompts.at(-1).username, '', 'a locked vault cannot read the old username yet');
-  const saved = await passwords.confirm('save', { unlock: 'correct horse battery staple', password: 'thirdpass' });
-  assert.equal(saved.ok, true, JSON.stringify(saved));
+  const held = await passwords.confirm('save', { password: 'thirdpass' });
+  assert.equal(held.ok, true, JSON.stringify(held));
+  assert.equal(held.staged, true, 'saved without the account password');
+  assert.equal(passwords.status().unlocked, false, 'and the vault stays closed');
+  await passwords.unlock('correct horse battery staple');
   assert.deepEqual(passwords.lookup('https://example.com'), {
     username: 'ada@example.com', password: 'thirdpass',
-  }, 'unlocking first recovers the username before the update');
+  }, 'opening the vault keeps the username the password-only form did not carry');
 });
 
 test('a login saved without www is found with www, and updates the same entry', async () => {

@@ -119,6 +119,10 @@ function hostScore(a, b) {
 
 export function createPasswords({ account, file, safeStorage, onPrompt, onChange, now = () => new Date().toISOString() } = {}) {
   const sealed = createSecretStore({ file, safeStorage });
+  /* Logins captured while the vault is locked wait here: saving must never ask
+     for the account password, only reading does. Same sealing as the session
+     token, and only the OS keyring keeps them across a restart. */
+  const waiting = createSecretStore({ file: `${file}.pending`, safeStorage });
   let enabled = true;
   let signedIn = false;
   let username = '';
@@ -128,6 +132,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
   let remembered = new Map();
   let pending = null;
   let timer = null;
+  let staged = [];
 
   const notify = () => { if (onChange) onChange(status()); };
   const stopTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
@@ -154,8 +159,73 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
       unlocked: Boolean(vaultKey) && enabled,
       hasVault: Boolean(vault),
       count: entries.size,
+      staged: staged.length,
       mode: sealed.mode(),
     };
+  }
+
+  /* --------------------------------------------------------------- staging */
+  function usableStaged(entry) {
+    if (!entry || typeof entry !== 'object') return false;
+    const site = normaliseOrigin(entry.origin);
+    return Boolean(site) && isSecureOrigin(site) && !credentialProblem(entry.username, entry.password);
+  }
+
+  /** Held logins belong to the account they were typed into, so a different
+      account never picks them up. */
+  function loadStaged() {
+    staged = [];
+    if (!signedIn) return;
+    const saved = waiting.load();
+    if (!saved || saved.username !== username) return;
+    try {
+      const list = JSON.parse(saved.token);
+      staged = Array.isArray(list) ? list.filter(usableStaged) : [];
+    } catch {
+      staged = [];
+    }
+  }
+
+  function persistStaged() {
+    /* No keyring, no passwords on disk. The logins stay in memory for this
+       run and are written to the account when the vault opens. */
+    if (!staged.length || waiting.mode() !== 'os') {
+      waiting.clear();
+      return;
+    }
+    waiting.save({ username, token: JSON.stringify(staged) });
+  }
+
+  /** The same site and username replaces its held copy: the newer password is
+      the one the person just used. */
+  function stage(entry) {
+    const site = originFromInput(entry.origin);
+    if (!site) return { ok: false, message: 'That website address is not valid.' };
+    if (!isSecureOrigin(site)) return { ok: false, message: 'Passwords are only saved on an https website.' };
+    const problem = credentialProblem(entry.username, entry.password);
+    if (problem) return { ok: false, message: problem };
+    const name = String(entry.username || '');
+    staged = staged.filter(item => !(item.origin === site && item.username === name));
+    staged.push({ origin: site, username: name, password: String(entry.password), at: now() });
+    persistStaged();
+    notify();
+    return { ok: true, staged: true, count: staged.length };
+  }
+
+  /** Called whenever the vault opens: what was held becomes real entries. */
+  async function flushStaged() {
+    if (!vaultKey || !staged.length) return { ok: true, saved: 0 };
+    const left = [];
+    let saved = 0;
+    for (const entry of staged) {
+      const result = await save(entry);
+      if (result.ok) saved++;
+      else left.push(entry);
+    }
+    staged = left;
+    persistStaged();
+    notify();
+    return { ok: true, saved };
   }
 
   /** The same site often answers on both example.com and www.example.com.
@@ -225,6 +295,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
     if (!signedIn) {
       clear();
       sealed.clear();
+      staged = [];
       notify();
       return status();
     }
@@ -232,6 +303,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
       clear();
       const saved = sealed.load();
       if (saved && saved.username !== username) sealed.clear();
+      loadStaged();
     }
     notify();
     return status();
@@ -268,6 +340,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
     }
     vaultKey = key;
     await refreshEntries();
+    await flushStaged();
     notify();
     return { ok: true };
   }
@@ -333,6 +406,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
       sealed.clear();
     }
     await refreshEntries();
+    await flushStaged();
     notify();
     return { ok: true, count: entries.size };
   }
@@ -395,14 +469,17 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
        than making a second entry for the same site. */
     const existing = findByOrigin(site);
     const target = existing ? existing.origin : site;
-    const encrypted = encryptEntry(vaultKey, { origin: target, username: user, password });
+    /* A password-only form carries no username. Keep the one already saved
+       rather than replacing it with nothing. */
+    const name = String(user || '') || (existing ? existing.username : '');
+    const encrypted = encryptEntry(vaultKey, { origin: target, username: name, password });
     const result = await account.call('passwords.save', {
       origin: target, iv: encrypted.iv, cipher: encrypted.cipher,
     });
     if (!result.ok) return { ok: false, message: describe(result.json, 'That password could not be saved.') };
     const id = String(result.json && result.json.entry && result.json.entry.id || '');
     if (id) {
-      entries.set(id, { id, origin: target, username: String(user), password: String(password), updatedAt: now() });
+      entries.set(id, { id, origin: target, username: name, password: String(password), updatedAt: now() });
     }
     notify();
     return { ok: true, id };
@@ -447,7 +524,11 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
       if (memory && memory.origin === site) name = memory.username;
     }
     if (credentialProblem(name, password)) return { ok: false };
-    const existing = vaultKey ? findByOrigin(site) : null;
+    /* Locked, the vault cannot be read; a login already held for this site is
+       the one thing that can still be compared against. */
+    const existing = vaultKey
+      ? findByOrigin(site)
+      : staged.find(item => item.origin === site && (!name || item.username === name)) || null;
     if (!name && existing) name = existing.username;
     if (existing && sameCredentials(existing, { username: name, password })) return { ok: false, unchanged: true };
 
@@ -475,7 +556,7 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
         username: pending.username,
         password: pending.password,
         mode: pending.mode,
-        locked: !vaultKey,
+        held: !vaultKey,
         hasVault: Boolean(vault),
       });
     }
@@ -495,20 +576,20 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
       notify();
       return { ok: true, saved: false };
     }
-    if (!vaultKey) {
-      const opened = await unlock(changes.unlock);
-      if (!opened.ok) return { ok: false, message: opened.message, locked: true };
-    }
     let name = changes.username == null ? held.username : String(changes.username);
     if (!name) {
       const existing = findByOrigin(held.origin);
       if (existing) name = existing.username;
     }
-    const result = await save({
+    const entry = {
       ...held,
       username: name,
       password: changes.password == null || changes.password === '' ? held.password : String(changes.password),
-    });
+    };
+    /* Locked, so the vault key is not in hand: hold the login and write it the
+       next time the vault opens. Asking for the account password here would
+       put a password prompt in front of every sign-in. */
+    const result = vaultKey ? await save(entry) : stage(entry);
     if (result.ok) pending = null;
     notify();
     return result;
@@ -563,5 +644,6 @@ export function createPasswords({ account, file, safeStorage, onPrompt, onChange
     forgetTab,
     setEnabled,
     get enabled() { return enabled; },
+    get staged() { return staged.length; },
   };
 }

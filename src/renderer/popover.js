@@ -473,16 +473,6 @@ function passwordSave(root) {
     reveal.textContent = shown ? 'Show' : 'Hide';
   });
 
-  const locked = Boolean(data.locked);
-  let unlock = null;
-  if (locked) {
-    unlock = el('input');
-    unlock.name = 'unlock';
-    unlock.type = 'password';
-    unlock.placeholder = 'Yoph account password';
-    unlock.autocomplete = 'current-password';
-  }
-
   const buttons = el('div', 'buttons');
   const cancel = el('button', 'ghost', 'Cancel');
   cancel.type = 'button';
@@ -491,19 +481,13 @@ function passwordSave(root) {
   buttons.append(cancel, save);
   const error = el('p', 'note bad');
   error.hidden = true;
-  if (locked) {
-    const hint = el('p', 'pm-hint', 'Enter your Yoph account password to unlock the vault. It never leaves this device.');
-    form.append(username, password, reveal, unlock, hint, buttons, error);
-  } else {
-    form.append(username, password, reveal, buttons, error);
-  }
+  form.append(username, password, reveal, buttons, error);
   root.append(form);
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
     save.disabled = true;
     const payload = { choice: 'save', username: username.value, password: password.value };
-    if (locked) payload.unlock = unlock.value;
     const result = await invoke('password.confirm', payload);
     save.disabled = false;
     if (result && result.ok) close();
@@ -518,10 +502,7 @@ function passwordSave(root) {
     close();
   });
 
-  setTimeout(() => {
-    if (locked) unlock.focus();
-    else { password.focus(); password.select(); }
-  }, 30);
+  setTimeout(() => { password.focus(); password.select(); }, 30);
 }
 
 /* ------------------------------------------------------------- permissions */
