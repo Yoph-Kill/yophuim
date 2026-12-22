@@ -51,6 +51,24 @@ server's own table. A conversation started in the sidebar can be read on the
 website and the other way round, so the sidebar is not a private transcript.
 Ctrl+Shift+A opens it, Ctrl+Shift+N starts a new chat.
 
+## The sidebar's chat list is a page, not a menu
+
+The chats button in the sidebar header swaps the thread for the list of
+conversations (`renderPicker`) and back. It is not a popover: a menu that hangs
+over the panel is smaller than the thing it is choosing between. Opening the
+sidebar puts the caret in the prompt box, because the box is why it was opened.
+
+## Cover art comes from the system first, then a lookup
+
+`src/main/systemmedia.js` reads the picture Windows and macOS hand over with the
+track; a page's `mediaSession` often has none, and Linux never does.
+`src/main/coverart.js` fills the gap: one search per track against the iTunes
+catalogue, the answer kept (and the miss kept too, for a shorter time), handed to
+the next poll. The new tab asks every four seconds, so a lookup never delays an
+answer — a cover that has to be found appears on a later poll. A result by a
+different artist, or from a different album when one was named, is refused: a
+wrong cover is worse than an empty square.
+
 ## Two things a Windows checkout does differently
 
 - Every line ends in `\r\n`. A test that reads a source file and matches a

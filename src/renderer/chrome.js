@@ -39,14 +39,17 @@ let tabsDirty = false;
 let bookmarksDirty = false;
 
 /* The tabs the strip has drawn before, so a new one can be told from a moved
-   one; and the places the pieces were in the instant a drag was let go, which
-   is where the strip has to slide back from. A tab keeps its fade for a moment
-   after it first appears, because the strip is redrawn the instant the page
-   says its title, and the redraw replaces the node mid-animation. */
+   one. A tab keeps its fade for a moment after it first appears, because the
+   strip is redrawn the instant the page says its title, and the redraw
+   replaces the node mid-animation. */
 const TAB_ENTER_MS = 260;
 let knownTabs = new Map();
-let dropFrom = null;
-let bookmarkDropFrom = null;
+/* The sidebar's list of conversations, drawn in place of the thread. */
+let pickerOpen = false;
+let pickerChats = [];
+/* The new-tab button riding the last tab while the strip moves. */
+let plusFrame = 0;
+let clipTimer = 0;
 
 /* ---------------------------------------------------------------- animation */
 /* Movement is a courtesy, not a feature: with Reduce motion on (the website's
@@ -66,15 +69,81 @@ function leftsOf(host, selector) {
 /** Slide every node that moved from where it was to where it is now. */
 function settle(host, selector, from) {
   if (!from || from.size === 0 || motionReduced()) return;
+  let moved = false;
   for (const node of host.querySelectorAll(selector)) {
     const was = from.get(node.dataset.id);
     if (was === undefined) continue;
     const dx = was - node.getBoundingClientRect().left;
     if (Math.abs(dx) < 0.5) continue;
-    node.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], {
+    lift(node, node.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], {
       duration: 180, easing: 'cubic-bezier(.2, .7, .3, 1)',
-    });
+    }));
+    moved = true;
   }
+  if (moved) followPlus();
+}
+
+/* A tab on its way to a new place travels over its neighbours. Left at the
+   bottom of the row, the close button of the tab it passes would cut it in
+   half: the button is drawn on top of everything in the strip. */
+function lift(node, anim) {
+  node.classList.add('moving');
+  const done = () => node.classList.remove('moving');
+  anim.finished.then(done, done);
+}
+
+/** One piece slides from where the pointer let it go into the place it takes. */
+function slideFrom(node, was) {
+  if (!node || !was || motionReduced()) return;
+  const now = node.getBoundingClientRect();
+  const dx = was.left - now.left;
+  const dy = was.top - now.top;
+  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+  lift(node, node.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
+    duration: 180, easing: 'cubic-bezier(.2, .7, .3, 1)',
+  }));
+  if (node.closest('#tabs')) {
+    unclip();
+    followPlus();
+  }
+}
+
+/* The strip clips its own tabs, which is right for a row that fits and wrong
+   for one sliding out of the box on its way to a new place. */
+function unclip() {
+  const host = $('tabs');
+  if (!host) return;
+  host.classList.add('sliding');
+  clearTimeout(clipTimer);
+  clipTimer = setTimeout(() => host.classList.remove('sliding'), 280);
+}
+
+/* The new-tab button is drawn after the tabs, so a tab that slides out to the
+   right is cut off by it and one that slides back is covered by it. The button
+   rides the right edge of the furthest tab until the strip is still again.
+   `skip` is the tab under the pointer: it follows the hand, so the button
+   follows the last tab that is not being dragged. */
+function followPlus(skip) {
+  const host = $('tabs');
+  const plus = $('newtab');
+  if (!host || !plus) return;
+  if (plusFrame) cancelAnimationFrame(plusFrame);
+  const started = performance.now();
+  const step = () => {
+    plusFrame = 0;
+    const rest = [...host.children].filter(node => node !== skip);
+    const last = rest[rest.length - 1];
+    const box = host.getBoundingClientRect();
+    const right = last ? last.getBoundingClientRect().right : box.right;
+    /* Only to the right: a tab on its way out is the one that would be
+       covered, and a button that drifts left would leave a hole behind it. */
+    const dx = Math.max(0, right - box.right);
+    plus.style.transform = dx < 0.5 ? '' : `translateX(${dx}px)`;
+    /* Longer than the 180ms slide, so a strip still laying out is caught. */
+    if (performance.now() - started < 320) plusFrame = requestAnimationFrame(step);
+    else plus.style.transform = '';
+  };
+  step();
 }
 
 /* ---------------------------------------------------------------- rendering */
@@ -140,8 +209,9 @@ function renderTabs() {
   }
   tabsDirty = false;
   const host = $('tabs');
-  const from = dropFrom || leftsOf(host, '.tab');
-  dropFrom = null;
+  /* Measured before the rebuild, so a tab caught mid-slide carries on from
+     where it is instead of jumping to the end of the slide. */
+  const from = leftsOf(host, '.tab');
   host.textContent = '';
   for (const tab of state.tabs) {
     const el = document.createElement('div');
@@ -214,7 +284,9 @@ function renderToolbar() {
   setIcon($('side-close'), 'close');
   setIcon($('side-send'), 'send');
   setIcon($('chat-new'), 'plus');
-  setIcon($('chat-pick'), 'chats');
+  setIcon($('chat-pick'), pickerOpen ? 'back' : 'chats');
+  $('chat-pick').title = pickerOpen ? 'Back to the chat' : 'Your chats';
+  $('chat-pick').setAttribute('aria-label', $('chat-pick').title);
   setIcon($('side-mark'), 'sparkle');
   setIcon($('win-min'), 'minus');
   setIcon($('win-max'), 'maximise');
@@ -234,14 +306,24 @@ function renderToolbar() {
   $('star').classList.toggle('on', starred);
   $('star').setAttribute('aria-pressed', starred ? 'true' : 'false');
   $('star').title = starred ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)';
+  /* A page with no address the account can keep has nothing to star: the
+     button is not there to be pressed and then refused. */
+  $('star').hidden = !(tab && /^https?:\/\//i.test(String(tab.url || '')));
   $('ai-btn').classList.toggle('on', Boolean(state.layout.sidebar));
 
   const input = $('omnibox');
   if (!omniboxEditing) input.value = tab ? displayUrl(tab.url) : '';
   const icon = $('omni-icon');
-  icon.innerHTML = tab && String(tab.url).startsWith('https://') ? iconSvg('lock', 14)
-    : tab && String(tab.url).startsWith('yoph://') ? iconSvg('page', 14)
+  const url = String((tab && tab.url) || '');
+  const secure = url.startsWith('https://');
+  const insecure = url.startsWith('http://');
+  icon.innerHTML = secure ? iconSvg('lock', 14)
+    : insecure ? iconSvg('warning', 14)
+    : url.startsWith('yoph://') ? iconSvg('page', 14)
     : iconSvg('search', 14);
+  icon.classList.toggle('warn', insecure);
+  icon.title = insecure ? 'Not secure · Site permissions' : 'Site permissions';
+  icon.setAttribute('aria-label', icon.title);
 }
 
 /** A site that never sent a favicon still has one at the usual address.
@@ -271,8 +353,7 @@ function renderBookmarks(items) {
   bookmarksDirty = false;
   const token = ++barToken;
   const host = $('bookmarks');
-  const from = bookmarkDropFrom || leftsOf(host, 'button[data-id]');
-  bookmarkDropFrom = null;
+  const from = leftsOf(host, 'button[data-id]');
   host.textContent = '';
   if (!items || items.length === 0) {
     const empty = document.createElement('span');
@@ -380,13 +461,111 @@ function renderSidebar(open) {
   const panel = $('sidebar');
   const wasOpen = !panel.hidden;
   panel.hidden = !open;
+  if (!open) pickerOpen = false;
   if (open && !wasOpen) {
     /* Restart the slide even if the class is still on the element. */
     panel.classList.remove('enter');
     void panel.offsetWidth;
     panel.classList.add('enter');
+    /* The box is the reason the sidebar was opened, so the next keystroke is
+       a question rather than a search for the caret. */
+    focusPrompt();
   }
-  renderThread();
+  paintSide();
+}
+
+/** The prompt box, ready for typing. */
+function focusPrompt() {
+  if (pickerOpen) return;
+  const box = $('side-input');
+  if (!box || !state || !state.layout.sidebar) return;
+  box.focus();
+  try { box.setSelectionRange(box.value.length, box.value.length); } catch { /* older shells */ }
+}
+
+function paintSide() {
+  if (pickerOpen) renderPicker();
+  else renderThread();
+}
+
+/* The list of conversations takes the whole sidebar: the thread is a
+   conversation, and picking another one is the same kind of choice as picking
+   a tab, so it gets the room rather than a menu over the top. */
+function renderPicker() {
+  const body = $('side-body');
+  const empty = $('side-empty');
+  body.querySelectorAll('.msg, .tool-line, .pick-row, .pick-note').forEach(node => node.remove());
+  empty.hidden = true;
+
+  const signedIn = Boolean(state && state.account && state.account.signedIn);
+  const list = Array.isArray(pickerChats) ? pickerChats : [];
+
+  const fresh = document.createElement('button');
+  fresh.type = 'button';
+  fresh.className = 'pick-row new';
+  fresh.innerHTML = iconSvg('plus', 14);
+  const freshName = document.createElement('span');
+  freshName.className = 'pick-name';
+  freshName.textContent = 'New chat';
+  const freshHint = document.createElement('span');
+  freshHint.className = 'pick-hint';
+  freshHint.textContent = 'Ctrl+Shift+N';
+  fresh.append(freshName, freshHint);
+  fresh.addEventListener('click', async () => {
+    await invoke('chats.new');
+    closePicker();
+  });
+  body.append(fresh);
+
+  if (list.length === 0) {
+    const note = document.createElement('p');
+    note.className = 'pick-note';
+    note.textContent = signedIn
+      ? 'No chats yet. Ask something and it is saved to your account.'
+      : 'Sign in to see your chats.';
+    body.append(note);
+  }
+
+  const current = String((state && state.chats && state.chats.current) || '');
+  for (const chat of list) {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'pick-row' + (chat.fileId === current ? ' picked' : '');
+    const name = document.createElement('span');
+    name.className = 'pick-name';
+    name.textContent = chat.name || 'Chat';
+    const when = document.createElement('span');
+    when.className = 'pick-hint';
+    when.textContent = chat.sub || '';
+    row.append(name, when);
+    row.addEventListener('click', async () => {
+      await invoke('chats.open', { fileId: chat.fileId });
+      closePicker();
+    });
+    body.append(row);
+  }
+  body.scrollTop = 0;
+}
+
+async function openPicker() {
+  pickerOpen = true;
+  pickerChats = (state && state.chats && Array.isArray(state.chats.chats)) ? state.chats.chats : [];
+  paintSide();
+  renderToolbar();
+  try {
+    const info = await invoke('chats.list');
+    if (info && Array.isArray(info.chats)) {
+      pickerChats = info.chats;
+      if (pickerOpen) renderPicker();
+    }
+  } catch { /* the list on screen still works; a refresh can wait */ }
+}
+
+function closePicker() {
+  pickerOpen = false;
+  paintSide();
+  renderToolbar();
+  focusPrompt();
 }
 
 /* The thread draws like the website's AI page: a bubble for you, a bubble for
@@ -412,7 +591,7 @@ function renderThread() {
   const empty = $('side-empty');
   const chat = (state && state.chats) || {};
   const messages = Array.isArray(chat.messages) ? chat.messages : [];
-  body.querySelectorAll('.msg, .tool-line').forEach(node => node.remove());
+  body.querySelectorAll('.msg, .tool-line, .pick-row, .pick-note').forEach(node => node.remove());
   empty.hidden = messages.length > 0 || thinking;
   for (const message of messages) {
     if (message.who === 'tool') {
@@ -690,16 +869,22 @@ $('zoom').addEventListener('click', () => invoke('zoom', { direction: 'reset' })
 $('side-close').addEventListener('click', () => invoke('sidebar.set', { open: false }));
 $('chat-new').addEventListener('click', async () => {
   await invoke('chats.new');
-  $('side-input').focus();
+  if (pickerOpen) closePicker();
+  focusPrompt();
 });
-$('chat-pick').addEventListener('click', () => popoverAt('chats', $('chat-pick'), { width: 300 }));
+/* The conversation list is a page of the sidebar, not a menu over it. The
+   button is the way in and the way back out. */
+$('chat-pick').addEventListener('click', () => {
+  if (pickerOpen) closePicker();
+  else openPicker();
+});
 $('win-min').addEventListener('click', () => invoke('window.minimise'));
 $('win-max').addEventListener('click', () => invoke('window.maximise'));
 $('win-close').addEventListener('click', () => invoke('window.close'));
 
 /* A second click on the button that opened a menu closes it again, so the
    button has to be left alone while the menu it owns is open. */
-const OPENERS = new Set(['avatar', 'chat-pick', 'downloads']);
+const OPENERS = new Set(['avatar', 'downloads']);
 function isOpener(node) {
   const button = node && node.closest ? node.closest('button') : null;
   return Boolean(button && OPENERS.has(button.id));
@@ -818,14 +1003,20 @@ function flip(nodes) {
   if (motionReduced()) return () => {};
   const before = new Map(nodes.map(node => [node, node.getBoundingClientRect()]));
   return () => {
+    let moved = false;
     for (const node of nodes) {
       const was = before.get(node);
       const now = node.getBoundingClientRect();
       const dx = was.left - now.left;
       if (!dx) continue;
-      node.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], {
+      lift(node, node.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], {
         duration: 160, easing: 'cubic-bezier(.2,.7,.3,1)',
-      });
+      }));
+      moved = true;
+    }
+    if (moved && nodes.some(node => node.closest('#tabs'))) {
+      unclip();
+      followPlus(drag ? drag.node : null);
     }
   };
 }
@@ -878,9 +1069,9 @@ function endDrag(event) {
   if (!drag || event.pointerId !== drag.pointerId) return;
   const { node, id, pointerId, startX } = drag;
   const moved = Math.abs(event.clientX - startX) > 3;
-  /* Taken before the offset is dropped: this is where the eye last saw each
-     tab, and where the strip slides back from. */
-  if (moved) dropFrom = leftsOf($('tabs'), '.tab');
+  /* Taken before the offset is dropped: this is where the eye last saw the
+     tab, and where its slide into the slot begins. */
+  const was = node.getBoundingClientRect();
   drag = null;
   node.classList.remove('dragging');
   $('tabs').classList.remove('dragging');
@@ -888,6 +1079,7 @@ function endDrag(event) {
   node.style.transition = '';
   try { node.releasePointerCapture(pointerId); } catch { /* already released */ }
   if (moved) {
+    slideFrom(node, was);
     const index = tabNodes().indexOf(node);
     if (index >= 0) invoke('tab.move', { id, index });
   }
@@ -944,7 +1136,7 @@ function endBookmarkDrag(event) {
   if (!bookmarkDrag || event.pointerId !== bookmarkDrag.pointerId) return;
   const { node, id, pointerId, startX } = bookmarkDrag;
   const moved = Math.abs(event.clientX - startX) > 3;
-  if (moved) bookmarkDropFrom = leftsOf($('bookmarks'), 'button[data-id]');
+  const was = node.getBoundingClientRect();
   bookmarkDrag = null;
   node.classList.remove('dragging');
   $('bookmarks').classList.remove('dragging');
@@ -956,6 +1148,7 @@ function endBookmarkDrag(event) {
     return;
   }
   bookmarkDraggedAt = Date.now();
+  slideFrom(node, was);
   const index = bookmarkNodes().indexOf(node);
   if (index >= 0) invoke('bookmark.move', { id, index });
 }

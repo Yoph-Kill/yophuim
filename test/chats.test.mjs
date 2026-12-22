@@ -4,7 +4,7 @@ import { createAccount } from '../src/main/account.js';
 import { createAI } from '../src/main/ai.js';
 import { createChats } from '../src/main/chats.js';
 import {
-  chatRows, chatTitle, isAiChatPath, newChat, parseChat, slug,
+  chatRows, chatTitle, isAiChatPath, newChat, parseChat, slug, timeAgo,
 } from '../src/shared/aichat.js';
 import { createFakeApi } from './fakes/api.mjs';
 
@@ -241,4 +241,16 @@ test('incognito chats stay in memory and never reach the account', async () => {
   assert.equal(result.ok, true);
   assert.equal(chatFiles(api).length, 0, 'nothing is written to /chats');
   assert.equal(chats.state().chats.length, 0, 'earlier chats are not listed');
+});
+
+test('a conversation says how long ago it was touched', () => {
+  const at = 1_700_000_000_000;
+  const minute = 60_000;
+  assert.equal(timeAgo(at, at + 30_000), 'just now');
+  assert.equal(timeAgo(at, at + 5 * minute), '5 min ago');
+  assert.equal(timeAgo(at, at + 3 * 60 * minute), '3 h ago');
+  assert.equal(timeAgo(at, at + 26 * 60 * minute), 'yesterday');
+  assert.equal(timeAgo(at, at + 4 * 24 * 60 * minute), '4 days ago');
+  assert.equal(timeAgo(0, at), '', 'a chat with no time says nothing rather than 19676 days');
+  assert.equal(timeAgo(at, at - minute), '', 'a clock that ran backwards says nothing');
 });

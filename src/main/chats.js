@@ -6,7 +6,7 @@
 
 import {
   CHAT_DIR, CHAT_EXT, appendError, appendModel, appendTool, appendUser, chatFile,
-  chatRows, contentsFrom, isAiChatFile, newChat, parseChat, slug,
+  chatRows, contentsFrom, isAiChatFile, newChat, parseChat, slug, timeAgo,
 } from '../shared/aichat.js';
 
 const text = value => String(value == null ? '' : value).trim();
@@ -182,7 +182,7 @@ export function createChats({ account, ai, userName = () => '', now = () => Date
 
   function state() {
     return {
-      chats: list,
+      chats: list.map(chat => ({ ...chat, sub: timeAgo(chat.at, now()) })),
       current: open ? open.fileId : '',
       title: open ? open.chat.title : '',
       messages: open ? chatRows(open.chat) : [],

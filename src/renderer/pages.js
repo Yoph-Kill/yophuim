@@ -114,6 +114,7 @@ const MEDIA_ICONS = {
   skip_next: 'M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',
   play_arrow: 'M8 5v14l11-7z',
   pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
+  music_note: 'M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z',
 };
 
 function mediaIcon(name) {
@@ -137,7 +138,10 @@ function newtab(root) {
       </form>
       <div class="widgets" id="widgets">
         <section class="widget audio" id="w-audio" aria-label="Now playing" hidden>
-          <img class="audio-art" id="audio-art" alt="" hidden>
+          <span class="audio-art" id="audio-art">
+            <img id="audio-art-img" alt="" hidden>
+            <span class="audio-art-glyph" id="audio-art-glyph" aria-hidden="true"></span>
+          </span>
           <div class="widget-text">
             <b id="audio-title"></b>
             <span id="audio-artist"></span>
@@ -200,6 +204,9 @@ function newtab(root) {
   const audioBox = root.querySelector('#w-audio');
   const weatherBox = root.querySelector('#w-weather');
   const audioArt = root.querySelector('#audio-art');
+  const audioArtImg = root.querySelector('#audio-art-img');
+  const audioArtGlyph = root.querySelector('#audio-art-glyph');
+  audioArtGlyph.innerHTML = mediaIcon('music_note');
   const WEATHER_KEY = 'yophuim.weather.v2';
   let weather = null;
   let weatherTryAt = 0;
@@ -279,9 +286,12 @@ function newtab(root) {
       root.querySelector('#audio-title').textContent = audio.title || 'Playing';
       root.querySelector('#audio-artist').textContent = [audio.artist || audio.app, audio.album].filter(Boolean).join(' · ');
       const art = /^(https:|data:image\/|file:)/.test(String(audio.art || '')) ? audio.art : '';
-      audioArt.hidden = !art;
-      if (art) audioArt.src = art;
-      else audioArt.removeAttribute('src');
+      /* The box keeps its place whether or not the track has a cover, so the
+         title and the buttons do not jump when one arrives. */
+      audioArt.classList.toggle('has-art', Boolean(art));
+      audioArtImg.hidden = !art;
+      if (art) audioArtImg.src = art;
+      else audioArtImg.removeAttribute('src');
       const toggle = root.querySelector('#audio-toggle');
       toggle.innerHTML = mediaIcon(audio.paused ? 'play_arrow' : 'pause');
       toggle.title = audio.paused ? 'Play' : 'Pause';

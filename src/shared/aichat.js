@@ -8,6 +8,21 @@ export const CHAT_EXT = '.yophchat';
 
 const text = value => String(value == null ? '' : value).trim();
 
+/** How long ago a conversation was touched, in the words the lists use. */
+export function timeAgo(at, now = Date.now()) {
+  const then = Number(at) || 0;
+  if (!then) return '';
+  const seconds = Math.round((now - then) / 1000);
+  if (!Number.isFinite(seconds) || seconds < 0) return '';
+  if (seconds < 90) return 'just now';
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return minutes + ' min ago';
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return hours + ' h ago';
+  const days = Math.round(hours / 24);
+  return days === 1 ? 'yesterday' : days + ' days ago';
+}
+
 /** /chats/which-tab.yophchat - the AI page's own folder and extension. */
 export function isAiChatPath(path) {
   const value = String(path || '');

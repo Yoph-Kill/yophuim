@@ -15,6 +15,7 @@ import { createUpdater } from './update.js';
 import { createDownloads } from './downloads.js';
 import { createDefaultBrowser } from './defaultbrowser.js';
 import { createSystemMedia } from './systemmedia.js';
+import { createCoverArt } from './coverart.js';
 import { createPasswords } from './passwords.js';
 import { createPermissions } from './permissions.js';
 import { createTranslator } from './translate.js';
@@ -60,6 +61,7 @@ export async function start(electron, options = {}) {
 
   const secret = createSecretStore({ file: paths.secret, safeStorage });
   const systemMedia = options.systemMedia || createSystemMedia();
+  const coverArt = options.coverArt || createCoverArt({ fetch: options.fetch });
   const account = createAccount({
     store: secret,
     fetchImpl: options.fetch,
@@ -835,18 +837,6 @@ export async function start(electron, options = {}) {
     return state.lastSyncAt ? 'Saved to your account' : 'Signed in';
   };
 
-  const ago = at => {
-    const seconds = Math.round((Date.now() - (Number(at) || 0)) / 1000);
-    if (!Number.isFinite(seconds) || seconds < 0) return '';
-    if (seconds < 90) return 'just now';
-    const minutes = Math.round(seconds / 60);
-    if (minutes < 60) return minutes + ' min ago';
-    const hours = Math.round(minutes / 60);
-    if (hours < 24) return hours + ' h ago';
-    const days = Math.round(hours / 24);
-    return days === 1 ? 'yesterday' : days + ' days ago';
-  };
-
   async function openPopover(payload) {
     if (!popover) return { ok: false };
     const kind = String(payload.kind || '');
@@ -892,7 +882,7 @@ export async function start(electron, options = {}) {
         theme: settings.theme,
         focus: true,
         current: state.current,
-        chats: state.chats.map(chat => ({ fileId: chat.fileId, name: chat.name, sub: ago(chat.at) })),
+        chats: state.chats.map(chat => ({ fileId: chat.fileId, name: chat.name, sub: chat.sub })),
       }, anchor);
     }
     if (kind === 'downloads') {
@@ -1185,9 +1175,20 @@ export async function start(electron, options = {}) {
   async function mediaInfo() {
     if (settings.widgetAudio === false) return null;
     const system = await systemMedia.info();
-    if (system && !system.paused) return system;
+    if (system && !system.paused) return withCover(system);
     const tab = await tabMediaInfo();
-    return tab || system || null;
+    return withCover(tab || system || null);
+  }
+
+  /* The widget draws a cover when there is one. A track the system or the page
+     gave no picture for gets a lookup started, and the answer lands on the
+     next poll; the page is never made to wait for a search. */
+  function withCover(info) {
+    if (!info || info.art) return info;
+    const known = coverArt.known(info);
+    if (known) return { ...info, art: known };
+    coverArt.fill(info).catch(() => {});
+    return info;
   }
 
   async function mediaControl(action) {

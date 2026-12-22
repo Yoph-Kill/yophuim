@@ -60,6 +60,14 @@ test('audio controls use Material icons rather than emoji', () => {
   assert.match(css, /\.widget-controls button svg \{[^}]*width: 18px/);
 });
 
+test('the now-playing widget keeps a square for the cover', () => {
+  assert.match(pages, /<span class="audio-art" id="audio-art">\s*<img id="audio-art-img" alt="" hidden>/, 'the picture has a place even when there is none');
+  assert.match(pages, /audioArtGlyph\.innerHTML = mediaIcon\('music_note'\)/, 'and a note when there is no picture');
+  assert.match(pages, /audioArt\.classList\.toggle\('has-art', Boolean\(art\)\)/, 'the box knows which it is showing');
+  assert.match(css, /\.audio-art \{[^}]*width: 44px;[^}]*height: 44px;/, 'square');
+  assert.match(css, /\.audio-art img \{ width: 100%; height: 100%; object-fit: cover;/, 'filled rather than squashed');
+});
+
 test('incognito turns the new tab magnifier into the shield', () => {
   assert.match(pages, /iconSvg\(ai \? 'sparkle' : incognito \? 'shield' : 'search'/);
   assert.match(pages, /data\.incognito/);
@@ -67,10 +75,38 @@ test('incognito turns the new tab magnifier into the shield', () => {
 
 test('a dragged tab has a solid background and is not clipped by the strip', () => {
   const chrome = fs.readFileSync(new URL('../src/renderer/chrome.css', import.meta.url), 'utf8');
-  const dragged = chrome.match(/\.tab\.dragging \{[^}]*\}/);
-  assert.ok(dragged, 'the dragged tab is styled');
+  const dragged = chrome.match(/\.tab\.dragging::before \{[^}]*\}/);
+  assert.ok(dragged, 'the dragged tab paints a surface');
   assert.match(dragged[0], /background: var\(--surface\)/);
   assert.match(chrome, /\.tabs\.dragging \{[^}]*overflow: visible/);
+  assert.match(chrome, /\.tabs\.sliding \{[^}]*overflow: visible/, 'a tab sliding to a new place is not clipped either');
+});
+
+test('a tab surface starts below the window edge but its hitbox does not', () => {
+  const chrome = fs.readFileSync(new URL('../src/renderer/chrome.css', import.meta.url), 'utf8');
+  assert.match(chrome, /--tab-gap: 3px/, 'a small gap');
+  const tab = chrome.match(/\n\.tab \{[^}]*\}/)[0];
+  assert.match(tab, /height: 100%/, 'the hitbox still reaches the top');
+  assert.match(tab, /padding: var\(--tab-gap\) 8px 0 10px/, 'the content is centred in the painted surface');
+  assert.match(chrome, /\.tab::before \{[^}]*inset: var\(--tab-gap\) 0 0/, 'the surface is the part that starts lower');
+});
+
+test('the new-tab button rides the last tab, animation and all', () => {
+  const chrome = fs.readFileSync(new URL('../src/renderer/chrome.js', import.meta.url), 'utf8');
+  assert.match(chrome, /function followPlus\(skip\)/, 'it is measured from the tab, not from the layout');
+  assert.match(chrome, /const right = last \? last\.getBoundingClientRect\(\)\.right : box\.right/, 'the furthest tab’s right edge');
+  assert.match(chrome, /const dx = Math\.max\(0, right - box\.right\);/, 'only out of the way, never into it');
+  assert.match(chrome, /plus\.style\.transform = dx < 0\.5 \? '' : `translateX\(\$\{dx\}px\)`/, 'and moves with it');
+  assert.match(chrome, /if \(moved\) followPlus\(\)/, 'a settle moves it');
+  assert.match(chrome, /followPlus\(drag \? drag\.node : null\)/, 'a reorder under the pointer does too, ignoring the tab being dragged');
+});
+
+test('a tab on the move is not cut in half by the close button it passes', () => {
+  const chrome = fs.readFileSync(new URL('../src/renderer/chrome.js', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../src/renderer/chrome.css', import.meta.url), 'utf8');
+  assert.match(chrome, /function lift\(node, anim\) \{\s*node\.classList\.add\('moving'\);/, 'a moving tab is marked for the length of its slide');
+  assert.match(chrome, /anim\.finished\.then\(done, done\)/, 'and unmarked when it stops, cancelled or not');
+  assert.match(css, /\.tab\.moving \{ z-index: 12; \}/, 'above the rest of the row');
 });
 
 test('the toolbar puts downloads between the assistant and the account', () => {

@@ -13,6 +13,9 @@
   --bookmarks-h: 30px;
   --find-h: 0px;
   --side-w: 360px;
+  /* The gap between a tab's surface and the top of the window. The hitbox
+     still reaches the edge. */
+  --tab-gap: 3px;
 }
 
 [data-theme="dark"] {
@@ -76,6 +79,13 @@ html[data-platform="darwin"] .strip .fill { width: 70px; }
    box while it moves. */
 .tabs.dragging { overflow: visible; position: relative; z-index: 6; }
 
+/* A tab on its way to a new place leaves the box it is drawn in, so the clip
+   is lifted for the length of the slide. */
+.tabs.sliding { overflow: visible; }
+
+/* The hitbox is the whole strip, so a click near the top edge still picks the
+   tab up; the surface it paints starts a few pixels lower, which is what
+   separates a row of tabs from the window's edge. */
 .tab {
   position: relative;
   user-select: none;
@@ -86,25 +96,44 @@ html[data-platform="darwin"] .strip .fill { width: 70px; }
   width: 220px;
   min-width: 44px;
   height: 100%;
-  padding: 0 8px 0 10px;
+  padding: var(--tab-gap) 8px 0 10px;
   margin-right: -1px;
-  border-radius: var(--r-sm) var(--r-sm) 0 0;
   color: var(--dim);
   flex: 0 1 220px;
-  transition: background .12s ease, color .12s ease;
 }
 
-.tab:hover { background: var(--hover); color: var(--text); }
-.tab.active { background: var(--surface); color: var(--text); }
+/* The painted surface is behind the row's own content. */
+.tab > * { position: relative; }
+
+.tab::before {
+  content: "";
+  position: absolute;
+  inset: var(--tab-gap) 0 0;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: transparent;
+  transition: background .12s ease;
+  pointer-events: none;
+}
+
+.tab:hover::before { background: var(--hover); }
+.tab.active::before { background: var(--surface); }
+.tab.dragging::before {
+  background: var(--surface);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
+}
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--text); }
 .tab.dragging {
   z-index: 20;
   opacity: 1;
   cursor: grabbing;
   color: var(--text);
-  background: var(--surface);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
   will-change: transform;
 }
+
+/* A tab on its way to a new place travels over its neighbours rather than
+   under the close button of the one it passes. */
+.tab.moving { z-index: 12; }
 
 .tab .favicon {
   flex: 0 0 16px;
@@ -341,6 +370,9 @@ body.has-find.has-bookmarks .find { border-bottom: 0; }
 .omni-icon { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--dim); flex: none; }
 .omni-icon:hover { background: var(--surface-2); color: var(--text); }
 .omni-icon svg { width: 14px; height: 14px; fill: currentColor; }
+/* A page on plain http says so at the left of the address, where the lock
+   would be: the same place, the opposite answer. */
+.omni-icon.warn { color: #b4690e; }
 
 .omnibox input {
   flex: 1 1 auto;
@@ -495,6 +527,9 @@ body.has-find.has-bookmarks .find { border-bottom: 0; }
 }
 
 .bookmarks button:hover { background: var(--hover); }
+/* A bookmark on its way to a new place passes over its neighbours, the way a
+   tab does, instead of slipping under the one beside it. */
+.bookmarks button.moving { position: relative; z-index: 12; }
 .bookmarks button.dragging { position: relative; z-index: 7; background: var(--surface); box-shadow: 0 2px 8px color-mix(in srgb, #000 18%, transparent); }
 .bookmarks .dot { width: 12px; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--text) 32%, transparent); flex: none; }
 .bookmarks .fav { width: 14px; height: 14px; flex: none; border-radius: 3px; object-fit: contain; }
@@ -564,6 +599,26 @@ body.has-find.has-bookmarks .find { border-bottom: 0; }
   color: var(--text);
 }
 .quick button:hover { background: var(--surface-2); }
+
+/* The conversation list: one row per chat, the newest first, the open one
+   marked. It is a list of pages rather than a menu of commands. */
+.pick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  color: var(--text);
+  font-size: 13px;
+}
+.pick-row:hover, .pick-row.picked { background: var(--surface-2); }
+.pick-row.new { color: var(--accent); font-weight: 550; }
+.pick-row.new svg { width: 14px; height: 14px; fill: currentColor; flex: none; }
+.pick-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-hint { flex: none; color: var(--dim); font-size: 11.5px; }
+.pick-note { margin: 2px 2px 0; color: var(--dim); font-size: 12.5px; line-height: 1.6; }
 
 /* Bubbles, as on the website's AI page: yours on the right in the accent
    wash, the answer on the left on a plain surface, a thin line for each tool. */

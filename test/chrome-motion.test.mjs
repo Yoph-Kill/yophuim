@@ -28,9 +28,10 @@ test('a new tab fades in and the rest of the strip slides, not fades', () => {
 });
 
 test('a dropped tab slides back into its place instead of jumping', () => {
-  assert.match(chrome, /if \(moved\) dropFrom = leftsOf\(\$\('tabs'\), '\.tab'\)/, 'where the eye last saw them');
-  assert.match(chrome, /const from = dropFrom \|\| leftsOf\(host, '\.tab'\)/, 'the drop is preferred over the old layout');
-  assert.match(chrome, /if \(moved\) bookmarkDropFrom = leftsOf\(\$\('bookmarks'\)/, 'the bar does the same');
+  assert.match(chrome, /const was = node\.getBoundingClientRect\(\);[\s\S]{0,600}if \(moved\) \{\s*slideFrom\(node, was\);/, 'the tab slides from where the pointer let it go');
+  assert.match(chrome, /function slideFrom\(node, was\) \{[\s\S]{0,400}translate\(\$\{dx\}px, \$\{dy\}px\)/, 'both axes, so a bookmark dropped a row down still travels');
+  assert.match(chrome, /const from = leftsOf\(host, '\.tab'\);/, 'a rebuild measures the strip as it is, mid-slide included');
+  assert.match(chrome, /const was = node\.getBoundingClientRect\(\);\s*bookmarkDrag = null;[\s\S]{0,400}slideFrom\(node, was\);/, 'the bar does the same');
 });
 
 test('menus, the sidebar and the toast arrive rather than appear', () => {
