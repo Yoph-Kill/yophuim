@@ -33,6 +33,10 @@ export const DEFAULT_SITE_PERMISSIONS = {
     camera: 'ask', microphone: 'ask', geolocation: 'block',
     notifications: 'allow', clipboard: 'allow', fullscreen: 'allow',
   },
+  'https://downloads.yoph-platform.com': {
+    camera: 'ask', microphone: 'ask', geolocation: 'block',
+    notifications: 'allow', clipboard: 'allow', fullscreen: 'allow',
+  },
   'https://search.yoph-platform.com': {
     camera: 'ask', microphone: 'ask', geolocation: 'block',
     notifications: 'allow', clipboard: 'allow', fullscreen: 'allow',
