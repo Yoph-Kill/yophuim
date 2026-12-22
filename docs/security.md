@@ -7,6 +7,7 @@
 | Session token | `<userData>/account.json` | `safeStorage` (OS keyring: DPAPI, Keychain, libsecret). With no keyring: AES-256-GCM with a per-install key in `account.json.key`, file mode `0600`. |
 | Bookmarks, history, settings | `<userData>/cache/data/*.json` | File mode `0600`, in the user's profile. |
 | Saved passwords | Ciphertext in the account; the vault key in `<userData>/vault.json` | AES-256-GCM on the device. The vault key is wrapped with a key derived from the account password (PBKDF2-SHA256, 600,000 rounds) and sealed again with `safeStorage` for this machine. |
+| A login waiting to be written | `<userData>/vault.json.pending`, only with a keyring | `safeStorage`, the same as the session token. Only while the vault is locked, and only for the account that typed it. |
 | The same three documents | The account, `/data/yophuim/` | The API's own auth: only the owner can read them. The website's Files app hides `/data`. |
 
 The keyring case is real encryption. The fallback is not: a key sitting next to
@@ -82,15 +83,24 @@ subdomain of it, never from a lookalike — and treats it as a sign-in:
   the sealed file. Incognito removes it from memory only, so leaving incognito
   restores it without asking again. A new machine, or a changed account
   password, leaves the vault locked: enter the password that wrapped it on the
-  Passwords page (or in the save card for the first login), or reset the vault
-  with the current account password (the old entries are removed).
+  Passwords page, or reset the vault with the current account password (the
+  old entries are removed).
 - The vault is part of the account. Signing in creates it if it does not
   exist and opens it with the password that was just typed; there is no
-  separate setup screen. A restored session or a new machine may have no key,
-  so a captured login's card can ask for the account password once and open
-  the vault in the same step. The Passwords page asks for the account password
+  separate setup screen. The Passwords page asks for the account password
   each time it is opened, even when autofill already holds the key, because
   that page is the one place that lists every saved login.
+- Saving never asks for the account password. The password belongs to reading
+  the vault, not to writing to it. A login captured while the vault is locked
+  is held on this machine, sealed with `safeStorage`, and written to the
+  account the next time the vault opens: on the Passwords page, on the next
+  sign-in, or on the next start with a keyring. Until then it is not in the
+  account, so another device does not have it, and it cannot be read back
+  without the password that opens the vault. Held logins are tagged with the
+  account that typed them and are never written to a different account. With
+  no keyring they are kept in memory for the run only, because a password is
+  worth more than a session token and does not belong in a file that is only
+  protected by its permissions.
 - Autofill only considers the tab's own `location.origin`, and only when it is
   an `https` origin. Loopback `http://localhost` and `http://127.0.0.1` are
   allowed so a local development site still works. It fills a visible username

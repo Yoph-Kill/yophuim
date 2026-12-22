@@ -373,12 +373,12 @@ test('the save-password card names the site and cancels without saving', async (
   assert.ok(menu.calls.some(entry => entry.type === 'popover.close'));
 });
 
-test('a locked save card sends the account password with the save', async () => {
+test('a save card on a locked vault asks for nothing but the login', async () => {
   const menu = mount();
   menu.draw({
     kind: 'password-save', origin: 'https://example.com',
     username: 'ada@example.com', password: 'hunter2', mode: 'save',
-    locked: true, hasVault: false,
+    held: true, hasVault: false,
   });
   await menu.settle();
 
@@ -388,9 +388,8 @@ test('a locked save card sends the account password with the save', async () => 
     for (const child of node.children) walk(child);
   };
   walk(menu.body);
-  assert.deepEqual(fields.map(field => field.name), ['username', 'password', 'unlock']);
-  assert.equal(fields[2].type, 'password', 'the account password starts masked');
-  fields[2].value = 'correct horse battery staple';
+  assert.deepEqual(fields.map(field => field.name), ['username', 'password'],
+    'no account password field: saving never asks for it');
 
   let form = null;
   const find = node => {
@@ -400,13 +399,13 @@ test('a locked save card sends the account password with the save', async () => 
   find(menu.body);
   assert.ok(form, 'the card is a form');
   const event = { preventDefault() {}, target: form };
-  for (const handler of form.listeners.get('submit') || []) handler(event);
+  for (const handler of form.listeners.get('submit') || []) handler(form.listeners.get('submit') ? event : event);
   await menu.settle();
 
   const call = menu.calls.find(entry => entry.type === 'password.confirm');
   assert.ok(call, 'the answer goes back to the main process');
   assert.equal(call.payload.choice, 'save');
-  assert.equal(call.payload.unlock, 'correct horse battery staple');
+  assert.equal(call.payload.unlock, undefined, 'and carries no account password');
 });
 
 test('a permission card names the site and answers once', async () => {
