@@ -7,7 +7,7 @@ import {
 } from '../shared/aicontext.js';
 
 const MAX_STEPS = 4;
-const SEARCH_API = 'https://yoph-search.yoph-tools.workers.dev';
+const SEARCH_API = 'https://search-api.yoph-platform.com';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 function plainHtml(html) {

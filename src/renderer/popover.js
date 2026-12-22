@@ -150,7 +150,7 @@ function account(root) {
     if (id === 'about') {
       /* The status page, with the browser's own changes already chosen: this
          menu is about Yophuim, so the list opens on the app. */
-      await invoke('shell.openExternal', { url: 'https://yoph-kill.github.io/yoph-tools/status.html?area=app' });
+      await invoke('shell.openExternal', { url: 'https://suite.yoph-platform.com/status.html?area=app' });
       close();
       return;
     }

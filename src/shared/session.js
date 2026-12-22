@@ -7,7 +7,7 @@
    tests can hold them. */
 
 export const SESSION_COOKIE = 'yoph.token';
-export const SITE_HOST = 'yoph-kill.github.io';
+export const SITE_HOST = 'yoph-platform.com';
 
 /** A cookie belongs to the site when its domain is the site or a subdomain of
     it. `notyoph-kill.github.io` is not a subdomain, so the dot is required. */

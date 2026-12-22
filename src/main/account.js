@@ -4,7 +4,7 @@
 
 import { describe, codeOf, userFrom, avatarFileId } from '../shared/account.js';
 
-export const ENDPOINT = 'https://yoph.yoph-tools.workers.dev/';
+export const ENDPOINT = 'https://api.yoph-platform.com/';
 export const TIMEOUT_MS = 20000;
 
 export function createAccount({ endpoint = ENDPOINT, fetchImpl = globalThis.fetch, store, device = 'yophuim' } = {}) {

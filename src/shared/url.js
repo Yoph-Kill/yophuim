@@ -2,7 +2,7 @@
    Pure: no DOM, no Electron, so the tests can pin every rule. */
 
 export const SEARCH_ENGINES = {
-  yoph: { name: 'Yoph Search', url: 'https://yoph-kill.github.io/yoph-search/?q=' },
+  yoph: { name: 'Yoph Search', url: 'https://search.yoph-platform.com/?q=' },
   ddg: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' },
   google: { name: 'Google', url: 'https://www.google.com/search?q=' },
   bing: { name: 'Bing', url: 'https://www.bing.com/search?q=' },
@@ -37,7 +37,7 @@ export function originOf(value) {
 /** Accounts are made and signed in to on the site, not inside the browser:
     its page is the only place that can ask for a code or a passkey, and the
     session it leaves behind is the one this browser picks up. */
-export const SIGNIN_URL = 'https://yoph-kill.github.io/yoph-tools/signin.html';
+export const SIGNIN_URL = 'https://login.yoph-platform.com/';
 
 export const PAGES = {
   newtab: 'yoph://newtab',
