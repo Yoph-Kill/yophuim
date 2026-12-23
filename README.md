@@ -78,6 +78,15 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
   button that opens the page; the page lists every saved site, reveals, copies
   and removes them, and locks with one press. Autofill and saving refuse a
   plain HTTP page, except loopback addresses used for development.
+- Chrome extensions from the Web Store, behind the puzzle-piece button at the
+  end of the toolbar. **Add to Chrome** on the store's own page installs — the
+  download and the unpack are done in the browser, and the extension's
+  `chrome.*` APIs and tabs come from the session it runs in. The panel lists
+  what is installed with its icon and name: pin it and the icon moves to the
+  toolbar, press it and the extension's own popup opens under the button, and
+  the row's menu offers its Options page, its store page and Remove (which
+  asks first, because the extension's storage goes with it). Pins are kept in
+  the account's folder, so they survive a cache clear.
 - A bookmarks bar that keeps what fits and puts the rest behind one button, and
   a Settings card that makes Yophuim the default browser for links from other
   apps.
@@ -118,7 +127,8 @@ Downloads: <https://yoph-kill.github.io/yoph-tools/downloads.html>
 ## Where things are
 
 ```
-src/main/       the Electron process: window, tabs, account, sync, AI, updates
+src/main/       the Electron process: window, tabs, extensions, account, sync,
+                AI, updates
 src/preload/    the two bridges (chrome and internal pages), CommonJS
 src/renderer/   the chrome (index.html), the internal pages, their CSS, icons.js
 src/shared/     everything with no Electron in it: urls, tabs, bookmarks,
@@ -145,8 +155,13 @@ docs/           architecture, security, updates, releasing
 
 ## Limits, said plainly
 
-- No extensions and no profiles — the six internal pages (new tab, history,
-  bookmarks, settings, cookies, passwords) are the whole surface.
+- No profiles — the six internal pages (new tab, history, bookmarks, settings,
+  cookies, passwords) are the whole surface.
+- Extensions run in the normal session only. An incognito tab keeps a session
+  of its own and is never handed to the extension engine, so a private page's
+  address is not something an extension gets to read. Extensions that need a
+  native messaging host, or that ship a background page rather than a service
+  worker, are not guaranteed to work.
 - History is capped at 5,000 rows per account; bookmarks keep tombstones for 90
   days so a delete can travel between machines.
 - Installers are unsigned. Windows shows SmartScreen and macOS needs the

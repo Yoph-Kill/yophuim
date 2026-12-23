@@ -497,6 +497,61 @@ body.has-find.has-bookmarks .find { border-bottom: 0; }
   border: 2px solid var(--bar);
 }
 
+/* ------------------------------------------------------------- extensions */
+/* The puzzle button holds the extensions nobody pinned; the pinned ones stand
+   beside it, the way Chrome draws them. A pinned button is the extension's own
+   icon, not a glyph from icons.js, so it carries an image and a badge. */
+.ext-pinned {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.ext-pinned:empty { display: none; }
+
+.ext-action {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.ext-action:hover { background: var(--hover); }
+.ext-action img { width: 18px; height: 18px; display: block; pointer-events: none; }
+.ext-action:active { transform: scale(.94); }
+
+/* A badge is a count in a pill, pinned to the top-right of the icon. */
+.ext-action .badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.ext-action .badge:empty { display: none; }
+
+/* The puzzle keeps a mark while anything is installed, so the button reads as
+   "there are extensions here" without a dot on every icon. */
+.icon.ext { position: relative; }
+.icon.ext[data-count="0"] { opacity: .55; }
+
 .menu button.row.accent { color: var(--accent); font-weight: 600; }
 
 /* ------------------------------------------------------------- bookmarks bar */

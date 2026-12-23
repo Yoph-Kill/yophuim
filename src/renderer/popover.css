@@ -284,3 +284,107 @@ input:focus { border-color: var(--accent); background: var(--surface); }
 /* A cancelled download keeps its place in the list, but its name reads as
    struck through rather than as a file that is still there. */
 .dl-row.cancelled .dl-name { text-decoration: line-through; }
+
+/* ------------------------------------------------------------- extensions */
+/* Chrome's puzzle menu, at Chrome's size: one row per extension, its own icon
+   on the left, the two things that can be done on the right. The row itself is
+   the button, so the press target is the whole width. */
+
+.ext-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 10px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.ext-row:hover { background: var(--hover); }
+
+.ext-icon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+}
+
+.ext-icon img { width: 22px; height: 22px; display: block; }
+.ext-icon svg { width: 18px; height: 18px; fill: currentColor; }
+
+.ext-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ext-text .name {
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ext-text .sub {
+  color: var(--dim);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Two icon buttons that only exist while the row is under the pointer, the
+   way Chrome hides its own. The pin stays visible once it is set, because a
+   pinned extension has to be identifiable at a glance. */
+.ext-pin,
+.ext-more {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .12s ease;
+}
+
+.ext-pin svg { width: 14px; height: 14px; fill: currentColor; }
+.ext-more { font-size: 14px; line-height: 1; }
+
+.ext-row:hover .ext-pin,
+.ext-row:hover .ext-more,
+.ext-pin.on { opacity: 1; }
+.ext-pin.on { color: var(--accent); }
+.ext-pin.on svg { fill: currentColor; transform: rotate(-20deg); }
+.ext-pin:hover,
+.ext-more:hover { background: var(--line); color: var(--text); }
+
+.ext-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 16px 10px;
+  text-align: center;
+}
+
+.ext-empty .ext-glyph { color: var(--dim); }
+.ext-empty .note { padding: 0; max-width: 262px; }
+
+.ext-foot {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 2px;
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}

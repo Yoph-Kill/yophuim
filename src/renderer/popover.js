@@ -41,6 +41,7 @@ function measure() {
     const pop = $('pop');
     const height = Math.ceil(Math.max(pop.getBoundingClientRect().height, pop.scrollHeight || 0));
     const result = await invoke('popover.size', { height });
+    if (result && result.bounds) bounds = result.bounds;
     const given = result && result.bounds ? result.bounds.height : height;
     pop.classList.toggle('scroll', given < height);
   }, 0);
@@ -548,6 +549,148 @@ function permissionPrompt(root) {
   });
 }
 
+/* -------------------------------------------------------------- extensions */
+/* The panel behind the puzzle button: everyone installed, pinned or not, with
+   the two things a person wants from it - pin it to the toolbar, or press it.
+   Pressing opens the extension's own popup, hung from wherever its row is. */
+
+/* Where the panel sits on the window, which the shell says when it gives the
+   card its height. The chrome's buttons sit at the window's origin, so only
+   this view has an offset to add. */
+let bounds = null;
+
+/* This view's place on the window plus the row's place in this view: the
+   library hangs a popup from a rectangle in the window, because that is where
+   the window it belongs to starts. */
+const anchor = node => ({
+  getBoundingClientRect() {
+    const box = node.getBoundingClientRect();
+    return {
+      left: (bounds ? bounds.x : 0) + box.left,
+      top: (bounds ? bounds.y : 0) + box.top,
+      width: box.width,
+      height: box.height,
+    };
+  },
+});
+
+function extensions(root) {
+  root.className = 'pop extensions';
+  const items = Array.isArray(data.installed) ? data.installed : [];
+
+  const head = el('div', 'head');
+  const mark = el('span', 'sparkle');
+  mark.innerHTML = iconSvg('extension', 14);
+  head.append(mark, el('span', null, 'Extensions'), el('span', 'grow'));
+  root.append(head);
+
+  if (data.incognito) {
+    root.append(el('p', 'note', 'Extensions run in normal windows. Nothing installed here can see this window.'));
+  } else if (!data.available) {
+    root.append(el('p', 'note', 'This build of Yophuim cannot run extensions.'));
+  }
+
+  if (items.length === 0) {
+    const empty = el('div', 'ext-empty');
+    const glyph = el('span', 'ext-glyph');
+    glyph.innerHTML = iconSvg('extension', 26);
+    empty.append(glyph, el('p', 'note', 'Nothing installed yet. The Chrome Web Store has thousands, and any of them can be added here.'));
+    root.append(empty);
+  }
+
+  for (const item of items) {
+    const row = el('div', 'ext-row');
+    row.dataset.id = item.id;
+    const icon = el('span', 'ext-icon');
+    if (item.icon) {
+      const img = el('img');
+      img.src = item.icon;
+      img.alt = '';
+      icon.append(img);
+    } else {
+      icon.innerHTML = iconSvg('extension', 16);
+    }
+    const text = el('span', 'ext-text');
+    const name = el('span', 'name', item.name);
+    name.title = item.name;
+    text.append(name, el('span', 'sub', item.description || item.id));
+    row.append(icon, text);
+
+    const pin = el('button', 'ext-pin' + (item.pinned ? ' on' : ''));
+    pin.type = 'button';
+    pin.dataset.id = item.id;
+    pin.dataset.act = 'pin';
+    pin.title = item.pinned ? 'Unpin from the toolbar' : 'Pin to the toolbar';
+    pin.setAttribute('aria-pressed', item.pinned ? 'true' : 'false');
+    pin.setAttribute('aria-label', pin.title);
+    pin.innerHTML = iconSvg('pin', 14);
+    row.append(pin);
+
+    const more = el('button', 'ext-more');
+    more.type = 'button';
+    more.dataset.id = item.id;
+    more.dataset.act = 'menu';
+    more.title = 'More actions';
+    more.setAttribute('aria-label', 'More actions for ' + item.name);
+    more.textContent = '\u22ee';
+    row.append(more);
+
+    root.append(row);
+  }
+
+  const foot = el('div', 'ext-foot');
+  const store = el('button', 'link', items.length ? 'Chrome Web Store' : 'Open the Chrome Web Store');
+  store.type = 'button';
+  store.dataset.act = 'store';
+  foot.append(store);
+  root.append(foot);
+
+  root.addEventListener('click', async event => {
+    const button = event.target.closest('button');
+    const row = event.target.closest('.ext-row');
+    const id = String((button && button.dataset.id) || (row && row.dataset.id) || '');
+    const act = button ? String(button.dataset.act || '') : '';
+
+    if (act === 'store') {
+      await invoke('extension.store');
+      close();
+      return;
+    }
+    if (!id) return;
+
+    if (act === 'pin') {
+      const item = items.find(entry => entry.id === id);
+      if (!item) return;
+      /* The panel repaints from the answer, so a pin that was refused stays
+         where it was. */
+      const result = await invoke('extension.pin', { id, pinned: !item.pinned });
+      if (result && result.ok) {
+        item.pinned = Boolean(result.pinned);
+        paint();
+        measure();
+      }
+      return;
+    }
+    if (act === 'menu') {
+      await invoke('extension.menu', { id });
+      close();
+      return;
+    }
+
+    /* The row itself: the extension's action, if it has one. */
+    const item = items.find(entry => entry.id === id);
+    if (!item) return;
+    if (item.options && !item.action) {
+      await invoke('extension.options', { id });
+      close();
+      return;
+    }
+    if (!window.yophActions) return;
+    close();
+    await window.yophActions.activate(id, anchor(row));
+  });
+}
+
 /* ------------------------------------------------------------------ paint */
 function paint() {
   /* A fresh root every time: the painters below attach their click handler to
@@ -573,6 +716,7 @@ function paint() {
   else if (kind === 'bookmark') bookmark(root);
   else if (kind === 'bookmarks') bookmarks(root);
   else if (kind === 'downloads') downloads(root);
+  else if (kind === 'extensions') extensions(root);
   else if (kind === 'password-save') passwordSave(root);
   else if (kind === 'permission') permissionPrompt(root);
   /* After the painter, never before: each one sets the card's class name, and

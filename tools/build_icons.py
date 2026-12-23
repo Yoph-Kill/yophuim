@@ -25,6 +25,7 @@ WANTED = {
     'clock': 'schedule', 'group': 'group', 'notifications': 'notifications',
     'warning': 'warning', 'key': 'key', 'visibility': 'visibility', 'block': 'block',
     'pause': 'pause', 'play': 'play_arrow', 'folder': 'folder_open',
+    'extension': 'extension', 'pin': 'keep',
 }
 
 OUT = pathlib.Path('src/renderer/icons.js')

@@ -51,6 +51,31 @@ Internal pages are `yoph://newtab`, `yoph://settings`, `yoph://history`,
 address; `shown()` in `tabs.js` is what stops the file path leaking into the
 address bar.
 
+## Extensions
+
+`src/main/extensions.js` holds the part Electron leaves out. Two libraries do
+the work underneath: `electron-chrome-extensions` gives the session the
+`chrome.*` APIs and the tab list extensions ask for, and
+`electron-chrome-web-store` turns the store's **Add to Chrome** button into a
+download and an unpack under `<userData>/extensions`. What is ours is the list
+the toolbar draws: which extensions are pinned, in what order, and what the row
+menu offers. Pins live in `extensions.json` next to the account's other
+documents, so a cache clear does not lose them.
+
+Tabs are handed to the engine from `tabs.js` (`onTabOpened`, `onTabSelected`,
+`onTabRemoved`), and the engine asks for the same three things back through the
+callbacks `app.js` passes in. A page on another session — an incognito tab —
+is never handed over, because the engine would otherwise answer `chrome.tabs`
+for it. Both directions cross the same tab code, so the engine's callbacks
+ignore a page that is already destroyed: the engine drops a tab from its own
+list the moment the page's `webContents` goes, which is the same moment a tab
+closes and the same moment the app quits. Acting on that would drive the tab
+code from inside Chromium's teardown, and the quit would never finish.
+
+The panel is `src/renderer/popover.js` with `kind: 'extensions'`, one row per
+extension: the pin, the press that opens the extension's own popup at the
+button's coordinates, and the row menu (Options, store page, Remove).
+
 ## The window, and the place it was left
 
 `src/shared/window.js` decides the rectangle to open at, with no Electron in it:

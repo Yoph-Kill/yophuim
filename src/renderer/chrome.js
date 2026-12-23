@@ -162,6 +162,13 @@ function render() {
 
   renderTabs();
   renderToolbar();
+  renderExtensions();
+  /* A tab that came to the front may have its own version of an action
+     (a per-tab badge, a per-tab popup), so the buttons are asked again. */
+  if (actionsForTab !== state.activeId) {
+    actionsForTab = state.activeId;
+    refreshActions();
+  }
   renderFind(layout.find);
   renderBookmarks(bookmarks);
   renderSidebar(layout.sidebar);
@@ -276,6 +283,7 @@ function renderToolbar() {
   setIcon($('home'), 'home');
   setIcon($('star'), 'star');
   setIcon($('ai-btn'), 'sparkle');
+  setIcon($('extensions'), 'extension');
   setIcon($('downloads'), 'download');
   setIcon($('find-glyph'), 'search');
   setIcon($('find-prev'), 'expand');
@@ -324,6 +332,98 @@ function renderToolbar() {
   icon.classList.toggle('warn', insecure);
   icon.title = insecure ? 'Not secure · Site permissions' : 'Site permissions';
   icon.setAttribute('aria-label', icon.title);
+}
+
+/* ------------------------------------------------------------ extensions */
+/* Two things stand for extensions in the toolbar: the pinned ones, as their
+   own icons, and the puzzle button that holds everyone else. What a pinned
+   icon looks like right now - title, badge, and which tab's version of it -
+   comes from the library that runs them; which extensions are pinned comes
+   from the main process. Neither is cached across a restart here. */
+const pinnedButtons = new Map();
+let actionsForTab = null;
+let actionsTimer = 0;
+
+const badgeColour = value => {
+  if (Array.isArray(value) && value.length >= 3) {
+    const [r, g, b, a] = value;
+    return `rgba(${Number(r) || 0},${Number(g) || 0},${Number(b) || 0},${a == null ? 1 : a})`;
+  }
+  return typeof value === 'string' ? value : '';
+};
+
+function pinnedButton(id) {
+  let button = pinnedButtons.get(id);
+  if (button) return button;
+  button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'ext-action';
+  button.dataset.id = id;
+  button.innerHTML = '<img alt=""><span class="badge"></span>';
+  button.addEventListener('click', () => {
+    if (window.yophActions) window.yophActions.activate(id, button);
+  });
+  /* A middle click is a press too, and the library already knows what the
+     extension asked for; the page underneath must not see it. */
+  button.addEventListener('auxclick', event => {
+    if (event.button !== 1) return;
+    event.preventDefault();
+    if (window.yophActions) window.yophActions.activate(id, button);
+  });
+  pinnedButtons.set(id, button);
+  return button;
+}
+
+function renderExtensions() {
+  const list = Array.isArray(state.extensions) ? state.extensions : [];
+  const pinned = list.filter(item => item && item.pinned && item.action !== false);
+  const host = $('ext-pinned');
+  const keep = new Set();
+  for (const item of pinned) {
+    keep.add(item.id);
+    const button = pinnedButton(item.id);
+    const look = window.yophActions ? window.yophActions.look(item.id) : { title: '', badge: '', badgeColour: '' };
+    button.title = look.title || item.name || 'Extension';
+    button.setAttribute('aria-label', button.title);
+    const img = button.querySelector('img');
+    const src = window.yophActions ? window.yophActions.icon(item.id) : item.icon;
+    if (src && img.getAttribute('src') !== src) img.setAttribute('src', src);
+    const badge = button.querySelector('.badge');
+    const text = String(look.badge || '');
+    if (badge.textContent !== text) badge.textContent = text;
+    badge.style.background = badgeColour(look.badgeColour);
+    /* Appending a node that is already here moves it, so the order is the
+       pin order without rebuilding the images on every repaint. */
+    if (button.parentNode !== host || host.children[host.children.length - 1] !== button) host.append(button);
+  }
+  for (const [id, button] of [...pinnedButtons]) {
+    if (keep.has(id)) continue;
+    button.remove();
+    pinnedButtons.delete(id);
+  }
+  const puzzle = $('extensions');
+  puzzle.dataset.count = String(list.length);
+  puzzle.title = list.length ? `Extensions (${list.length})` : 'Extensions';
+}
+
+/* The library announces a badge or title change; the answer is the whole
+   state again, which is one call and never out of date. A tab switch is the
+   other reason to ask, because an action can differ per tab. */
+function refreshActions(delay = 30) {
+  if (!window.yophActions) return;
+  clearTimeout(actionsTimer);
+  actionsTimer = setTimeout(async () => {
+    await window.yophActions.state();
+    if (state) renderExtensions();
+  }, delay);
+}
+
+function openExtensions() {
+  if (popoverFor === 'extensions') {
+    closePopover();
+    return;
+  }
+  popoverAt('extensions', $('extensions'), { width: 340 });
 }
 
 /** A site that never sent a favicon still has one at the usual address.
@@ -865,6 +965,7 @@ $('star').addEventListener('click', async event => {
 });
 $('ai-btn').addEventListener('click', () => invoke('sidebar.set', { open: !state.layout.sidebar }));
 $('downloads').addEventListener('click', openDownloads);
+$('extensions').addEventListener('click', openExtensions);
 $('zoom').addEventListener('click', () => invoke('zoom', { direction: 'reset' }));
 $('side-close').addEventListener('click', () => invoke('sidebar.set', { open: false }));
 $('chat-new').addEventListener('click', async () => {
@@ -1275,3 +1376,10 @@ invoke('app.info').then(info => {
 });
 
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => render());
+
+/* The badge on a pinned action changes without the page changing, so the
+   library is asked to say so; the first ask paints what is already there. */
+if (window.yophActions) {
+  window.yophActions.watch(() => refreshActions(0));
+  refreshActions(0);
+}

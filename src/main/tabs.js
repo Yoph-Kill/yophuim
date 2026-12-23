@@ -8,7 +8,7 @@ import { cleanText } from '../shared/aicontext.js';
 import * as model from '../shared/tabs.js';
 import { stepZoom } from '../shared/zoom.js';
 
-export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty, onFind, onNavigate, onTabClosed, onPageFullScreen, onLoaded, background, sessionFor }) {
+export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty, onFind, onNavigate, onTabClosed, onPageFullScreen, onLoaded, background, sessionFor, onTabOpened, onTabSelected, onTabRemoved }) {
   const views = new Map();
   /* A page view is white until its page paints, which flashes a light
      rectangle over a dark window every time a tab opens. Painting the view in
@@ -279,6 +279,7 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     attach(view, tab);
     if (host) host.contentView.addChildView(view);
     place(view);
+    if (onTabOpened) onTabOpened(view.webContents);
     loadInto(view, target);
     if (!background) activate(tab.id);
     else {
@@ -297,6 +298,7 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     }
     const view = views.get(id);
     view.webContents.focus();
+    if (onTabSelected) onTabSelected(view.webContents);
     emit();
   }
 
@@ -305,6 +307,7 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     if (!view) return null;
     views.delete(id);
     if (host) host.contentView.removeChildView(view);
+    if (onTabRemoved) onTabRemoved(view.webContents);
     if (onTabClosed) onTabClosed(id);
     const result = model.remove(tabs, id, activeId);
     tabs = result.tabs;

@@ -204,6 +204,21 @@ export function registerActions({ electron, ipcMain, context }) {
         case 'sync.now':
           return sync.sync();
 
+        case 'extension.list':
+          return actions.extensionList();
+        case 'extension.pin':
+          return actions.extensionPin(payload);
+        case 'extension.remove':
+          return actions.extensionRemove(payload.id);
+        case 'extension.install':
+          return actions.extensionInstall(payload.id || payload.url || payload.text);
+        case 'extension.options':
+          return actions.extensionOptions(payload.id);
+        case 'extension.store':
+          return actions.extensionStore();
+        case 'extension.menu':
+          return actions.extensionMenu(payload);
+
         case 'settings.get':
           return { ok: true, settings: sync.snapshot().settings };
         case 'settings.set':

@@ -19,6 +19,7 @@ import { createCoverArt } from './coverart.js';
 import { createPasswords } from './passwords.js';
 import { createPermissions } from './permissions.js';
 import { createTranslator } from './translate.js';
+import { createExtensions } from './extensions.js';
 import { registerActions, STATE, EVENT } from './ipc.js';
 import * as bookmarkModel from '../shared/bookmarks.js';
 import * as historyModel from '../shared/history.js';
@@ -128,6 +129,31 @@ export async function start(electron, options = {}) {
   });
 
   const defaultBrowser = createDefaultBrowser({ app, shell, platform: process.platform });
+
+  /* Chrome extensions, in the default session only: the incognito session is a
+     partition of its own, and an extension installed into it would leave what
+     it saw behind in the folder on disk. */
+  const extensions = createExtensions({
+    session: session && session.defaultSession,
+    userData,
+    onState: () => broadcast(),
+    hooks: {
+      openTab: url => {
+        const id = tabs.open(url || 'yoph://newtab');
+        const view = tabs.view(id);
+        return { contents: view ? view.webContents : null, window: win };
+      },
+      selectTab: contents => {
+        const id = tabs.idForWebContents(contents);
+        if (id) tabs.activate(id);
+      },
+      closeTab: contents => {
+        const id = tabs.idForWebContents(contents);
+        if (id) tabs.close(id);
+      },
+      window: () => win,
+    },
+  });
 
   /* The suite, the sign-in page, the assistant and Yoph Search run on these
      origins; the page preload asks for the account token before those pages
@@ -428,6 +454,7 @@ export async function start(electron, options = {}) {
       downloads: downloads.state(),
       passwords: passwords.status(),
       permissions: { revision: permissionsRevision },
+      extensions: extensions.list(),
     });
   }
 
@@ -458,6 +485,12 @@ export async function start(electron, options = {}) {
     onInput: (event, input) => shortcut(event, input),
     onEmpty: () => { if (win && !win.isDestroyed()) win.close(); },
     onNavigate: tabId => passwords.navigate(tabId),
+    /* Extensions see tabs the way chrome.tabs does: a tab appears, becomes the
+       one in front, and goes away. Every call is a no-op until the engine has
+       started, which is why the tabs already open are handed over below. */
+    onTabOpened: contents => extensions.tabOpened(contents),
+    onTabSelected: contents => extensions.tabSelected(contents),
+    onTabRemoved: contents => extensions.tabRemoved(contents),
     onTabClosed: tabId => {
       passwords.forgetTab(tabId);
       if (pageFullscreen === tabId) {
@@ -798,6 +831,63 @@ export async function start(electron, options = {}) {
     return { ok: true };
   }
 
+  /* The three dots on an extension's row, as a native menu: the same shape as
+     the bookmark menu, because a menu that hangs over the page is drawn by the
+     shell and not by the panel. */
+  function extensionMenu(payload) {
+    if (!Menu || !Menu.buildFromTemplate) return { ok: false };
+    const row = extensions.list().find(item => item.id === String((payload && payload.id) || ''));
+    if (!row) return { ok: false, message: 'That extension is not installed.' };
+    const template = [
+      {
+        label: 'Pin to toolbar',
+        type: 'checkbox',
+        checked: Boolean(row.pinned),
+        click: () => extensions.pin(row.id, !row.pinned),
+      },
+      { type: 'separator' },
+      {
+        label: 'Options',
+        enabled: Boolean(row.options),
+        click: () => extensions.options(row.id),
+      },
+      {
+        label: 'Open store page',
+        click: () => tabs.open(row.store),
+      },
+      { type: 'separator' },
+      {
+        label: `Remove from Yophuim`,
+        click: async () => {
+          const asked = await confirmRemove(row.name);
+          if (asked) await extensions.remove(row.id);
+        },
+      },
+    ];
+    Menu.buildFromTemplate(template).popup({ window: win });
+    return { ok: true };
+  }
+
+  /* Taking an extension away is not undoable: its storage goes with it. Ask
+     first, unless this shell has no way to ask. */
+  async function confirmRemove(name) {
+    const dialog = electron.dialog;
+    if (!dialog || typeof dialog.showMessageBox !== 'function') return true;
+    try {
+      const answer = await dialog.showMessageBox(win, {
+        type: 'warning',
+        buttons: ['Remove', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        message: `Remove "${name}"?`,
+        detail: 'The extension and the data it stored here will be deleted. Its page can be installed again from the Chrome Web Store.',
+      });
+      return answer && answer.response === 0;
+    } catch {
+      return false;
+    }
+  }
+
   function setSettings(patch) {
     settings = { ...settings, ...patch };
     syncSettings(patch);
@@ -981,6 +1071,16 @@ export async function start(electron, options = {}) {
           url: String(item.url || ''),
         })),
       }, anchor);
+    }
+    if (kind === 'extensions') {
+      return popover.show({
+        kind,
+        theme: settings.theme,
+        focus: false,
+        available: extensions.available(),
+        installed: extensions.list(),
+        incognito,
+      }, { ...anchor, width: Math.max(340, Number(payload.width) || 340) });
     }
     if (kind === 'bookmark') {
       const item = actions.bookmarkItem(payload.id);
@@ -1383,6 +1483,16 @@ export async function start(electron, options = {}) {
     toggleIncognito,
     mediaControl,
     setSettings,
+    extensionList: () => ({ ok: true, extensions: extensions.list(), available: extensions.available() }),
+    extensionPin: payload => extensions.pin(payload && payload.id, payload && payload.pinned !== false),
+    extensionRemove: id => extensions.remove(id),
+    extensionInstall: input => extensions.install(input),
+    extensionOptions: id => extensions.options(id),
+    extensionStore: () => {
+      tabs.open(extensions.storeHome);
+      return { ok: true };
+    },
+    extensionMenu,
     pageData: async () => ({
       topSites: incognito ? [] : historyModel.topSites(historyList, 8),
       bookmarks: bookmarksStore,
@@ -1447,6 +1557,21 @@ export async function start(electron, options = {}) {
   });
 
   tabs.attachTo(win);
+
+  /* The extension engine needs the window and the tab strip before it can
+     answer chrome.tabs, so it starts here rather than with the other modules.
+     Tabs that opened while it was loading are handed over once it is ready,
+     and the chrome repaints because their action icons have arrived. */
+  extensions.start().then(started => {
+    if (!started) return;
+    for (const tab of tabs.list()) {
+      const view = tabs.view(tab.id);
+      if (view) extensions.tabOpened(view.webContents);
+    }
+    const active = tabs.activeView();
+    if (active) extensions.tabSelected(active.webContents);
+    broadcast();
+  });
 
   popover = createPopover({ electron, win, onInput: shortcut, motion: () => motion });
   popover.onClose(() => {

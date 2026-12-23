@@ -30,6 +30,27 @@ that opens below the chrome (the account menu, the AI menu, bookmark menus) is o
 small view, `src/renderer/popover.html`, placed by `src/main/popover.js`. Its
 placement maths is a pure function, `placeRect`, so it is tested without Electron.
 
+## Extensions: the engine is theirs, the list is ours
+
+`src/main/extensions.js` wires two libraries: `electron-chrome-extensions`
+(the `chrome.*` APIs, `chrome.tabs`, the action popups) and
+`electron-chrome-web-store` (Add to Chrome becomes a download and an unpack
+under `<userData>/extensions`). Neither is needed for the app to start: a shell
+without the session APIs gets an empty list and a panel that says so.
+
+Two things not to lose:
+
+- The engine calls its tab callbacks for a page that is already being
+  destroyed — a close and a quit both look like `removeTab`. Driving the tab
+  code from there re-enters Chromium's teardown and the app never finishes
+  quitting, so `removeTab` and `selectTab` ignore a destroyed `webContents`.
+- An incognito tab runs on a session of its own and is never handed to the
+  engine, or `chrome.tabs` would hand an extension a private page's address.
+
+`electron-chrome-extensions` asks for Electron 35 or newer and only logs a
+warning on the 33 that `package.json` pins. Moving Electron up is its own
+change, with its own installers to test.
+
 ## Signing in happens on the site
 
 The browser has no sign-in form of its own. The account chip at the end of the

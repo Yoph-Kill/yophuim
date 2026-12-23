@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data: file:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data: file: crx: chrome-extension:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'">
 <title>Yophuim</title>
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="chrome.css">
@@ -36,6 +36,8 @@
   </form>
 
   <button class="zoom" id="zoom" title="Reset zoom (Ctrl+0)" aria-label="Reset zoom" hidden></button>
+  <div class="ext-pinned" id="ext-pinned" role="toolbar" aria-label="Pinned extensions"></div>
+  <button class="icon ext" id="extensions" title="Extensions" aria-label="Extensions" aria-haspopup="menu" aria-expanded="false"></button>
   <button class="icon ai" id="ai-btn" title="Yoph AI (Ctrl+Shift+A)" aria-label="Yoph AI"></button>
   <button class="icon dl" id="downloads" title="Downloads (Ctrl+J)" aria-label="Downloads"></button>
   <button class="avatar" id="avatar" title="Your account" aria-label="Your account"></button>
@@ -78,6 +80,7 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="icons.js"></script>
+<script src="actions.js"></script>
 <script src="fit.js"></script>
 <script src="markdown.js"></script>
 <script src="chrome.js"></script>
