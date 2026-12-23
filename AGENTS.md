@@ -47,9 +47,22 @@ Two things not to lose:
 - An incognito tab runs on a session of its own and is never handed to the
   engine, or `chrome.tabs` would hand an extension a private page's address.
 
-`electron-chrome-extensions` asks for Electron 35 or newer and only logs a
-warning on the 33 that `package.json` pins. Moving Electron up is its own
-change, with its own installers to test.
+`electron-chrome-extensions` asks for Electron 35 or newer, so `package.json`
+pins the current Electron (45). An Electron bump ships with the Chromium under
+it, and Chromium is what owns the profile, so the bump was tested against a
+profile an older version had written: cookies, localStorage and IndexedDB from
+Chromium 130, plus `<userData>`'s own documents and its `extensions` folder,
+all read back unchanged on Chromium 156. A token that cannot be unsealed any
+more (a machine whose keyring changed) has to leave the app signed out in local
+mode, never stop it starting.
+
+The two ways to check a bump without a second machine:
+
+```
+# writes cookie, localStorage and IndexedDB into a throwaway profile
+electron . --user-data-dir=/tmp/p --smoke   # on the old version
+# then open the same profile on the new one and assert they are still there
+```
 
 ## Signing in happens on the site
 
