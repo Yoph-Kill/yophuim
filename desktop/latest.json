@@ -1,10 +1,10 @@
 {
-  "version": "10.7.1",
+  "version": "10.8.0",
   "api": "https://api.yoph-platform.com/",
-  "notes": "10.7.1 fills the screen: F11 gives the page the whole screen and puts the toolbar, the tab strip and the sidebar away, and a video or a slide deck that asks for the whole screen gets it without a toolbar on top of it.",
+  "notes": "10.8.0 adds Chrome extensions: a puzzle button at the end of the toolbar lists what is installed, Add to Chrome on the Web Store installs, and a pinned extension's own popup opens under its icon. The browser also moves to Electron 45, and bookmarks, history, settings, cookies, saved passwords, IndexedDB and installed extensions all carry over from the version you are on.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.7.1/Yophuim-Setup-10.7.1.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.7.1/Yophuim-10.7.1-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.7.1/Yophuim-10.7.1-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.8.0/Yophuim-Setup-10.8.0.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.8.0/Yophuim-10.8.0-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.8.0/Yophuim-10.8.0-arm64.dmg"
   }
 }
