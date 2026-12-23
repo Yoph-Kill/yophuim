@@ -38,7 +38,7 @@ placement maths is a pure function, `placeRect`, so it is tested without Electro
 under `<userData>/extensions`). Neither is needed for the app to start: a shell
 without the session APIs gets an empty list and a panel that says so.
 
-Two things not to lose:
+Four things not to lose:
 
 - The engine calls its tab callbacks for a page that is already being
   destroyed — a close and a quit both look like `removeTab`. Driving the tab
@@ -46,9 +46,22 @@ Two things not to lose:
   quitting, so `removeTab` and `selectTab` ignore a destroyed `webContents`.
 - An incognito tab runs on a session of its own and is never handed to the
   engine, or `chrome.tabs` would hand an extension a private page's address.
+- A page of ours is not the extension: `chrome-extension://<id>/icon.png`
+  never loads in the chrome or in the menu card, whatever the CSP says. The
+  shell reads the icon the manifest names out of the extension's folder
+  (`<extension.path>`, nothing above it) and sends it as a `data:` address.
+  `crx://extension-icon/<id>/32/2` is the library's route and it only answers
+  for extensions that have an action, so it is a fallback, not the answer.
+- The menu card is a `WebContentsView` with focus rules of its own. A native
+  `Menu.popup` opened from inside it takes the focus away and the card closes,
+  which is why an extension row's menu is drawn in the card
+  (`kind: 'extension-actions'`) instead. Bookmark menus are opened from the
+  chrome and from pages, so those stay native.
 
 `electron-chrome-extensions` asks for Electron 35 or newer, so `package.json`
-pins the current Electron (45). An Electron bump ships with the Chromium under
+pins the current Electron (45). The web store library is started with
+`autoUpdate` on: it checks at start, on window focus and every five hours, and
+swaps the newer copy into the same versioned folder it replaces. An Electron bump ships with the Chromium under
 it, and Chromium is what owns the profile, so the bump was tested against a
 profile an older version had written: cookies, localStorage and IndexedDB from
 Chromium 130, plus `<userData>`'s own documents and its `extensions` folder,
