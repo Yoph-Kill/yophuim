@@ -17,7 +17,7 @@ async function signedIn(api, dir) {
   return { account, sync, data: sync.load() };
 }
 
-test('the first sync creates the hidden folder and three documents', async () => {
+test('the first sync creates the hidden folder and four documents', async () => {
   const api = createFakeApi();
   const { sync, data } = await signedIn(api, temp());
   assert.equal(data.settings.engine, 'yoph');
@@ -28,8 +28,40 @@ test('the first sync creates the hidden folder and three documents', async () =>
   assert.ok(api.files.some(file => file.path === '/data/yophuim' && file.type === 'folder'));
   assert.deepEqual(
     api.files.filter(file => file.path.startsWith('/data/yophuim/')).map(file => file.name).sort(),
-    ['bookmarks.json', 'history.json', 'settings.json'],
+    ['bookmarks.json', 'extensions-sync.json', 'history.json', 'settings.json'],
   );
+});
+
+test('the extension list reaches the account, and a delete there comes back as a tombstone', async () => {
+  const api = createFakeApi();
+  const { sync } = await signedIn(api, temp());
+  await sync.sync();
+
+  sync.setExtensions([
+    { id: 'a'.repeat(32), enabled: true, updatedAt: '2026-12-10T12:00:00.000Z' },
+    { id: 'b'.repeat(32), enabled: false, updatedAt: '2026-12-10T12:00:00.000Z' },
+  ]);
+  const pushed = await sync.push();
+  assert.equal(pushed.ok, true);
+  const stored = JSON.parse(api.readRemote('extensions-sync.json'));
+  assert.deepEqual(stored.data.items.map(row => [row.id.slice(0, 1), row.enabled]), [['a', true], ['b', false]]);
+
+  /* The other machine removes the first one. */
+  api.writeRemote('extensions-sync.json', JSON.stringify({
+    version: 1,
+    updatedAt: '2026-12-10T13:00:00.000Z',
+    data: {
+      items: [
+        { id: 'a'.repeat(32), deleted: true, deletedAt: '2026-12-10T13:00:00.000Z', updatedAt: '2026-12-10T13:00:00.000Z' },
+        { id: 'b'.repeat(32), enabled: false, updatedAt: '2026-12-10T12:00:00.000Z' },
+      ],
+    },
+  }));
+  const pulled = await sync.pull();
+  assert.equal(pulled.ok, true);
+  const rows = sync.snapshot().extensions;
+  const first = rows.find(row => row.id === 'a'.repeat(32));
+  assert.equal(first.deleted, true, 'the delete arrives as a tombstone, not as a missing row');
 });
 
 test('a second sync writes nothing', async () => {

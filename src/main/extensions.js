@@ -8,9 +8,10 @@
    Neither is required for the app to start: a shell without the session APIs
    (the test fake, an Electron too old to have them) gets an empty list.
 
-   What is ours: which extensions are pinned, in what order, and what the panel
-   says about them. Pins live in extensions.json beside the account's other
-   documents so that a cache clear does not lose them. */
+   What is ours: which extensions are pinned, in what order, which are switched
+   off, and what the panel says about them. All three live in extensions.json
+   beside the account's other documents so that a cache clear does not lose
+   them, and the list travels to the account as installed/off/removed rows. */
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -85,27 +86,45 @@ export function createExtensions({
 } = {}) {
   const folder = userData ? path.join(String(userData), EXTENSIONS_FOLDER) : '';
   const pinFile = userData ? path.join(String(userData), PIN_FILE) : '';
-  let pins = readPins();
+  let state = readState();
   let chrome = null;
   let started = false;
   let failed = '';
+  /* True while the account's list is being applied here: the list is about to
+     be sent back, so there is nothing new to tell the account about. */
+  let applying = false;
 
-  function readPins() {
+  const nowIso = () => new Date().toISOString();
+
+  /* The same small file keeps three things that belong to this shell rather
+     than to an extension: which rows are pinned, which ones are switched off,
+     and when each one last changed. `removed` is the tombstone that has to
+     reach the other machines, so a delete is a record and not a silence. */
+  function readState() {
     try {
-      const raw = JSON.parse(fs.readFileSync(pinFile, 'utf8'));
-      return Array.isArray(raw && raw.pinned) ? raw.pinned.map(String) : [];
+      const raw = JSON.parse(fs.readFileSync(pinFile, 'utf8')) || {};
+      return {
+        pinned: Array.isArray(raw.pinned) ? raw.pinned.map(String) : [],
+        disabled: Array.isArray(raw.disabled) ? raw.disabled.map(String) : [],
+        removed: raw.removed && typeof raw.removed === 'object' ? { ...raw.removed } : {},
+        times: raw.times && typeof raw.times === 'object' ? { ...raw.times } : {},
+      };
     } catch {
-      return [];
+      return { pinned: [], disabled: [], removed: {}, times: {} };
     }
   }
 
-  function writePins() {
+  function writeState() {
     if (!pinFile) return;
     try {
       fs.mkdirSync(path.dirname(pinFile), { recursive: true });
-      fs.writeFileSync(pinFile, JSON.stringify({ pinned: pins }, null, 2));
-    } catch { /* a pin that cannot be saved still holds for this run */ }
+      fs.writeFileSync(pinFile, JSON.stringify(state, null, 2));
+    } catch { /* a switch that cannot be saved still holds for this run */ }
   }
+
+  const stamp = id => {
+    if (id) state.times[id] = nowIso();
+  };
 
   /* Electron 34 moved the extension surfaces under session.extensions and kept
      the old names as aliases. Both are read, because the app supports both. */
@@ -170,7 +189,7 @@ export function createExtensions({
       icon: iconData(extension, manifest)
         || (manifest.action || manifest.browser_action || action.default_icon ? crxIconOf(id) : ''),
       options: optionsOf(manifest),
-      pinned: pins.includes(id),
+      pinned: state.pinned.includes(id),
       /* An extension with no action is listed but has nothing to press. */
       action: Boolean(manifest.action || manifest.browser_action || action.default_popup || action.default_icon),
       homepage: String(manifest.homepage_url || ''),
@@ -178,17 +197,71 @@ export function createExtensions({
     };
   }
 
+  /* An extension that is switched off is not loaded, so the session does not
+     know it; its folder does. The row is read from the manifest it keeps there
+     so the list can offer to switch it back on. */
+  function versionDirs(id) {
+    if (!folder) return [];
+    const root = path.join(folder, String(id || ''));
+    try {
+      return fs.readdirSync(root, { withFileTypes: true })
+        .filter(entry => entry.isDirectory())
+        .map(entry => path.join(root, entry.name))
+        .sort((a, b) => path.basename(b).localeCompare(path.basename(a), undefined, { numeric: true }));
+    } catch {
+      return [];
+    }
+  }
+
+  function installedIds() {
+    if (!folder) return [];
+    try {
+      return fs.readdirSync(folder, { withFileTypes: true })
+        .filter(entry => entry.isDirectory())
+        .map(entry => entry.name);
+    } catch {
+      return [];
+    }
+  }
+
+  function folderSummary(id) {
+    for (const dir of versionDirs(id)) {
+      try {
+        const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+        return summary({ id, name: manifest.name, version: manifest.version, manifest, path: dir });
+      } catch { /* a half-written folder is not an extension */ }
+    }
+    return null;
+  }
+
   function list() {
-    const rows = allExtensions().map(summary);
+    const loaded = allExtensions();
+    const rows = loaded.map(summary);
+    /* Which folders the session already holds is answered by the path it
+       reports, not by the folder's name: the two agree for anything the store
+       installed, and the path is right either way. */
+    const held = loaded.map(extension => path.resolve(String(extension.path || '')));
+    const inside = root => held.some(dir => dir === root || dir.startsWith(root + path.sep));
+    for (const id of installedIds()) {
+      if (state.removed[id]) continue;
+      if (inside(path.join(folder, id))) continue;
+      const row = folderSummary(id);
+      if (row) rows.push(row);
+    }
+    const here = new Set(loaded.map(extension => String(extension.id)));
+    for (const row of rows) row.enabled = here.has(row.id);
     const order = id => {
-      const at = pins.indexOf(id);
+      const at = state.pinned.indexOf(id);
       return at === -1 ? Number.MAX_SAFE_INTEGER : at;
     };
     rows.sort((a, b) => (order(a.id) - order(b.id)) || a.name.localeCompare(b.name));
     return rows;
   }
 
-  const emit = () => { if (typeof onState === 'function') { try { onState(); } catch { /* a repaint must not break a load */ } } };
+  const emit = () => {
+    if (typeof onState !== 'function') return;
+    try { onState({ applying }); } catch { /* a repaint must not break a load */ }
+  };
 
   function available() {
     return Boolean(session && (typeof session.loadExtension === 'function' || (session.extensions && typeof session.extensions.loadExtension === 'function')));
@@ -249,6 +322,14 @@ export function createExtensions({
         });
       }
       const ext = bag();
+      /* The store library loads every folder it finds, including the ones that
+         were switched off; they come back only when they are switched on. */
+      if (ext && typeof ext.removeExtension === 'function') {
+        for (const id of state.disabled) {
+          if (!byId(id)) continue;
+          try { await ext.removeExtension(id); } catch { /* already off */ }
+        }
+      }
       if (ext && typeof ext.on === 'function') {
         ext.on('extension-loaded', emit);
         ext.on('extension-unloaded', emit);
@@ -286,12 +367,12 @@ export function createExtensions({
   function pin(id, pinned = true) {
     const key = String(id || '');
     if (!key || !byId(key)) return { ok: false, message: 'That extension is not installed.' };
-    const at = pins.indexOf(key);
-    if (pinned && at === -1) pins = [...pins, key];
-    if (!pinned && at !== -1) pins = pins.filter(entry => entry !== key);
-    writePins();
+    const at = state.pinned.indexOf(key);
+    if (pinned && at === -1) state.pinned = [...state.pinned, key];
+    if (!pinned && at !== -1) state.pinned = state.pinned.filter(entry => entry !== key);
+    writeState();
     emit();
-    return { ok: true, pinned: pins.includes(key) };
+    return { ok: true, pinned: state.pinned.includes(key) };
   }
 
   /* -------------------------------------------------------- install/remove */
@@ -303,6 +384,10 @@ export function createExtensions({
     const storeApi = store || await import('electron-chrome-web-store');
     try {
       const extension = await storeApi.installExtension(id, { session, extensionsPath: folder });
+      delete state.removed[id];
+      state.disabled = state.disabled.filter(entry => entry !== id);
+      stamp(id);
+      writeState();
       emit();
       return { ok: true, extension: extension ? summary(extension) : { id, name: id }, id };
     } catch (error) {
@@ -310,28 +395,162 @@ export function createExtensions({
     }
   }
 
-  async function remove(id) {
-    if (!available()) return notAvailable();
-    const key = String(id || '');
-    const extension = byId(key);
-    if (!extension) return { ok: false, message: 'That extension is not installed.' };
+  /* The folder an extension lives in. The store names it after the id, so the
+     two agree for anything it installed; the path the session reports wins
+     when they do not, so a remove never leaves an orphan behind. */
+  function folderOf(id) {
+    const extension = byId(id);
+    const fromPath = extension && extension.path ? path.basename(path.dirname(String(extension.path))) : '';
+    return fromPath || String(id || '');
+  }
+
+  const dropFolder = key => {
+    try { fs.rmSync(path.join(folder, folderOf(key)), { recursive: true, force: true }); } catch { /* already gone */ }
+  };
+
+  /* Take one extension off this machine: unload it if it is loaded, then the
+     folder. No tombstone here — the caller decides whether it is a delete the
+     account should hear about or one that arrived from the account. */
+  async function dropLocal(key) {
+    if (!byId(key)) {
+      dropFolder(key);
+      return;
+    }
     try {
       const storeApi = store || await import('electron-chrome-web-store');
       if (storeApi && typeof storeApi.uninstallExtension === 'function') {
         await storeApi.uninstallExtension(key, { session, extensionsPath: folder });
+      } else if (bag() && typeof bag().removeExtension === 'function') {
+        await bag().removeExtension(key);
       } else if (typeof session.removeExtension === 'function') {
         session.removeExtension(key);
-      } else if (bag() && typeof bag().removeExtension === 'function') {
-        bag().removeExtension(key);
       }
+    } catch { /* the folder and the unload below still have to happen */ }
+    dropFolder(key);
+  }
+
+  async function remove(id) {
+    if (!available()) return notAvailable();
+    const key = String(id || '');
+    if (!byId(key) && !versionDirs(key).length) return { ok: false, message: 'That extension is not installed.' };
+    try {
+      await dropLocal(key);
     } catch (error) {
       return { ok: false, message: String((error && error.message) || 'That extension could not be removed.') };
     }
-    try { fs.rmSync(path.join(folder, key), { recursive: true, force: true }); } catch { /* already gone */ }
-    pins = pins.filter(entry => entry !== key);
-    writePins();
+    state.pinned = state.pinned.filter(entry => entry !== key);
+    state.disabled = state.disabled.filter(entry => entry !== key);
+    /* A delete is a record, not a silence: the row travels as a tombstone and
+       the other machines take the extension away when they read it. */
+    state.removed[key] = nowIso();
+    state.times[key] = state.removed[key];
+    writeState();
     emit();
     return { ok: true };
+  }
+
+  /* ------------------------------------------------------------- the switch */
+
+  /* Electron has one switch, not two: an extension is either loaded into the
+     session or it is not, and its folder stays either way. Switched off means
+     not loaded, so it holds no background page, no listener and no toolbar
+     button until it is switched back on. */
+  async function switchEnabled(id, enabled) {
+    const key = String(id || '');
+    const loaded = Boolean(byId(key));
+    const off = state.disabled.includes(key);
+    /* Already where the caller wants it: a no-op must not stamp the row, or
+       the account would be told about a change that never happened. */
+    if (enabled === loaded && enabled !== off) return { ok: true, enabled: Boolean(enabled) };
+    const ext = bag();
+    if (enabled && !loaded) {
+      const dir = versionDirs(key)[0];
+      if (!dir) return { ok: false, message: 'That extension is not installed.' };
+      if (!ext || typeof ext.loadExtension !== 'function') return notAvailable();
+      try {
+        await ext.loadExtension(dir);
+      } catch (error) {
+        return { ok: false, message: String((error && error.message) || 'That extension could not be turned on.') };
+      }
+    }
+    if (!enabled && loaded) {
+      try {
+        if (ext && typeof ext.removeExtension === 'function') await ext.removeExtension(key);
+      } catch (error) {
+        return { ok: false, message: String((error && error.message) || 'That extension could not be turned off.') };
+      }
+    }
+    const rest = state.disabled.filter(entry => entry !== key);
+    state.disabled = enabled ? rest : [...rest, key];
+    stamp(key);
+    writeState();
+    return { ok: true, enabled: Boolean(enabled) };
+  }
+
+  async function setEnabled(id, enabled = true) {
+    if (!available()) return notAvailable();
+    const key = String(id || '');
+    if (!byId(key) && !versionDirs(key).length) return { ok: false, message: 'That extension is not installed.' };
+    const answer = await switchEnabled(key, Boolean(enabled));
+    if (answer.ok) emit();
+    return answer;
+  }
+
+  /* ------------------------------------------------------------ the account */
+
+  /* What the account holds: one row per extension this machine has, and a
+     tombstone for every one removed here, so the removal reaches the others. */
+  function syncDoc() {
+    const items = list().map(row => ({
+      id: row.id,
+      enabled: Boolean(row.enabled),
+      updatedAt: state.times[row.id] || '',
+    }));
+    for (const [id, at] of Object.entries(state.removed)) {
+      if (items.some(item => item.id === id)) continue;
+      items.push({ id, deleted: true, deletedAt: at, updatedAt: at });
+    }
+    return { items };
+  }
+
+  /* The account's list, applied here: what it has arrives, what it dropped
+     goes, and each switch follows it. A download can fail on a machine with no
+     network, so the rest of the list is applied either way. */
+  async function applyRemote(items) {
+    if (!available()) return { ok: false, changed: false };
+    const before = JSON.stringify(syncDoc());
+    applying = true;
+    try {
+      for (const row of Array.isArray(items) ? items : []) {
+        const id = String((row && row.id) || '');
+        if (!id) continue;
+        if (row.deleted) {
+          if (byId(id) || versionDirs(id).length) await dropLocal(id);
+          state.pinned = state.pinned.filter(entry => entry !== id);
+          state.disabled = state.disabled.filter(entry => entry !== id);
+          state.removed[id] = String(row.deletedAt || row.updatedAt || nowIso());
+          state.times[id] = String(row.updatedAt || state.removed[id]);
+          continue;
+        }
+        delete state.removed[id];
+        if (!byId(id) && !versionDirs(id).length) {
+          const answer = await install(id);
+          if (!answer.ok) {
+            /* A download that failed is not a change, so the row keeps the
+               stamp it had and the account is not told anything new. */
+            if (row.updatedAt) state.times[id] = String(row.updatedAt);
+            continue;
+          }
+        }
+        await switchEnabled(id, row.enabled !== false);
+        if (row.updatedAt) state.times[id] = String(row.updatedAt);
+      }
+      writeState();
+      return { ok: true, changed: before !== JSON.stringify(syncDoc()) };
+    } finally {
+      applying = false;
+      emit();
+    }
   }
 
   /** The Options button: the extension's own page, in a tab. */
@@ -351,6 +570,9 @@ export function createExtensions({
     problem,
     list,
     pin,
+    setEnabled,
+    syncDoc,
+    applyRemote,
     install,
     remove,
     options,

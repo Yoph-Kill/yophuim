@@ -138,11 +138,36 @@ test('the row menu is drawn in the card, with every action the row has', async (
   await panel.settle();
 
   const labels = menuRows(panel.body).map(labelOf);
-  assert.deepEqual(labels, ['Pin to toolbar', 'Options', 'Open store page', 'Remove from Yophuim']);
+  assert.deepEqual(labels, ['Extension', 'Pin to toolbar', 'Options', 'Open store page', 'Remove from Yophuim']);
+  const power = menuRows(panel.body)[0];
+  assert.equal(power.getAttribute('aria-checked'), 'true', 'the switch shows the extension is on');
   const icon = panel.body.querySelectorAll('img').find(img => String(img.src).startsWith('data:'));
   assert.ok(icon, 'the extension keeps its own icon');
   const name = panel.body.querySelectorAll('.name')[0];
   assert.equal(name.textContent, 'Dark Reader');
+});
+
+test('the switch in a row menu turns the extension off and back on', async () => {
+  const panel = mount();
+  panel.draw({ kind: 'extension-actions', row: { id: DARK, name: 'Dark Reader', enabled: true } });
+  await panel.settle();
+  menuRows(panel.body)[0].click();
+  await panel.settle();
+  const off = panel.calls.find(entry => entry.type === 'extension.enable').payload;
+  assert.equal(off.id, DARK);
+  assert.equal(off.enabled, false);
+  assert.equal(panel.calls.at(-1).type, 'extension.panel');
+
+  const again = mount();
+  again.draw({ kind: 'extension-actions', row: { id: DARK, name: 'Dark Reader', enabled: false } });
+  await again.settle();
+  const power = menuRows(again.body)[0];
+  assert.equal(power.getAttribute('aria-checked'), 'false');
+  power.click();
+  await again.settle();
+  const back = again.calls.find(entry => entry.type === 'extension.enable').payload;
+  assert.equal(back.id, DARK);
+  assert.equal(back.enabled, true);
 });
 
 test('a row menu offers Options only where there is a page to open', async () => {
@@ -210,6 +235,23 @@ test('pressing a row opens the extension popup from the row it was pressed on', 
   assert.equal(panel.acted[0].id, DARK);
   assert.ok(panel.acted[0].rect.width > 0, 'the popup is told where the row is');
   assert.equal(panel.calls.some(entry => entry.type === 'popover.close'), true, 'the panel gets out of the way');
+});
+
+test('a row that is switched off opens its menu instead of an action it does not have', async () => {
+  const panel = mount();
+  const list = installed();
+  list[0] = { ...list[0], enabled: false };
+  panel.draw({ kind: 'extensions', available: true, installed: list });
+  await panel.settle();
+
+  const row = rows(panel.body).find(item => item.dataset.id === DARK);
+  assert.ok(row, 'the switched-off extension is still in the list');
+  assert.equal(row.querySelector('.sub').textContent, 'Off');
+  row.click();
+  await panel.settle();
+  assert.equal(panel.acted.length, 0, 'nothing to press on an extension that is off');
+  assert.equal(panel.calls.at(-1).type, 'extension.menu');
+  assert.equal(panel.calls.at(-1).payload.id, DARK);
 });
 
 test('an empty panel offers the store, and a full one still does', async () => {

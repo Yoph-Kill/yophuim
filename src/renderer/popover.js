@@ -47,7 +47,7 @@ function measure() {
   }, 0);
 }
 
-function row(root, { label, hint, accent, sub, id, picked, icon }) {
+function row(root, { label, hint, accent, sub, id, picked, icon, toggle }) {
   const button = el('button', 'row' + (accent ? ' accent' : '') + (picked ? ' picked' : ''));
   button.type = 'button';
   if (icon) {
@@ -58,6 +58,12 @@ function row(root, { label, hint, accent, sub, id, picked, icon }) {
   const text = el('span', 'label', label);
   if (sub) text.append(el('span', 'sub', sub));
   button.append(text);
+  if (toggle !== undefined) {
+    const flick = el('span', 'switch');
+    flick.setAttribute('aria-checked', toggle ? 'true' : 'false');
+    flick.setAttribute('aria-hidden', 'true');
+    button.append(flick);
+  }
   if (hint) button.append(el('span', 'hint', hint));
   if (id) button.dataset.id = id;
   root.append(button);
@@ -599,7 +605,7 @@ function extensions(root) {
   }
 
   for (const item of items) {
-    const row = el('div', 'ext-row');
+    const row = el('div', 'ext-row' + (item.enabled === false ? ' off' : ''));
     row.dataset.id = item.id;
     const icon = el('span', 'ext-icon');
     if (item.icon) {
@@ -613,7 +619,7 @@ function extensions(root) {
     const text = el('span', 'ext-text');
     const name = el('span', 'name', item.name);
     name.title = item.name;
-    text.append(name, el('span', 'sub', item.description || item.id));
+    text.append(name, el('span', 'sub', item.enabled === false ? 'Off' : (item.description || item.id)));
     row.append(icon, text);
 
     const pin = el('button', 'ext-pin' + (item.pinned ? ' on' : ''));
@@ -678,9 +684,14 @@ function extensions(root) {
       return;
     }
 
-    /* The row itself: the extension's action, if it has one. */
+    /* The row itself: the extension's action, if it has one. A row that is
+       switched off has nothing to press, so its menu is what opens. */
     const item = items.find(entry => entry.id === id);
     if (!item) return;
+    if (item.enabled === false) {
+      await invoke('extension.menu', { id });
+      return;
+    }
     if (item.options && !item.action) {
       await invoke('extension.options', { id });
       close();
@@ -729,6 +740,14 @@ function extensionActions(root) {
   root.append(who);
 
   const menu = el('div', 'ext-menu');
+  /* The switch comes first, the way Chrome puts it: a row with the state on
+     the right, which is also where its menu says whether it is on. */
+  const on = item.enabled !== false;
+  const power = row(menu, { label: 'Extension', toggle: on });
+  power.dataset.act = 'enable';
+  power.setAttribute('role', 'menuitemcheckbox');
+  power.setAttribute('aria-checked', on ? 'true' : 'false');
+  menu.append(el('hr'));
   const pin = row(menu, { label: item.pinned ? 'Unpin from toolbar' : 'Pin to toolbar', icon: 'pin' });
   pin.dataset.act = 'pin';
   const options = row(menu, { label: 'Options', icon: 'settings' });
@@ -750,6 +769,11 @@ function extensionActions(root) {
       return;
     }
     if (!item.id) return;
+    if (act === 'enable') {
+      await invoke('extension.enable', { id: item.id, enabled: item.enabled === false });
+      await invoke('extension.panel');
+      return;
+    }
     if (act === 'pin') {
       await invoke('extension.pin', { id: item.id, pinned: !item.pinned });
       await invoke('extension.panel');

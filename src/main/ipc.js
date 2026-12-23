@@ -208,6 +208,8 @@ export function registerActions({ electron, ipcMain, context }) {
           return actions.extensionList();
         case 'extension.pin':
           return actions.extensionPin(payload);
+        case 'extension.enable':
+          return actions.extensionEnable(payload);
         case 'extension.remove':
           return actions.extensionRemove(payload.id);
         case 'extension.install':

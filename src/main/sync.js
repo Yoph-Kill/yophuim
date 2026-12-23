@@ -1,11 +1,12 @@
-/* Bookmarks, history and settings live in the account, in the one folder the
-   website already hides: /data. Yophuim keeps a copy on disk so it boots and
-   works signed out, then merges both sides. Every write is a whole small JSON
-   document; the merge is in src/shared/sync.js and is idempotent. */
+/* Bookmarks, history, settings and the extension list live in the account, in
+   the one folder the website already hides: /data. Yophuim keeps a copy on
+   disk so it boots and works signed out, then merges both sides. Every write
+   is a whole small JSON document; the merge is in src/shared/sync.js and is
+   idempotent. */
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { envelope, mergeBookmarks, mergeHistory, mergeSettings, parse } from '../shared/sync.js';
+import { envelope, mergeBookmarks, mergeExtensions, mergeHistory, mergeSettings, parse } from '../shared/sync.js';
 import { empty as emptyBookmarks, sanitize as sanitizeBookmarks } from '../shared/bookmarks.js';
 
 export const FOLDER = 'yophuim';
@@ -14,6 +15,9 @@ export const DOCS = {
   bookmarks: 'bookmarks.json',
   history: 'history.json',
   settings: 'settings.json',
+  /* Not `extensions.json`: that name is the pins and switches this shell keeps
+     for itself, next to the synced copy rather than on top of it. */
+  extensions: 'extensions-sync.json',
 };
 
 const DEFAULT_SETTINGS = {
@@ -68,11 +72,16 @@ export function createSync({ account, dir, now = () => new Date().toISOString(),
     const bookmarks = readLocal('bookmarks', null);
     const history = readLocal('history', null);
     const settings = readLocal('settings', null);
+    const extensions = readLocal('extensions', null);
     local = {
       bookmarks: bookmarks && bookmarks.data ? bookmarks : envelope(sanitizeBookmarks(null), { at: now() }),
       history: history && history.data ? history : envelope([], { at: now() }),
       settings: settings && settings.data ? settings : envelope({ values: { ...DEFAULT_SETTINGS }, updatedAt: now() }, { at: now() }),
+      extensions: extensions && extensions.data ? extensions : envelope({ items: [] }, { at: now() }),
     };
+    if (!local.extensions.data || !Array.isArray(local.extensions.data.items)) {
+      local.extensions.data = { items: [] };
+    }
     local.bookmarks.data = sanitizeBookmarks(local.bookmarks.data);
     if (!Array.isArray(local.history.data)) local.history.data = [];
     if (!local.settings.data || typeof local.settings.data !== 'object') {
@@ -231,6 +240,16 @@ export function createSync({ account, dir, now = () => new Date().toISOString(),
         }
       }
 
+      const extensionsDoc = remote.docs[DOCS.extensions] && remote.docs[DOCS.extensions].content;
+      if (extensionsDoc && extensionsDoc.data) {
+        const merged = mergeExtensions(local.extensions.data, extensionsDoc.data);
+        if (merged.changed) {
+          local.extensions = envelope(merged.store, { at: now() });
+          writeLocal('extensions', local.extensions);
+          changed = true;
+        }
+      }
+
       state.status = 'idle';
       state.lastSyncAt = now();
       state.message = '';
@@ -270,6 +289,17 @@ export function createSync({ account, dir, now = () => new Date().toISOString(),
     return { folders, items };
   }
 
+  /* The account keeps which extensions are installed and whether they are on.
+     The names, icons and pages are read from the extension itself wherever it
+     lands, so they are not worth sending. */
+  function accountExtensions(data) {
+    const source = data && typeof data === 'object' ? data : {};
+    const items = (Array.isArray(source.items) ? source.items : []).map(row => (row && row.deleted
+      ? { id: row.id, deleted: true, deletedAt: row.deletedAt || row.updatedAt || '', updatedAt: row.updatedAt || '' }
+      : { id: row.id, enabled: row.enabled !== false, updatedAt: row.updatedAt || '' }));
+    return { items };
+  }
+
   async function push() {
     if (!account.state().signedIn) return { ok: false, signedIn: false };
     /* A write can lose a revision race with another device. Pull the winner,
@@ -284,7 +314,9 @@ export function createSync({ account, dir, now = () => new Date().toISOString(),
       const items = [];
       for (const [key, name] of Object.entries(DOCS)) {
         const known = remote.docs[name];
-        const data = key === 'bookmarks' ? accountBookmarks(local.bookmarks.data) : local[key].data;
+        const data = key === 'bookmarks'
+          ? accountBookmarks(local.bookmarks.data)
+          : key === 'extensions' ? accountExtensions(local.extensions.data) : local[key].data;
         /* Nothing to say when the account already holds this exact document:
            a second sync of an unchanged account writes nothing at all. */
         if (known && known.content && JSON.stringify(known.content.data) === JSON.stringify(data)) continue;
@@ -375,6 +407,12 @@ export function createSync({ account, dir, now = () => new Date().toISOString(),
     },
     setBookmarks(data) { markDirty('bookmarks', data); },
     setHistory(data) { markDirty('history', data); },
+    /** The installed extensions and their switches, as this shell sees them. */
+    setExtensions(items) {
+      const next = { items: Array.isArray(items) ? items : [] };
+      if (JSON.stringify(next) === JSON.stringify(local.extensions.data)) return;
+      markDirty('extensions', next);
+    },
     setSettings(values) {
       const stamp = now();
       const keyTimes = { ...(local.settings.data.keyTimes || {}) };
@@ -397,6 +435,7 @@ export function createSync({ account, dir, now = () => new Date().toISOString(),
       bookmarks: local.bookmarks.data,
       history: local.history.data,
       settings: settings(),
+      extensions: (local.extensions.data && local.extensions.data.items) || [],
     }),
   };
 }

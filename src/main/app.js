@@ -130,13 +130,22 @@ export async function start(electron, options = {}) {
 
   const defaultBrowser = createDefaultBrowser({ app, shell, platform: process.platform });
 
+  /* The engine starts later, once the window and the tab strip exist; a list
+     that arrives from the account waits for it before it installs anything. */
+  let extensionsReady = null;
+
   /* Chrome extensions, in the default session only: the incognito session is a
      partition of its own, and an extension installed into it would leave what
      it saw behind in the folder on disk. */
   const extensions = createExtensions({
     session: session && session.defaultSession,
     userData,
-    onState: () => broadcast(),
+    onState: info => {
+      /* The account hears about installs, switches and deletes, but not about
+         the list that just arrived from it. */
+      if (!(info && info.applying) && !incognito) sync.setExtensions(extensions.syncDoc().items);
+      broadcast();
+    },
     hooks: {
       openTab: url => {
         const id = tabs.open(url || 'yoph://newtab');
@@ -847,6 +856,7 @@ export async function start(electron, options = {}) {
         icon: row.icon,
         options: row.options,
         pinned: row.pinned,
+        enabled: row.enabled,
         store: row.store,
         action: row.action,
       },
@@ -975,8 +985,20 @@ export async function start(electron, options = {}) {
     return { ok: true };
   }
 
+  /* The account's extensions, applied in the background: an install is a
+     download and must not hold up a repaint. */
+  function applySyncedExtensions() {
+    if (incognito) return;
+    const rows = sync.snapshot().extensions || [];
+    if (!rows.length) return;
+    Promise.resolve(extensionsReady)
+      .then(() => extensions.applyRemote(rows))
+      .catch(() => {});
+  }
+
   function refreshFromSync() {
     const next = sync.snapshot();
+    applySyncedExtensions();
     /* Incognito may read the account's history, but its bookmarks and settings
        belong to this mode until the person leaves it. */
     if (incognito) {
@@ -1482,6 +1504,7 @@ export async function start(electron, options = {}) {
     setSettings,
     extensionList: () => ({ ok: true, extensions: extensions.list(), available: extensions.available() }),
     extensionPin: payload => extensions.pin(payload && payload.id, payload && payload.pinned !== false),
+    extensionEnable: payload => extensions.setEnabled(payload && payload.id, payload && payload.enabled !== false),
     /* Removal takes the extension's storage with it, so it is asked about
        here, once, wherever the order came from. */
     extensionRemove: async id => {
@@ -1569,7 +1592,7 @@ export async function start(electron, options = {}) {
      answer chrome.tabs, so it starts here rather than with the other modules.
      Tabs that opened while it was loading are handed over once it is ready,
      and the chrome repaints because their action icons have arrived. */
-  extensions.start().then(started => {
+  extensionsReady = extensions.start().then(started => {
     if (!started) return;
     for (const tab of tabs.list()) {
       const view = tabs.view(tab.id);

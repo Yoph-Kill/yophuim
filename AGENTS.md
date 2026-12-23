@@ -58,6 +58,24 @@ Four things not to lose:
   (`kind: 'extension-actions'`) instead. Bookmark menus are opened from the
   chrome and from pages, so those stay native.
 
+An extension is on when the session holds it and off when it does not: Electron
+has one switch, `session.extensions.loadExtension` / `removeExtension`, and the
+folder stays on disk either way. `extensions.json` keeps `pinned`, `disabled`
+(the ids that are off), `removed` (tombstones) and `times` (when each row last
+moved). The list is every extension the session holds plus every folder under
+`<userData>/extensions` the session does not, so a switched-off extension is
+still a row, drawn greyed with `enabled: false`. Whether a folder is already
+loaded is answered by `extension.path`, not by the folder's name — the two agree
+for anything the store installed, and the path is right either way.
+
+The list travels in the account's `extensions-sync.json` as rows of
+`{ id, enabled, updatedAt }`, and a delete travels as a tombstone
+(`{ id, deleted: true, deletedAt }`) rather than as a missing row, so the other
+machine uninstalls instead of putting it back. The shell pushes the list from
+`onState` (skipped while `applying`, or the list it just received would be sent
+straight back) and applies the account's copy after every pull, once
+`extensions.start()` has resolved.
+
 `electron-chrome-extensions` asks for Electron 35 or newer, so `package.json`
 pins the current Electron (45). The web store library is started with
 `autoUpdate` on: it checks at start, on window focus and every five hours, and

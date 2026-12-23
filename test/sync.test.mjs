@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { envelope, mergeBookmarks, mergeHistory, mergeSettings, newer } from '../src/shared/sync.js';
+import { envelope, mergeBookmarks, mergeExtensions, mergeHistory, mergeSettings, newer } from '../src/shared/sync.js';
 
 const doc = (data, at) => envelope(data, { at });
 
@@ -105,4 +105,30 @@ test('a later icon edit cannot undo a delete, but an explicit add-back can', () 
 
   const readded = { ...laterEdit, restoredAt: '2026-01-06T00:00:00Z' };
   assert.equal(mergeBookmarks({ folders, items: [readded] }, { folders, items: [deleted] }).store.items[0].deleted, undefined);
+});
+
+test('the extension list merges by id, and a delete on one machine reaches the other', () => {
+  const local = { items: [
+    { id: 'a'.repeat(32), enabled: true, updatedAt: '2026-12-20T10:00:00.000Z' },
+    { id: 'b'.repeat(32), enabled: true, updatedAt: '2026-12-20T10:00:00.000Z' },
+  ] };
+  const remote = { items: [
+    { id: 'b'.repeat(32), deleted: true, deletedAt: '2026-12-20T11:00:00.000Z', updatedAt: '2026-12-20T11:00:00.000Z' },
+    { id: 'c'.repeat(32), enabled: false, updatedAt: '2026-12-20T12:00:00.000Z' },
+  ] };
+  const merged = mergeExtensions(local, remote);
+  assert.equal(merged.changed, true);
+  const byId = Object.fromEntries(merged.store.items.map(row => [row.id, row]));
+  assert.equal(byId['a'.repeat(32)].enabled, true, 'a row only one side has survives');
+  assert.equal(byId['b'.repeat(32)].deleted, true, 'the tombstone wins over the live row');
+  assert.equal(byId['c'.repeat(32)].enabled, false, 'the switch travels with the row');
+  assert.equal(mergeExtensions(merged.store, remote).changed, false, 'merging the same pair twice changes nothing');
+});
+
+test('the switch of an extension follows the newest row', () => {
+  const id = 'a'.repeat(32);
+  const local = { items: [{ id, enabled: false, updatedAt: '2026-12-20T10:00:00.000Z' }] };
+  const remote = { items: [{ id, enabled: true, updatedAt: '2026-12-20T11:00:00.000Z' }] };
+  assert.equal(mergeExtensions(local, remote).store.items[0].enabled, true);
+  assert.equal(mergeExtensions(remote, local).store.items[0].enabled, true, 'the older row loses either way round');
 });

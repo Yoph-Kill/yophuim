@@ -50,7 +50,10 @@ function createSession(list = []) {
     removed: [],
     getAllExtensions() { return this.loaded; },
     async loadExtension(dir) {
-      const extension = extensionOf(path.basename(dir), path.basename(dir));
+      /* The store keeps each version under its id: <extensions>/<id>/<version>_0 */
+      const id = path.basename(path.dirname(dir));
+      const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+      const extension = { id, name: manifest.name, version: manifest.version, manifest, path: dir };
       this.loaded.push(extension);
       events.emit('extension-loaded', {}, extension);
       return extension;
@@ -271,6 +274,101 @@ test('removing takes the folder, the pin and the extension with it', async () =>
 
   const missing = await extensions.remove(DARK);
   assert.equal(missing.ok, false);
+});
+
+/** The folder the store leaves behind: <userData>/extensions/<id>/<version>_0 */
+function installedFolder(userData, id, name = 'Dark Reader') {
+  const dir = path.join(userData, 'extensions', id, '1.2.3_0');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifestOf(name)));
+  return dir;
+}
+
+const saved = userData => JSON.parse(fs.readFileSync(path.join(userData, 'extensions.json'), 'utf8'));
+
+test('switching an extension off unloads it, keeps its folder and stays off', async () => {
+  const userData = tempDir();
+  const dir = installedFolder(userData, DARK);
+  const session = createSession([{ ...extensionOf(DARK, 'Dark Reader'), path: dir }]);
+  const extensions = createExtensions({ session, userData });
+  assert.equal(extensions.list()[0].enabled, true);
+
+  const off = await extensions.setEnabled(DARK, false);
+  assert.equal(off.ok, true);
+  assert.deepEqual(session.removed, [DARK], 'the session lets go of it, so no background page runs');
+
+  const row = extensions.list().find(item => item.id === DARK);
+  assert.ok(row, 'it is still installed, so it is still in the list');
+  assert.equal(row.enabled, false);
+  assert.equal(row.name, 'Dark Reader', 'the row is read from the manifest in its folder');
+  assert.equal(fs.existsSync(dir), true, 'switching off is not removing');
+  assert.deepEqual(saved(userData).disabled, [DARK], 'the switch survives a restart');
+
+  const on = await extensions.setEnabled(DARK, true);
+  assert.equal(on.ok, true);
+  assert.equal(extensions.list().find(item => item.id === DARK).enabled, true);
+  assert.deepEqual(saved(userData).disabled, []);
+});
+
+test('a delete leaves a tombstone, and the row travels as one', async () => {
+  const userData = tempDir();
+  installedFolder(userData, DARK);
+  const session = createSession([{ ...extensionOf(DARK, 'Dark Reader'), path: path.join(userData, 'extensions', DARK, '1.2.3_0') }]);
+  const store = { async uninstallExtension(id) { session.removeExtension(id); } };
+  const extensions = createExtensions({ session, userData, store });
+
+  await extensions.remove(DARK);
+  assert.equal(fs.existsSync(path.join(userData, 'extensions', DARK)), false);
+  const doc = extensions.syncDoc();
+  assert.deepEqual(doc.items.map(row => row.id), [DARK]);
+  assert.equal(doc.items[0].deleted, true, 'a remove is a record the account can pass on');
+  assert.ok(doc.items[0].deletedAt);
+  assert.equal(doc.items[0].enabled, undefined, 'a tombstone says nothing about a switch');
+});
+
+test('the account list installs, switches and removes here, and says so once', async () => {
+  const userData = tempDir();
+  const session = createSession([]);
+  const asked = [];
+  const store = {
+    async installExtension(id) {
+      asked.push(id);
+      const dir = installedFolder(userData, id, 'uBlock Origin');
+      session.loaded.push({ ...extensionOf(id, 'uBlock Origin'), path: dir });
+      return extensionOf(id, 'uBlock Origin');
+    },
+  };
+  const told = [];
+  const extensions = createExtensions({ session, userData, store, onState: info => told.push(info) });
+
+  const applied = await extensions.applyRemote([{ id: UBLOCK, enabled: true, updatedAt: '2026-12-20T10:00:00.000Z' }]);
+  assert.equal(applied.ok, true);
+  assert.equal(applied.changed, true);
+  assert.deepEqual(asked, [UBLOCK], 'an extension the account has and this machine does not is installed');
+  assert.equal(extensions.list().find(row => row.id === UBLOCK).enabled, true);
+  assert.equal(told.slice(0, -1).every(info => info.applying === true), true, 'the shell stays quiet while it arrives');
+
+  await extensions.applyRemote([{ id: UBLOCK, enabled: false, updatedAt: '2026-12-20T11:00:00.000Z' }]);
+  assert.equal(extensions.list().find(row => row.id === UBLOCK).enabled, false, 'the switch follows the account');
+
+  const dropped = await extensions.applyRemote([{ id: UBLOCK, deleted: true, deletedAt: '2026-12-20T12:00:00.000Z', updatedAt: '2026-12-20T12:00:00.000Z' }]);
+  assert.equal(dropped.changed, true);
+  assert.equal(fs.existsSync(path.join(userData, 'extensions', UBLOCK)), false, 'a delete on the account takes it away here');
+  assert.deepEqual(extensions.list(), []);
+  assert.equal(told.at(-1).applying, false, 'the last word is for the shell, not the account');
+});
+
+test('a list that arrives with nothing new is applied without a second write', async () => {
+  const userData = tempDir();
+  const dir = installedFolder(userData, DARK);
+  const session = createSession([{ ...extensionOf(DARK, 'Dark Reader'), path: dir }]);
+  const extensions = createExtensions({ session, userData });
+  const rows = extensions.syncDoc().items;
+
+  const first = await extensions.applyRemote(rows);
+  assert.equal(first.ok, true);
+  assert.equal(first.changed, false, 'the same list twice is not a change');
+  assert.equal(fs.existsSync(dir), true);
 });
 
 test('the Options button opens the extension page in a tab', () => {

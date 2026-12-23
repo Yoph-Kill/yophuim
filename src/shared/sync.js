@@ -103,6 +103,16 @@ export function mergeHistory(local, remote, { limit = 5000 } = {}) {
   return { list, changed: !same(list, local) };
 }
 
+/** Extensions: one row per id, carrying whether it is on. A removed row stays
+    as a tombstone, so a machine that still has the extension takes it away
+    instead of putting it back. */
+export function mergeExtensions(local, remote) {
+  const left = local && Array.isArray(local.items) ? local : { items: [] };
+  const items = mergeRows(left.items, remote && remote.items, 'id');
+  const store = { items };
+  return { store, changed: !same(store, left) };
+}
+
 /** Settings: last-write-wins per key. A key carries its own timestamp when the
     writer is new enough to record one; older documents fall back to the
     document stamp. */
