@@ -672,8 +672,9 @@ function extensions(root) {
       return;
     }
     if (act === 'menu') {
+      /* The shell swaps this card for the row's own menu; closing here would
+         take the card away before it could be drawn. */
       await invoke('extension.menu', { id });
-      close();
       return;
     }
 
@@ -688,6 +689,89 @@ function extensions(root) {
     if (!window.yophActions) return;
     close();
     await window.yophActions.activate(id, anchor(row));
+  });
+}
+
+/* The row's own menu: pin it, open its settings, find it in the store, take it
+   away. It is drawn in this card rather than as a native menu, because a native
+   menu takes the focus off the card and the card closes behind it - which is
+   what pressing the three dots used to do. */
+function extensionActions(root) {
+  root.className = 'pop extensions';
+  const item = data.row || {};
+
+  const head = el('div', 'head');
+  const back = el('button', 'ext-back');
+  back.type = 'button';
+  back.dataset.act = 'back';
+  back.title = 'Back to extensions';
+  back.setAttribute('aria-label', 'Back to extensions');
+  back.innerHTML = iconSvg('back', 14);
+  head.append(back, el('span', 'grow'));
+  root.append(head);
+
+  const who = el('div', 'ext-who');
+  const face = el('span', 'ext-icon');
+  if (item.icon) {
+    const img = el('img');
+    img.src = item.icon;
+    img.alt = '';
+    face.append(img);
+  } else {
+    face.innerHTML = iconSvg('extension', 16);
+  }
+  const text = el('span', 'ext-text');
+  text.append(
+    el('span', 'name', String(item.name || '')),
+    el('span', 'sub', item.version ? `Version ${item.version}` : String(item.id || '')),
+  );
+  who.append(face, text);
+  root.append(who);
+
+  const menu = el('div', 'ext-menu');
+  const pin = row(menu, { label: item.pinned ? 'Unpin from toolbar' : 'Pin to toolbar', icon: 'pin' });
+  pin.dataset.act = 'pin';
+  const options = row(menu, { label: 'Options', icon: 'settings' });
+  options.dataset.act = 'options';
+  options.disabled = !item.options;
+  const store = row(menu, { label: 'Open store page', icon: 'external' });
+  store.dataset.act = 'store';
+  menu.append(el('hr'));
+  const remove = row(menu, { label: 'Remove from Yophuim', icon: 'delete', accent: true });
+  remove.dataset.act = 'remove';
+  root.append(menu);
+
+  root.addEventListener('click', async event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    const act = String(button.dataset.act || '');
+    if (act === 'back') {
+      await invoke('extension.panel');
+      return;
+    }
+    if (!item.id) return;
+    if (act === 'pin') {
+      await invoke('extension.pin', { id: item.id, pinned: !item.pinned });
+      await invoke('extension.panel');
+      return;
+    }
+    if (act === 'options') {
+      await invoke('extension.options', { id: item.id });
+      close();
+      return;
+    }
+    if (act === 'store') {
+      await invoke('extension.store', { id: item.id });
+      close();
+      return;
+    }
+    if (act === 'remove') {
+      /* The shell asks before it takes anything away; a refusal leaves this
+         card where it was. */
+      const answer = await invoke('extension.remove', { id: item.id });
+      if (answer && answer.ok) await invoke('extension.panel');
+      return;
+    }
   });
 }
 
@@ -717,6 +801,7 @@ function paint() {
   else if (kind === 'bookmarks') bookmarks(root);
   else if (kind === 'downloads') downloads(root);
   else if (kind === 'extensions') extensions(root);
+  else if (kind === 'extension-actions') extensionActions(root);
   else if (kind === 'password-save') passwordSave(root);
   else if (kind === 'permission') permissionPrompt(root);
   /* After the painter, never before: each one sets the card's class name, and

@@ -831,41 +831,38 @@ export async function start(electron, options = {}) {
     return { ok: true };
   }
 
-  /* The three dots on an extension's row, as a native menu: the same shape as
-     the bookmark menu, because a menu that hangs over the page is drawn by the
-     shell and not by the panel. */
+  /* The row's three dots. The answer is the same card, drawn as that row's
+     menu, so the list underneath stays where it is; the native menu this used
+     to open took the focus with it and the card closed. */
   function extensionMenu(payload) {
-    if (!Menu || !Menu.buildFromTemplate) return { ok: false };
+    if (!popover) return { ok: false };
     const row = extensions.list().find(item => item.id === String((payload && payload.id) || ''));
     if (!row) return { ok: false, message: 'That extension is not installed.' };
-    const template = [
-      {
-        label: 'Pin to toolbar',
-        type: 'checkbox',
-        checked: Boolean(row.pinned),
-        click: () => extensions.pin(row.id, !row.pinned),
+    return popover.update({
+      kind: 'extension-actions',
+      row: {
+        id: row.id,
+        name: row.name,
+        version: row.version,
+        icon: row.icon,
+        options: row.options,
+        pinned: row.pinned,
+        store: row.store,
+        action: row.action,
       },
-      { type: 'separator' },
-      {
-        label: 'Options',
-        enabled: Boolean(row.options),
-        click: () => extensions.options(row.id),
-      },
-      {
-        label: 'Open store page',
-        click: () => tabs.open(row.store),
-      },
-      { type: 'separator' },
-      {
-        label: `Remove from Yophuim`,
-        click: async () => {
-          const asked = await confirmRemove(row.name);
-          if (asked) await extensions.remove(row.id);
-        },
-      },
-    ];
-    Menu.buildFromTemplate(template).popup({ window: win });
-    return { ok: true };
+    });
+  }
+
+  /* The list again, from the shell: the way back from a row's menu, and what
+     every action in that menu comes back to. */
+  function extensionPanel() {
+    if (!popover) return { ok: false };
+    return popover.update({
+      kind: 'extensions',
+      available: extensions.available(),
+      installed: extensions.list(),
+      incognito,
+    });
   }
 
   /* Taking an extension away is not undoable: its storage goes with it. Ask
@@ -1485,14 +1482,24 @@ export async function start(electron, options = {}) {
     setSettings,
     extensionList: () => ({ ok: true, extensions: extensions.list(), available: extensions.available() }),
     extensionPin: payload => extensions.pin(payload && payload.id, payload && payload.pinned !== false),
-    extensionRemove: id => extensions.remove(id),
+    /* Removal takes the extension's storage with it, so it is asked about
+       here, once, wherever the order came from. */
+    extensionRemove: async id => {
+      const row = extensions.list().find(item => item.id === String(id || ''));
+      if (!row) return { ok: false, message: 'That extension is not installed.' };
+      const asked = await confirmRemove(row.name);
+      if (!asked) return { ok: false, cancelled: true, message: 'Nothing was removed.' };
+      return extensions.remove(row.id);
+    },
     extensionInstall: input => extensions.install(input),
     extensionOptions: id => extensions.options(id),
-    extensionStore: () => {
-      tabs.open(extensions.storeHome);
-      return { ok: true };
+    extensionStore: id => {
+      const row = extensions.list().find(item => item.id === String(id || ''));
+      tabs.open(row ? row.store : extensions.storeHome);
+      return { ok: true, url: row ? row.store : extensions.storeHome };
     },
     extensionMenu,
+    extensionPanel,
     pageData: async () => ({
       topSites: incognito ? [] : historyModel.topSites(historyList, 8),
       bookmarks: bookmarksStore,

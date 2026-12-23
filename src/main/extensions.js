@@ -31,11 +31,10 @@ export function extensionIdOf(input) {
   return /^[a-p]{32}$/.test(text) ? text : '';
 }
 
-/** The largest icon an extension offers, as a chrome-extension:// address the
-    app's own pages may draw. A manifest may give a map of sizes or one path. */
-export function iconOf(extension, manifest = (extension && extension.manifest) || {}) {
-  const id = String((extension && extension.id) || '');
-  if (!id) return '';
+/** The largest icon a manifest offers, as a path inside the extension. A
+    manifest may give a map of sizes or one path, and an action icon stands in
+    when there is no icon list. */
+export function iconFile(manifest = {}) {
   const action = manifest.action || manifest.browser_action || {};
   const maps = [manifest.icons, action.default_icon];
   let best = '';
@@ -53,9 +52,22 @@ export function iconOf(extension, manifest = (extension && extension.manifest) |
       bestSize = value;
     }
   }
-  if (!best) return '';
-  return `chrome-extension://${id}/${String(best).replace(/^\//, '')}`;
+  return best;
 }
+
+/** The library's icon route. It answers for an action, and only for an action:
+    an extension with no button of its own is refused by it. */
+export const crxIconOf = (id, size = 32) => (id ? `crx://extension-icon/${String(id)}/${size}/2` : '');
+
+const ICON_TYPES = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+};
 
 /** The page an extension's Options button opens, if it has one. */
 export function optionsOf(manifest = {}) {
@@ -121,6 +133,31 @@ export function createExtensions({
 
   const byId = id => allExtensions().find(extension => String(extension.id || '') === String(id || '')) || null;
 
+  /* A page of ours is not the extension, so the browser refuses to load
+     chrome-extension:// from it; the icon travels inside the answer instead.
+     The file is read again only when it changes, and a manifest that points
+     outside its own folder is not a file this will open. */
+  const iconCache = new Map();
+  function iconData(extension, manifest) {
+    const relative = iconFile(manifest);
+    const root = path.resolve(String((extension && extension.path) || ''));
+    if (!relative || !extension || !extension.path) return '';
+    const file = path.resolve(root, String(relative).replace(/^\//, ''));
+    if (file !== root && !file.startsWith(root + path.sep)) return '';
+    try {
+      const stat = fs.statSync(file);
+      if (!stat.isFile() || stat.size > 512 * 1024) return '';
+      const seen = iconCache.get(file);
+      if (seen && seen.at === stat.mtimeMs && seen.bytes === stat.size) return seen.url;
+      const type = ICON_TYPES[path.extname(file).toLowerCase()] || 'image/png';
+      const url = `data:${type};base64,${fs.readFileSync(file).toString('base64')}`;
+      iconCache.set(file, { at: stat.mtimeMs, bytes: stat.size, url });
+      return url;
+    } catch {
+      return '';
+    }
+  }
+
   function summary(extension) {
     const manifest = (extension && extension.manifest) || {};
     const id = String((extension && extension.id) || '');
@@ -130,7 +167,8 @@ export function createExtensions({
       name: String((extension && extension.name) || manifest.name || id),
       description: String((extension && extension.description) || manifest.description || ''),
       version: String((extension && extension.version) || manifest.version || ''),
-      icon: iconOf(extension, manifest),
+      icon: iconData(extension, manifest)
+        || (manifest.action || manifest.browser_action || action.default_icon ? crxIconOf(id) : ''),
       options: optionsOf(manifest),
       pinned: pins.includes(id),
       /* An extension with no action is listed but has nothing to press. */
@@ -199,12 +237,14 @@ export function createExtensions({
       });
       chrome.on('browser-action-popup-created', () => { /* the library owns the popup */ });
       /* The store's preload turns its Add to Chrome button into an install;
-         loadExtensions brings back everything installed on a previous run. */
+         loadExtensions brings back everything installed on a previous run.
+         autoUpdate checks the store at start, on focus and every five hours,
+         then swaps the unpacked folder and reloads the extension in place. */
       if (storeApi && typeof storeApi.installChromeWebStore === 'function') {
         await storeApi.installChromeWebStore({
           session,
           extensionsPath: folder,
-          autoUpdate: false,
+          autoUpdate: true,
           beforeInstall: async () => ({ action: 'allow' }),
         });
       }

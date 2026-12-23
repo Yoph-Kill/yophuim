@@ -215,9 +215,11 @@ export function registerActions({ electron, ipcMain, context }) {
         case 'extension.options':
           return actions.extensionOptions(payload.id);
         case 'extension.store':
-          return actions.extensionStore();
+          return actions.extensionStore(payload && payload.id);
         case 'extension.menu':
           return actions.extensionMenu(payload);
+        case 'extension.panel':
+          return actions.extensionPanel();
 
         case 'settings.get':
           return { ok: true, settings: sync.snapshot().settings };

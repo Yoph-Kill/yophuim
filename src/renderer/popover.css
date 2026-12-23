@@ -388,3 +388,29 @@ input:focus { border-color: var(--accent); background: var(--surface); }
   margin-top: 4px;
   border-top: 1px solid var(--line);
 }
+
+/* The row's own menu: the way back, which extension it belongs to, then the
+   four things a person does with one. */
+.ext-back {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--dim);
+}
+.ext-back svg { width: 14px; height: 14px; fill: currentColor; }
+.ext-back:hover { background: var(--line); color: var(--text); }
+
+.ext-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px 8px;
+}
+.ext-who .ext-text { min-width: 0; }
+.ext-who .name { font-size: 13px; font-weight: 600; }
+
+.ext-menu { display: flex; flex-direction: column; }
+.row:disabled { opacity: 0.45; }
+.row:disabled:hover { background: none; }

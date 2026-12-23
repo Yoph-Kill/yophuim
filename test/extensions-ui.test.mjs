@@ -15,12 +15,15 @@ const popoverPage = fs.readFileSync(new URL('../src/renderer/popover.html', impo
 const DARK = 'a'.repeat(32);
 const UBLOCK = 'b'.repeat(32);
 
+const ICON = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mM4IadBEmIY1TCqYfhqAAArUg4Q8CzRtwAAAABJRU5ErkJggg==';
+
 const installed = () => ([
   { id: DARK, name: 'Dark Reader', description: 'Dark mode for every site', version: '4.9.1',
-    icon: `chrome-extension://${DARK}/icon128.png`, options: 'options.html', pinned: false, action: true },
+    icon: ICON, options: 'options.html', pinned: false, action: true },
   { id: UBLOCK, name: 'uBlock Origin', description: 'An efficient blocker', version: '1.60',
-    icon: `chrome-extension://${UBLOCK}/icon128.png`, options: '', pinned: true, action: true },
+    icon: ICON, options: '', pinned: true, action: true },
 ]);
+
 
 /** The panel renderer, with the main process's answers recorded, and the
     extension action bridge stubbed the way the preload provides it. */
@@ -71,6 +74,13 @@ const findById = (node, id) => {
 
 const rows = node => (node.querySelectorAll ? node.querySelectorAll('.ext-row') : []);
 
+/* `.row` buttons hold their words in a label span, the way the menus draw. */
+const labelOf = node => {
+  const label = node.children.find(child => child.className === 'label');
+  return label ? label.textContent : '';
+};
+const menuRows = node => (node.querySelectorAll ? node.querySelectorAll('.row') : []);
+
 test('the panel lists everyone installed, pinned or not', async () => {
   const panel = mount();
   panel.draw({ kind: 'extensions', available: true, installed: installed() });
@@ -103,7 +113,7 @@ test('a pinned extension shows its pin as set, and pressing it pins or unpins', 
   assert.equal(after.classList.contains('on'), true, 'and draws what the main process answered');
 });
 
-test('the three dots open the shell menu for that extension', async () => {
+test('the three dots ask for the row menu and leave the card where it is', async () => {
   const panel = mount();
   panel.draw({ kind: 'extensions', available: true, installed: installed() });
   await panel.settle();
@@ -112,6 +122,81 @@ test('the three dots open the shell menu for that extension', async () => {
   await panel.settle();
   const call = panel.calls.find(entry => entry.type === 'extension.menu');
   assert.equal(call.payload.id, UBLOCK);
+  assert.equal(
+    panel.calls.some(entry => entry.type === 'popover.close'),
+    false,
+    'closing here is what made the menu disappear with the card',
+  );
+});
+
+test('the row menu is drawn in the card, with every action the row has', async () => {
+  const panel = mount();
+  panel.draw({
+    kind: 'extension-actions',
+    row: { id: DARK, name: 'Dark Reader', version: '4.9.1', pinned: false, options: 'options.html', icon: 'data:image/png;base64,AAAA' },
+  });
+  await panel.settle();
+
+  const labels = menuRows(panel.body).map(labelOf);
+  assert.deepEqual(labels, ['Pin to toolbar', 'Options', 'Open store page', 'Remove from Yophuim']);
+  const icon = panel.body.querySelectorAll('img').find(img => String(img.src).startsWith('data:'));
+  assert.ok(icon, 'the extension keeps its own icon');
+  const name = panel.body.querySelectorAll('.name')[0];
+  assert.equal(name.textContent, 'Dark Reader');
+});
+
+test('a row menu offers Options only where there is a page to open', async () => {
+  const panel = mount();
+  panel.draw({ kind: 'extension-actions', row: { id: UBLOCK, name: 'uBlock Origin', version: '1.60', options: '' } });
+  await panel.settle();
+  const options = menuRows(panel.body).find(row => labelOf(row) === 'Options');
+  assert.equal(options.disabled, true);
+});
+
+test('a pinned row menu unpins first, then returns to the list', async () => {
+  const panel = mount();
+  panel.draw({ kind: 'extension-actions', row: { id: DARK, name: 'Dark Reader', pinned: true } });
+  await panel.settle();
+  const pin = menuRows(panel.body).find(row => labelOf(row) === 'Unpin from toolbar');
+  pin.click();
+  await panel.settle();
+  assert.equal(panel.calls.find(entry => entry.type === 'extension.pin').payload.pinned, false);
+  assert.equal(panel.calls.at(-1).type, 'extension.panel', 'the list is drawn again from the shell');
+});
+
+test('the way back is the list, and removal asks the shell before anything goes', async () => {
+  const panel = mount({ answer: type => (type === 'extension.remove' ? { ok: false, cancelled: true } : { ok: true }) });
+  panel.draw({ kind: 'extension-actions', row: { id: DARK, name: 'Dark Reader' } });
+  await panel.settle();
+
+  const back = panel.body.querySelectorAll('button').find(button => button.dataset.act === 'back');
+  back.click();
+  await panel.settle();
+  assert.equal(panel.calls.at(-1).type, 'extension.panel');
+
+  const remove = menuRows(panel.body).find(row => labelOf(row) === 'Remove from Yophuim');
+  remove.click();
+  await panel.settle();
+  const ask = panel.calls.find(entry => entry.type === 'extension.remove');
+  assert.equal(ask.payload.id, DARK);
+  assert.equal(
+    panel.calls.filter(entry => entry.type === 'extension.panel').length,
+    1,
+    'a refusal leaves the card alone',
+  );
+});
+
+test('the panel draws an icon the shell read, never an address it cannot load', async () => {
+  const panel = mount();
+  panel.draw({ kind: 'extensions', available: true, installed: installed() });
+  await panel.settle();
+  const sources = panel.body.querySelectorAll('img').map(img => String(img.src));
+  assert.deepEqual(sources, installed().map(item => item.icon));
+  assert.equal(
+    sources.some(source => source.includes('chrome-extension://')),
+    false,
+    'a page of ours is not the extension, so that address never loads',
+  );
 });
 
 test('pressing a row opens the extension popup from the row it was pressed on', async () => {

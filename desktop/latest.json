@@ -1,10 +1,10 @@
 {
-  "version": "10.8.0",
+  "version": "10.8.1",
   "api": "https://api.yoph-platform.com/",
-  "notes": "10.8.0 adds Chrome extensions: a puzzle button at the end of the toolbar lists what is installed, Add to Chrome on the Web Store installs, and a pinned extension's own popup opens under its icon. The browser also moves to Electron 45, and bookmarks, history, settings, cookies, saved passwords, IndexedDB and installed extensions all carry over from the version you are on.",
+  "notes": "10.8.1 fixes three things about extensions. The three dots on an extension now open a menu inside the list, where before the menu closed the list with it. Every extension shows its own icon again, and a pinned extension falls back to it if the icon the browser draws is not there. Installed extensions now check the Chrome Web Store for updates when the browser starts, when its window comes back to the front and every five hours, and an update is swapped in where the extension already sits.",
   "downloads": {
-    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.8.0/Yophuim-Setup-10.8.0.exe",
-    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.8.0/Yophuim-10.8.0-x64.dmg",
-    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.8.0/Yophuim-10.8.0-arm64.dmg"
+    "win32": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.8.1/Yophuim-Setup-10.8.1.exe",
+    "darwin-x64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.8.1/Yophuim-10.8.1-x64.dmg",
+    "darwin-arm64": "https://github.com/Yoph-Kill/yophuim/releases/download/v10.8.1/Yophuim-10.8.1-arm64.dmg"
   }
 }

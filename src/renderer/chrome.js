@@ -360,6 +360,15 @@ function pinnedButton(id) {
   button.className = 'ext-action';
   button.dataset.id = id;
   button.innerHTML = '<img alt=""><span class="badge"></span>';
+  /* The library draws an action icon from its own route; an extension whose
+     icon it will not serve falls back to the one the shell read from the
+     extension's folder. */
+  const face = button.querySelector('img');
+  face.addEventListener('error', () => {
+    const fallback = button.dataset.fallback || '';
+    if (!fallback || face.getAttribute('src') === fallback) return;
+    face.setAttribute('src', fallback);
+  });
   button.addEventListener('click', () => {
     if (window.yophActions) window.yophActions.activate(id, button);
   });
@@ -387,6 +396,7 @@ function renderExtensions() {
     button.setAttribute('aria-label', button.title);
     const img = button.querySelector('img');
     const src = window.yophActions ? window.yophActions.icon(item.id) : item.icon;
+    button.dataset.fallback = item.icon || '';
     if (src && img.getAttribute('src') !== src) img.setAttribute('src', src);
     const badge = button.querySelector('.badge');
     const text = String(look.badge || '');

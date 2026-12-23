@@ -8,11 +8,19 @@ import { createFakeElectron } from './fakes/electron.mjs';
 import { start } from '../src/main/app.js';
 import {
   createExtensions,
+  crxIconOf,
   extensionIdOf,
-  iconOf,
+  iconFile,
   optionsOf,
   storePage,
 } from '../src/main/extensions.js';
+
+/* A real 16px PNG, so an icon read from disk is decoded the way the browser
+   would decode it rather than merely counting bytes. */
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mM4IadBEmIY1TCqYfhqAAArUg4Q8CzRtwAAAABJRU5ErkJggg==',
+  'base64',
+);
 
 const DARK = 'a'.repeat(32);
 const UBLOCK = 'b'.repeat(32);
@@ -75,19 +83,56 @@ test('a store link and a bare id both name an extension', () => {
 });
 
 test('the icon is the largest one the manifest offers', () => {
-  assert.equal(iconOf(extensionOf(DARK, 'Dark Reader')), `chrome-extension://${DARK}/icon128.png`);
+  assert.equal(iconFile(extensionOf(DARK, 'Dark Reader').manifest), 'icon128.png');
+  assert.equal(iconFile({ icons: { 16: 'small.png', 48: 'big.png' } }), 'big.png');
+  assert.equal(iconFile({ icons: { 32: '/icon32.png' } }), '/icon32.png', 'the slash is kept as written');
   assert.equal(
-    iconOf({ id: DARK, manifest: { icons: { 32: '/icon32.png' } } }),
-    `chrome-extension://${DARK}/icon32.png`,
-    'a leading slash is not doubled',
-  );
-  assert.equal(
-    iconOf({ id: DARK, manifest: { action: { default_icon: 'action.png' } } }),
-    `chrome-extension://${DARK}/action.png`,
+    iconFile({ action: { default_icon: 'action.png' } }),
+    'action.png',
     'an action icon stands in when the manifest has no icons',
   );
-  assert.equal(iconOf({ id: DARK, manifest: {} }), '');
-  assert.equal(iconOf({ manifest: { icons: { 16: 'a.png' } } }), '', 'no id, no address');
+  assert.equal(iconFile({}), '');
+  assert.equal(crxIconOf(DARK), `crx://extension-icon/${DARK}/32/2`);
+  assert.equal(crxIconOf(''), '');
+});
+
+test('an icon the shell can read travels as a data address', () => {
+  const userData = tempDir();
+  const dir = path.join(userData, 'extensions', DARK, '1.2.3_0');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'icon128.png'), PNG);
+  const session = createSession([]);
+  session.loaded = [{ ...extensionOf(DARK, 'Dark Reader'), path: dir }];
+  const extensions = createExtensions({ session, userData });
+
+  const row = extensions.list()[0];
+  assert.match(row.icon, /^data:image\/png;base64,/, 'a page of ours cannot load chrome-extension://');
+  assert.deepEqual(Buffer.from(row.icon.split(',')[1], 'base64'), PNG);
+  assert.equal(extensions.list()[0].icon, row.icon, 'the file is read once');
+});
+
+test('an icon inside the folder but not on disk falls back to the library route', () => {
+  const userData = tempDir();
+  const dir = path.join(userData, 'extensions', DARK, '1.2.3_0');
+  fs.mkdirSync(dir, { recursive: true });
+  const session = createSession([]);
+  session.loaded = [{ ...extensionOf(DARK, 'Dark Reader'), path: dir }];
+  const row = createExtensions({ session, userData }).list()[0];
+  assert.equal(row.icon, crxIconOf(DARK), 'the manifest names a file that is not there');
+});
+
+test('a manifest that points outside its own folder is not read', () => {
+  const userData = tempDir();
+  const dir = path.join(userData, 'extensions', DARK, '1.2.3_0');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(userData, 'extensions', 'secret.png'), PNG);
+  const session = createSession([]);
+  session.loaded = [{
+    ...extensionOf(DARK, 'Dark Reader', { manifest: { icons: { 128: '../../secret.png' } } }),
+    path: dir,
+  }];
+  const row = createExtensions({ session, userData }).list()[0];
+  assert.equal(row.icon, crxIconOf(DARK), 'nothing above the extension folder is opened');
 });
 
 test('the options page is where the manifest says, if it says', () => {
@@ -114,7 +159,7 @@ test('the list says what is installed, and every extension has nothing pinned at
   assert.equal(row.pinned, false);
   assert.equal(row.action, true, 'an action in the manifest is a button');
   assert.equal(row.options, '', 'no options page in this manifest');
-  assert.equal(row.icon, `chrome-extension://${DARK}/icon128.png`);
+  assert.equal(row.icon, crxIconOf(DARK), 'no folder on disk, so the library draws it');
   assert.equal(row.store, storePage(DARK));
 });
 
@@ -274,7 +319,7 @@ test('with an engine, the store is set up once and the tabs are handed over', as
     removeTab(contents) { added.push(['remove', contents.id]); }
   }
   const store = {
-    async installChromeWebStore(options) { calls.push(['store', options.extensionsPath, options.session]); },
+    async installChromeWebStore(options) { calls.push(['store', options.extensionsPath, options.session, options.autoUpdate]); },
   };
 
   const extensions = createExtensions({
@@ -289,6 +334,7 @@ test('with an engine, the store is set up once and the tabs are handed over', as
   assert.equal(calls.filter(call => call[0] === 'crx').length, 1);
   const storeCall = calls.find(call => call[0] === 'store');
   assert.equal(storeCall[1], path.join(userData, 'extensions'));
+  assert.equal(storeCall[3], true, 'the store checks itself for newer versions');
 
   /* chrome.tabs.create reaches the tab code through the hooks the app gives. */
   const opened = [];
@@ -425,6 +471,12 @@ const chromeStates = chromeView => chromeView.webContents.sent
   .filter(entry => entry.channel === 'yoph:state')
   .map(entry => entry.payload);
 
+/** Everything the menu card was told to draw; it is the last child view. */
+const popoverPayloads = app => app.result.win.contentView.children
+  .at(-1).webContents.sent
+  .filter(entry => entry.payload && entry.payload.type === 'popover')
+  .map(entry => entry.payload.payload);
+
 test('the chrome is told what is installed, with every extension unpinned at first', async () => {
   const app = await bootWithExtensions([extensionOf(DARK, 'Dark Reader')]);
   const states = chromeStates(app.result.win.contentView.children[0]);
@@ -452,26 +504,47 @@ test('the chrome can list and pin, and a pin comes back in the next state', asyn
   assert.equal(states[states.length - 1].extensions[0].pinned, true, 'the toolbar hears about it');
 });
 
-test('the row menu offers the pin, the options page and the removal', async () => {
+test('the three dots hand the same card the row menu, and the list comes back', async () => {
   const app = await bootWithExtensions([
     extensionOf(DARK, 'Dark Reader', { manifest: { options_page: 'options.html' } }),
     extensionOf(UBLOCK, 'uBlock Origin'),
   ]);
+  await app.invoke({ type: 'popover.open', kind: 'extensions', x: 24, y: 24, width: 340 });
+
   const opened = await app.invoke({ type: 'extension.menu', id: DARK });
   assert.equal(opened.ok, true);
-  const menu = app.menusOf().at(-1);
-  const labels = menu.filter(item => item.label).map(item => item.label);
-  assert.deepEqual(labels, ['Pin to toolbar', 'Options', 'Open store page', 'Remove from Yophuim']);
-  assert.equal(menu[0].type, 'checkbox');
-  assert.equal(menu[0].checked, false, 'nothing is pinned yet');
-  assert.equal(menu.find(item => item.label === 'Options').enabled, true);
+  const sheet = popoverPayloads(app).at(-1);
+  assert.equal(sheet.kind, 'extension-actions', 'the card is redrawn as the row menu');
+  assert.equal(sheet.row.id, DARK);
+  assert.equal(sheet.row.name, 'Dark Reader');
+  assert.equal(sheet.row.version, '1.2.3');
+  assert.equal(sheet.row.pinned, false, 'nothing is pinned yet');
+  assert.equal(sheet.row.options, 'options.html');
 
   await app.invoke({ type: 'extension.menu', id: UBLOCK });
-  const other = app.menusOf().at(-1);
-  assert.equal(other.find(item => item.label === 'Options').enabled, false, 'no options page, no Options');
+  assert.equal(popoverPayloads(app).at(-1).row.options, '', 'no options page, no Options');
+
+  const back = await app.invoke({ type: 'extension.panel' });
+  assert.equal(back.ok, true);
+  const list = popoverPayloads(app).at(-1);
+  assert.equal(list.kind, 'extensions');
+  assert.equal(list.installed.length, 2, 'the list again, as it is now');
 
   const missing = await app.invoke({ type: 'extension.menu', id: 'x'.repeat(32) });
   assert.equal(missing.ok, false);
+});
+
+test('removing an extension asks first, and a refusal keeps it', async () => {
+  const app = await bootWithExtensions([extensionOf(DARK, 'Dark Reader')]);
+  const asked = [];
+  app.electron.dialog = {
+    showMessageBox: async (_win, options) => { asked.push(options.message); return { response: 1 }; },
+  };
+  const refused = await app.invoke({ type: 'extension.remove', id: DARK });
+  assert.equal(refused.ok, false);
+  assert.equal(refused.cancelled, true);
+  assert.deepEqual(asked, ['Remove "Dark Reader"?']);
+  assert.equal((await app.invoke({ type: 'extension.list' })).extensions.length, 1, 'still here');
 });
 
 test('the store opens in a tab, and an install with no store to ask says so', async () => {
