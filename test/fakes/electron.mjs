@@ -169,6 +169,7 @@ class FakeWindow extends EventEmitter {
     this.shown = false;
     this.destroyed = false;
     this.maximised = false;
+    this.fullscreen = false;
     this.bounds = {
       x: Number.isFinite(options.x) ? options.x : 0,
       y: Number.isFinite(options.y) ? options.y : 0,
@@ -185,10 +186,10 @@ class FakeWindow extends EventEmitter {
     return this.bounds;
   }
 
-  /* Electron reports the size a maximised window goes back to; the fake keeps
-     the same rectangle and remembers it was maximised. */
+  /* Electron reports the size a maximised or full screen window goes back to.
+     The fake remembers the rectangle it had before either happened. */
   getNormalBounds() {
-    return this.bounds;
+    return this.normalBounds || this.bounds;
   }
 
   show() {
@@ -204,11 +205,28 @@ class FakeWindow extends EventEmitter {
   }
 
   maximize() {
+    this.normalBounds = this.normalBounds || this.bounds;
     this.maximised = true;
+  }
+
+  /* The real window announces both changes the way a window manager does, so
+     code that listens for them is exercised here too. */
+  setFullScreen(value) {
+    const want = Boolean(value);
+    if (this.fullscreen === want) return;
+    if (want) this.normalBounds = this.bounds;
+    this.fullscreen = want;
+    this.emit(want ? 'enter-full-screen' : 'leave-full-screen');
+    if (!want) this.normalBounds = null;
+  }
+
+  isFullScreen() {
+    return Boolean(this.fullscreen);
   }
 
   unmaximize() {
     this.maximised = false;
+    this.normalBounds = null;
   }
 
   minimize() {}

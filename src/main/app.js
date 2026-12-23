@@ -29,6 +29,7 @@ import { permissionKeysFor } from '../shared/permissions.js';
 import { stepZoom, zoomPercent } from '../shared/zoom.js';
 import { placeWindow, DEFAULT_SIZE } from '../shared/window.js';
 import { motionOf, MOTION_COOKIE } from '../shared/motion.js';
+import { isFullscreenKey, chromeHiddenFor } from '../shared/fullscreen.js';
 
 export const CHROME_TOP = 80;
 export const BOOKMARKS_BAR = 30;
@@ -215,6 +216,12 @@ export async function start(electron, options = {}) {
   let normalBookmarks = null;
   let normalSettings = null;
   let chromeView = null;
+  /* Full screen hides the chrome so the page gets the whole screen. Two things
+     bring it on: the key, and a page that asks for full screen itself, which
+     `pageFullscreen` remembers by tab. */
+  let windowFullscreen = false;
+  let pageFullscreen = null;
+  let chromeHidden = false;
   let popover = null;
   let bootMs = 0;
   let closing = false;
@@ -282,7 +289,9 @@ export async function start(electron, options = {}) {
     if (win.isDestroyed()) return;
     try {
       const maximised = typeof win.isMaximized === 'function' && win.isMaximized();
-      const bounds = maximised && typeof win.getNormalBounds === 'function'
+      /* A full screen window covers the screen; saving that as the size it
+         returns to would make every later window screen-sized. */
+      const bounds = (maximised || windowFullscreen) && typeof win.getNormalBounds === 'function'
         ? win.getNormalBounds()
         : win.getBounds();
       writeJson(paths.window, { ...bounds, maximised });
@@ -309,13 +318,15 @@ export async function start(electron, options = {}) {
     try { if (chromeView && !chromeView.webContents.isDestroyed()) chromeView.setBackgroundColor(colour); } catch { /* older shells */ }
   }
 
-  const chromeHeight = () => CHROME_TOP + (settings.bookmarksBar ? BOOKMARKS_BAR : 0) + (findOpen ? FIND_BAR : 0);
+  const chromeHeight = () => (chromeHidden
+    ? 0
+    : CHROME_TOP + (settings.bookmarksBar ? BOOKMARKS_BAR : 0) + (findOpen ? FIND_BAR : 0));
 
   function layout() {
     if (!chromeView || win.isDestroyed()) return;
     const [width, height] = win.getContentSize();
     chromeView.setBounds({ x: 0, y: 0, width, height });
-    const side = sidebarOpen ? SIDEBAR_WIDTH : 0;
+    const side = sidebarOpen && !chromeHidden ? SIDEBAR_WIDTH : 0;
     tabs.setBounds({
       x: 0,
       y: chromeHeight(),
@@ -324,6 +335,49 @@ export async function start(electron, options = {}) {
     });
     /* A menu is placed against an edge that has just moved. */
     if (popover) popover.close();
+  }
+
+  /* -------------------------------------------------------- full screen */
+  function setChromeHidden(hidden) {
+    const next = Boolean(hidden);
+    if (next === chromeHidden) return;
+    chromeHidden = next;
+    if (next && popover) popover.close();
+    try {
+      if (chromeView && !chromeView.webContents.isDestroyed()) chromeView.setVisible(!next);
+    } catch { /* older shells */ }
+  }
+
+  /* The chrome is on screen only when nothing is filling the screen: the
+     window's own full screen, or a page holding it. */
+  function syncFullScreen() {
+    setChromeHidden(chromeHiddenFor({ windowFullscreen, pageFullscreen: Boolean(pageFullscreen) }));
+    layout();
+  }
+
+  function setFullScreen(on) {
+    const want = Boolean(on);
+    try { win.setFullScreen(want); } catch { /* older shells */ }
+    /* Electron reports the change as an event a frame later; the chrome should
+       not wait for it, and a shell that never sends it still works. */
+    windowFullscreen = want;
+    syncFullScreen();
+  }
+
+  /* A page that holds the screen gives it back with Esc, which Chromium
+     handles itself. The key does nothing meanwhile: the screen is not ours to
+     take. */
+  function toggleFullScreen() {
+    if (pageFullscreen) return;
+    setFullScreen(!windowFullscreen);
+  }
+
+  /* The find bar and the sidebar are drawn in the chrome. Opening one brings
+     the chrome back, because a panel painted where nothing is shown would be a
+     key that did nothing. */
+  function revealChrome() {
+    if (!chromeHidden || pageFullscreen) return;
+    setFullScreen(false);
   }
 
   const send = (channel, payload) => {
@@ -404,7 +458,19 @@ export async function start(electron, options = {}) {
     onInput: (event, input) => shortcut(event, input),
     onEmpty: () => { if (win && !win.isDestroyed()) win.close(); },
     onNavigate: tabId => passwords.navigate(tabId),
-    onTabClosed: tabId => passwords.forgetTab(tabId),
+    onTabClosed: tabId => {
+      passwords.forgetTab(tabId);
+      if (pageFullscreen === tabId) {
+        pageFullscreen = null;
+        syncFullScreen();
+      }
+    },
+    /* A video, a game or a slide deck can ask for the whole screen. The window
+       follows on its own; the chrome has to go with it. */
+    onPageFullScreen: (tabId, on) => {
+      pageFullscreen = on ? tabId : (pageFullscreen === tabId ? null : pageFullscreen);
+      syncFullScreen();
+    },
     onOpenExternal: url => {
       if (/^https?:/i.test(url)) tabs.open(url);
     },
@@ -462,6 +528,13 @@ export async function start(electron, options = {}) {
     if (key === 'f5' || (mod && key === 'r')) {
       event.preventDefault();
       tabs.act(tabsState.activeId, input.shift ? 'hard' : 'reload');
+      return;
+    }
+    /* F11 belongs to the page's keyboard even when a site takes every other
+       key, because this runs before the page sees it. */
+    if (isFullscreenKey(input, process.platform)) {
+      event.preventDefault();
+      toggleFullScreen();
       return;
     }
     if (!mod) {
@@ -554,6 +627,7 @@ export async function start(electron, options = {}) {
   }
 
   function openFind() {
+    revealChrome();
     if (!findOpen) {
       findOpen = true;
       findTabId = tabsState.activeId;
@@ -620,6 +694,7 @@ export async function start(electron, options = {}) {
   }
 
   function setSidebar(open, focus) {
+    if (open) revealChrome();
     sidebarOpen = Boolean(open);
     settings = { ...settings, sidebar: sidebarOpen };
     syncSettings({ sidebar: sidebarOpen });
@@ -1461,8 +1536,10 @@ export async function start(electron, options = {}) {
   win.on('move', placeSoon);
   win.on('maximize', () => { layout(); placeSoon(); });
   win.on('unmaximize', () => { layout(); placeSoon(); });
-  win.on('enter-full-screen', layout);
-  win.on('leave-full-screen', layout);
+  /* The screen can fill without the key: the green button, a window manager
+     shortcut, or a page that asked for full screen. */
+  win.on('enter-full-screen', () => { windowFullscreen = true; syncFullScreen(); });
+  win.on('leave-full-screen', () => { windowFullscreen = false; syncFullScreen(); });
 
   win.on('close', () => {
     closing = true;

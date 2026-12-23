@@ -8,7 +8,7 @@ import { cleanText } from '../shared/aicontext.js';
 import * as model from '../shared/tabs.js';
 import { stepZoom } from '../shared/zoom.js';
 
-export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty, onFind, onNavigate, onTabClosed, onLoaded, background, sessionFor }) {
+export function createTabs({ electron, preloadPage, onState, onOpenExternal, onInput, onAsk, onEmpty, onFind, onNavigate, onTabClosed, onPageFullScreen, onLoaded, background, sessionFor }) {
   const views = new Map();
   /* A page view is white until its page paints, which flashes a light
      rectangle over a dark window every time a tab opens. Painting the view in
@@ -120,6 +120,11 @@ export function createTabs({ electron, preloadPage, onState, onOpenExternal, onI
     });
 
     if (onInput) contents.on('before-input-event', (event, input) => onInput(event, input));
+    /* A page asking for the whole screen (a video, a game, a slide deck) takes
+       the toolbar with it: the app hides its chrome and puts it back when the
+       page lets go. */
+    contents.on('enter-html-full-screen', () => { if (onPageFullScreen) onPageFullScreen(tab.id, true); });
+    contents.on('leave-html-full-screen', () => { if (onPageFullScreen) onPageFullScreen(tab.id, false); });
     /* Chromium reports every step of a find here: the first search, each
        next/previous move and the final count. The app decides whether the
        chrome should hear it; a background tab's answer is not on screen. */

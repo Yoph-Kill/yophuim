@@ -25,6 +25,19 @@ by calling it. The find bar gets a row of its own (40 px) rather than floating
 over the page, because anything drawn below the chrome's height would be
 covered by the page view.
 
+## Full screen
+
+Fill the screen and the chrome has no place on it: `setChromeHidden()` puts the
+chrome view away, `chromeHeight()` returns 0 and `layout()` gives the page the
+whole window, sidebar included. Three things bring it on — F11 (and Ctrl+Cmd+F
+on a Mac, `src/shared/fullscreen.js`), the window's own full screen (the green
+button, a window manager), and a page that asks for full screen itself, which
+`tabs.js` reports through `onPageFullScreen`. The first two are the app's while
+a page holds the screen, so F11 does nothing until the page gives it back with
+Esc. Opening the find bar or the sidebar brings the chrome back rather than
+opening a panel nothing is drawn for. A full screen window saves the size it
+returns to, not the screen, so the next start is not screen-sized.
+
 ## Tabs
 
 `src/main/tabs.js` keeps a `WebContentsView` per tab and the small state machine
