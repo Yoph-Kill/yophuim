@@ -559,8 +559,10 @@ export async function start(electron, options = {}) {
         activeTab() && activeTab().favicon,
       ),
       h: () => tabs.open(URL_PAGES.history),
-      j: () => send(EVENT, { type: 'open-downloads' }),
-      l: () => send(EVENT, { type: 'focus-omnibox' }),
+      /* Both of these open something drawn in the chrome, so the chrome has to
+         be on screen for them to be worth pressing. */
+      j: () => { revealChrome(); send(EVENT, { type: 'open-downloads' }); },
+      l: () => { revealChrome(); send(EVENT, { type: 'focus-omnibox' }); },
       f: () => openFind(),
       r: () => tabs.act(tabsState.activeId, 'reload'),
       tab: () => tabs.step(input.shift ? -1 : 1),

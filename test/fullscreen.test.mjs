@@ -141,3 +141,13 @@ test('a full screen window is not remembered as a screen-sized window', async ()
   assert.equal(saved.width, before.width, 'the size to return to, not the screen');
   assert.equal(saved.height, before.height);
 });
+
+test('the address bar brings the chrome back too', async () => {
+  const { win, chrome, press } = await boot();
+  press({ key: 'F11' });
+  assert.equal(chrome.visible, false);
+
+  press({ key: 'l', control: true, meta: true });
+  assert.equal(win.isFullScreen(), false, 'Ctrl+L has an address bar to put a caret in');
+  assert.equal(chrome.visible, true);
+});
